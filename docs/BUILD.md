@@ -28,11 +28,11 @@ This guide explains how to build the server on Windows, native Linux and Ubuntu 
 Open PowerShell on Windows or a terminal on Linux, and type:
 
 ```text
-git clone --branch otxserv2 --single-branch --recurse-submodules https://github.com/mattyx14/otxserver.git
+git clone --branch otxserv2 --single-branch https://github.com/mattyx14/otxserver.git
 cd otxserver
 ```
 
-The first command downloads the `otxserv2` branch and its pinned ImGui submodule, which is required for Windows builds. The second enters the repository root, which contains `CMakeLists.txt`, `config.lua` and `data`. If you already cloned without submodules, run `git submodule update --init --recursive` from the repository root before building.
+The first command downloads the `otxserv2` branch. The second enters the repository root, which contains `CMakeLists.txt`, `config.lua` and `data`.
 
 ## Platform support
 
@@ -40,7 +40,7 @@ The supported targets are Windows x64, native Linux x86-64 and Ubuntu x86-64 in 
 
 ## GitHub Actions
 
-Pushes and pull requests targeting `otxserv2` build the submitted revision using the Windows and Linux Release presets. The workflow initializes the pinned ImGui submodule and uploads the resulting binaries as artifacts. It checks compilation and binary creation; it does not test the GUI, multiworld operation, or crash recovery.
+Pushes and pull requests targeting `otxserv2` build the submitted revision using the Windows and Linux Release presets. The workflow uploads the resulting binaries as artifacts. It checks compilation and binary creation; it does not test the GUI, multiworld operation, or crash recovery.
 
 The Windows job uses `windows-2025-vs2026` to match the Visual Studio 2026 preset. GitHub has [started deprecating the Visual Studio 2026 runner labels](https://github.com/actions/runner-images/issues/15373); check runner availability before a release and update the build configuration when a supported replacement has been validated.
 
