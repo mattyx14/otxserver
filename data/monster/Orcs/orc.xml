@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Orc" nameDescription="a orc" race="blood" experience="25" speed="150" manacost="300">
+<monster name="Orc" nameDescription="a orc" race="blood" experience="25" speed="193" manacost="300"><!-- Canary source spells: attacks #1 name="melee" -->
+	<!-- Canary mitigation and target selection are not adapted. -->
 	<health now="70" max="70"/>
 	<look type="5" corpse="5966"/>
 	<targetchange interval="2000" chance="0"/>
@@ -16,16 +17,20 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="15"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="25" attack="20"/>
+		<!-- Canary attack #1: name=melee; timing and damage distribution differ. -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-35"/>
 	</attacks>
-	<defenses armor="4" defense="8"/>
+	<defenses armor="4" defense="10"/>
 	<elements>
 		<element energyPercent="20"/>
 		<element holyPercent="10"/>
-		<element earthPercent="-20"/>
-		<element deathPercent="-5"/>
+		<element earthPercent="-10"/>
+		<element deathPercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
 		<voice sentence="Grak brrretz!"/>
@@ -33,6 +38,9 @@
 		<voice sentence="Prek tars, dekklep zurk."/>
 	</voices>
 	<loot>
+		<!-- Existing OTX loot retained; Canary item 23986 and remaining differences require review. -->
+		<item id="11113" chance="210"/><!-- orc tooth -->
+		<item id="12435" chance="590"/><!-- orc leather -->
 		<item id="2148" countmax="15" chance="17500"/><!-- gold coin -->
 		<item id="2666" countmax="2" chance="22500"/><!-- meat -->
 		<item id="2484" chance="15000"/><!-- studded armor -->

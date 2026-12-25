@@ -1,851 +1,1075 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Outfits system: Handles outfit definitions, loading, and management.
+ * Responsible for parsing outfit data, mapping lookTypes, genders,
+ * addon requirements, and applying outfit-based bonuses and effects.
+ */
+
 #include "otpch.h"
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
 
 #include "outfit.h"
 #include "tools.h"
-
 #include "player.h"
 #include "condition.h"
-
 #include "game.h"
-extern Game g_game;
+#include "configmanager.h"
 
-bool Outfits::parseOutfitNode(xmlNodePtr p)
+extern Game g_game;
+extern ConfigManager g_config;
+
+namespace
 {
-	if(xmlStrcmp(p->name, (const xmlChar*)"outfit"))
+uint64_t luaAddonKey(uint32_t lookType, uint16_t addons, uint32_t vocationId)
+{
+	return (static_cast<uint64_t>(lookType) << 32) | (static_cast<uint64_t>(addons) << 16) | vocationId;
+}
+}
+
+#define OUTFIT_ERR(x) std::clog << "[Outfits::Error] " << x << std::endl
+#define OUTFIT_WARN(x) std::clog << "[Outfits::Warning] " << x << std::endl
+
+inline int32_t percentDelta(int32_t base, int32_t percent)
+{
+	return static_cast<int32_t>(base * ((percent - 100) * 0.01f));
+}
+
+inline void applyOutfitConditions(Player* player, const Outfit& outfit)
+{
+	if (outfit.speed)
+		g_game.changeSpeed(player, outfit.speed);
+
+	if (outfit.conditionSuppressions)
+	{
+		player->setOutfitConditionSuppressions(outfit.conditionSuppressions, false);
+		player->sendIcons();
+	}
+}
+
+inline void removeOutfitConditions(Player* player, const Outfit& outfit)
+{
+	if (outfit.speed)
+		g_game.changeSpeed(player, -outfit.speed);
+
+	if (outfit.conditionSuppressions)
+	{
+		player->setOutfitConditionSuppressions(outfit.conditionSuppressions, true);
+		player->sendIcons();
+	}
+}
+
+void parseReflectNode(pugi::xml_node node, Outfit& outfit)
+{
+	int32_t intValue;
+
+	auto addPercent = [&](CombatType_t type, int32_t value)
+	{
+		outfit.reflect[REFLECT_PERCENT][type] += value;
+	};
+
+	auto addChance = [&](CombatType_t type, int32_t value)
+	{
+		outfit.reflect[REFLECT_CHANCE][type] += value;
+	};
+
+	// PERCENT ALL
+	if (readXMLInteger(node, "percentAll", intValue))
+	{
+		for (uint32_t type = (COMBAT_FIRST + 1); type <= COMBAT_LAST; type <<= 1)
+			addPercent(static_cast<CombatType_t>(type), intValue);
+	}
+
+	// PERCENT ELEMENTS
+	if (readXMLInteger(node, "percentElements", intValue))
+	{
+		addPercent(COMBAT_ENERGYDAMAGE, intValue);
+		addPercent(COMBAT_FIREDAMAGE, intValue);
+		addPercent(COMBAT_EARTHDAMAGE, intValue);
+		addPercent(COMBAT_ICEDAMAGE, intValue);
+	}
+
+	// PERCENT MAGIC
+	if (readXMLInteger(node, "percentMagic", intValue))
+	{
+		addPercent(COMBAT_ENERGYDAMAGE, intValue);
+		addPercent(COMBAT_FIREDAMAGE, intValue);
+		addPercent(COMBAT_EARTHDAMAGE, intValue);
+		addPercent(COMBAT_ICEDAMAGE, intValue);
+		addPercent(COMBAT_HOLYDAMAGE, intValue);
+		addPercent(COMBAT_DEATHDAMAGE, intValue);
+	}
+
+	// INDIVIDUAL PERCENT TAGS
+	if (readXMLInteger(node, "percentEnergy", intValue))
+		addPercent(COMBAT_ENERGYDAMAGE, intValue);
+	if (readXMLInteger(node, "percentFire", intValue))
+		addPercent(COMBAT_FIREDAMAGE, intValue);
+	if (readXMLInteger(node, "percentPoison", intValue) || readXMLInteger(node, "percentEarth", intValue))
+		addPercent(COMBAT_EARTHDAMAGE, intValue);
+	if (readXMLInteger(node, "percentIce", intValue))
+		addPercent(COMBAT_ICEDAMAGE, intValue);
+	if (readXMLInteger(node, "percentHoly", intValue))
+		addPercent(COMBAT_HOLYDAMAGE, intValue);
+	if (readXMLInteger(node, "percentDeath", intValue))
+		addPercent(COMBAT_DEATHDAMAGE, intValue);
+	if (readXMLInteger(node, "percentLifeDrain", intValue))
+		addPercent(COMBAT_LIFEDRAIN, intValue);
+	if (readXMLInteger(node, "percentManaDrain", intValue))
+		addPercent(COMBAT_MANADRAIN, intValue);
+	if (readXMLInteger(node, "percentDrown", intValue))
+		addPercent(COMBAT_DROWNDAMAGE, intValue);
+	if (readXMLInteger(node, "percentPhysical", intValue))
+		addPercent(COMBAT_PHYSICALDAMAGE, intValue);
+	if (readXMLInteger(node, "percentHealing", intValue))
+		addPercent(COMBAT_HEALING, intValue);
+	if (readXMLInteger(node, "percentUndefined", intValue))
+		addPercent(COMBAT_UNDEFINEDDAMAGE, intValue);
+
+	// CHANCE ALL
+	if (readXMLInteger(node, "chanceAll", intValue))
+	{
+		for (uint32_t type = (COMBAT_FIRST + 1); type <= COMBAT_LAST; type <<= 1)
+			addChance(static_cast<CombatType_t>(type), intValue);
+	}
+
+	// CHANCE ELEMENTS
+	if (readXMLInteger(node, "chanceElements", intValue))
+	{
+		addChance(COMBAT_ENERGYDAMAGE, intValue);
+		addChance(COMBAT_FIREDAMAGE, intValue);
+		addChance(COMBAT_EARTHDAMAGE, intValue);
+		addChance(COMBAT_ICEDAMAGE, intValue);
+	}
+
+	// CHANCE MAGIC
+	if (readXMLInteger(node, "chanceMagic", intValue))
+	{
+		addChance(COMBAT_ENERGYDAMAGE, intValue);
+		addChance(COMBAT_FIREDAMAGE, intValue);
+		addChance(COMBAT_EARTHDAMAGE, intValue);
+		addChance(COMBAT_ICEDAMAGE, intValue);
+		addChance(COMBAT_HOLYDAMAGE, intValue);
+		addChance(COMBAT_DEATHDAMAGE, intValue);
+	}
+
+	// INDIVIDUAL CHANCE TAGS
+	if (readXMLInteger(node, "chanceEnergy", intValue))
+		addChance(COMBAT_ENERGYDAMAGE, intValue);
+	if (readXMLInteger(node, "chanceFire", intValue))
+		addChance(COMBAT_FIREDAMAGE, intValue);
+	if (readXMLInteger(node, "chancePoison", intValue) || readXMLInteger(node, "chanceEarth", intValue))
+		addChance(COMBAT_EARTHDAMAGE, intValue);
+	if (readXMLInteger(node, "chanceIce", intValue))
+		addChance(COMBAT_ICEDAMAGE, intValue);
+	if (readXMLInteger(node, "chanceHoly", intValue))
+		addChance(COMBAT_HOLYDAMAGE, intValue);
+	if (readXMLInteger(node, "chanceDeath", intValue))
+		addChance(COMBAT_DEATHDAMAGE, intValue);
+	if (readXMLInteger(node, "chanceLifeDrain", intValue))
+		addChance(COMBAT_LIFEDRAIN, intValue);
+	if (readXMLInteger(node, "chanceManaDrain", intValue))
+		addChance(COMBAT_MANADRAIN, intValue);
+	if (readXMLInteger(node, "chanceDrown", intValue))
+		addChance(COMBAT_DROWNDAMAGE, intValue);
+	if (readXMLInteger(node, "chancePhysical", intValue))
+		addChance(COMBAT_PHYSICALDAMAGE, intValue);
+	if (readXMLInteger(node, "chanceHealing", intValue))
+		addChance(COMBAT_HEALING, intValue);
+	if (readXMLInteger(node, "chanceUndefined", intValue))
+		addChance(COMBAT_UNDEFINEDDAMAGE, intValue);
+}
+
+void parseAbsorbNode(pugi::xml_node node, Outfit& outfit)
+{
+	int32_t intValue;
+
+	auto addAbsorb = [&](CombatType_t type, int32_t value)
+	{
+		outfit.absorb[type] += value;
+	};
+
+	// ABSORB ALL
+	if (readXMLInteger(node, "all", intValue))
+	{
+		for (uint32_t type = (COMBAT_FIRST + 1); type <= COMBAT_LAST; type <<= 1)
+			addAbsorb(static_cast<CombatType_t>(type), intValue);
+	}
+
+	// ABSORB ELEMENTS
+	if (readXMLInteger(node, "elements", intValue))
+	{
+		addAbsorb(COMBAT_ENERGYDAMAGE, intValue);
+		addAbsorb(COMBAT_FIREDAMAGE, intValue);
+		addAbsorb(COMBAT_EARTHDAMAGE, intValue);
+		addAbsorb(COMBAT_ICEDAMAGE, intValue);
+	}
+
+	// ABSORB MAGIC
+	if (readXMLInteger(node, "magic", intValue))
+	{
+		addAbsorb(COMBAT_ENERGYDAMAGE, intValue);
+		addAbsorb(COMBAT_FIREDAMAGE, intValue);
+		addAbsorb(COMBAT_EARTHDAMAGE, intValue);
+		addAbsorb(COMBAT_ICEDAMAGE, intValue);
+		addAbsorb(COMBAT_HOLYDAMAGE, intValue);
+		addAbsorb(COMBAT_DEATHDAMAGE, intValue);
+	}
+
+	// INDIVIDUAL ABSORB TAGS
+	if (readXMLInteger(node, "energy", intValue))
+		addAbsorb(COMBAT_ENERGYDAMAGE, intValue);
+	if (readXMLInteger(node, "fire", intValue))
+		addAbsorb(COMBAT_FIREDAMAGE, intValue);
+	if (readXMLInteger(node, "poison", intValue) || readXMLInteger(node, "earth", intValue))
+		addAbsorb(COMBAT_EARTHDAMAGE, intValue);
+	if (readXMLInteger(node, "ice", intValue))
+		addAbsorb(COMBAT_ICEDAMAGE, intValue);
+	if (readXMLInteger(node, "holy", intValue))
+		addAbsorb(COMBAT_HOLYDAMAGE, intValue);
+	if (readXMLInteger(node, "death", intValue))
+		addAbsorb(COMBAT_DEATHDAMAGE, intValue);
+	if (readXMLInteger(node, "lifedrain", intValue))
+		addAbsorb(COMBAT_LIFEDRAIN, intValue);
+	if (readXMLInteger(node, "manadrain", intValue))
+		addAbsorb(COMBAT_MANADRAIN, intValue);
+	if (readXMLInteger(node, "drown", intValue))
+		addAbsorb(COMBAT_DROWNDAMAGE, intValue);
+	if (readXMLInteger(node, "physical", intValue))
+		addAbsorb(COMBAT_PHYSICALDAMAGE, intValue);
+	if (readXMLInteger(node, "healing", intValue))
+		addAbsorb(COMBAT_HEALING, intValue);
+	if (readXMLInteger(node, "undefined", intValue))
+		addAbsorb(COMBAT_UNDEFINEDDAMAGE, intValue);
+}
+
+void parseSkillsNode(pugi::xml_node node, Outfit& outfit)
+{
+	int32_t intValue;
+
+	auto addSkill = [&](skills_t skill, int32_t value)
+	{
+		outfit.skills[skill] += value;
+	};
+
+	auto addSkillPercent = [&](skills_t skill, int32_t value)
+	{
+		outfit.skillsPercent[skill] += value;
+	};
+
+	// SKILL ALL
+	if (readXMLInteger(node, "all", intValue))
+	{
+		for (uint32_t s = SKILL_FIRST; s <= SKILL_LAST; ++s)
+			addSkill(static_cast<skills_t>(s), intValue);
+	}
+
+	// SKILL PERCENT ALL
+	if (readXMLInteger(node, "percentAll", intValue))
+	{
+		for (uint32_t s = SKILL_FIRST; s <= SKILL_LAST; ++s)
+			addSkillPercent(static_cast<skills_t>(s), intValue);
+	}
+
+	// INDIVIDUAL SKILLS
+	if (readXMLInteger(node, "fist", intValue))
+		addSkill(SKILL_FIST, intValue);
+	if (readXMLInteger(node, "club", intValue))
+		addSkill(SKILL_CLUB, intValue);
+	if (readXMLInteger(node, "sword", intValue))
+		addSkill(SKILL_SWORD, intValue);
+	if (readXMLInteger(node, "axe", intValue))
+		addSkill(SKILL_AXE, intValue);
+	if (readXMLInteger(node, "distance", intValue))
+		addSkill(SKILL_DIST, intValue);
+	if (readXMLInteger(node, "shield", intValue))
+		addSkill(SKILL_SHIELD, intValue);
+	if (readXMLInteger(node, "fishing", intValue))
+		addSkill(SKILL_FISH, intValue);
+
+	// INDIVIDUAL SKILL PERCENT
+	if (readXMLInteger(node, "percentFist", intValue))
+		addSkillPercent(SKILL_FIST, intValue);
+	if (readXMLInteger(node, "percentClub", intValue))
+		addSkillPercent(SKILL_CLUB, intValue);
+	if (readXMLInteger(node, "percentSword", intValue))
+		addSkillPercent(SKILL_SWORD, intValue);
+	if (readXMLInteger(node, "percentAxe", intValue))
+		addSkillPercent(SKILL_AXE, intValue);
+	if (readXMLInteger(node, "percentDistance", intValue))
+		addSkillPercent(SKILL_DIST, intValue);
+	if (readXMLInteger(node, "percentShield", intValue))
+		addSkillPercent(SKILL_SHIELD, intValue);
+	if (readXMLInteger(node, "percentFishing", intValue))
+		addSkillPercent(SKILL_FISH, intValue);
+}
+
+void parseSuppressNode(pugi::xml_node node, Outfit& outfit)
+{
+	int32_t intValue;
+
+	auto addSuppress = [&](ConditionType_t type)
+	{
+		outfit.conditionSuppressions |= type;
+	};
+
+	if (readXMLInteger(node, "poison", intValue) && intValue)
+		addSuppress(CONDITION_POISON);
+	if (readXMLInteger(node, "fire", intValue) && intValue)
+		addSuppress(CONDITION_FIRE);
+	if (readXMLInteger(node, "energy", intValue) && intValue)
+		addSuppress(CONDITION_ENERGY);
+	if (readXMLInteger(node, "drown", intValue) && intValue)
+		addSuppress(CONDITION_DROWN);
+	if (readXMLInteger(node, "freeze", intValue) && intValue)
+		addSuppress(CONDITION_FREEZE);
+	if (readXMLInteger(node, "drunk", intValue) && intValue)
+		addSuppress(CONDITION_DRUNK);
+	if (readXMLInteger(node, "regeneration", intValue) && intValue)
+		addSuppress(CONDITION_REGENERATION);
+	if (readXMLInteger(node, "paralyze", intValue) && intValue)
+		addSuppress(CONDITION_PARALYZE);
+}
+
+bool Outfits::parseOutfitNode(pugi::xml_node p)
+{
+	if (!p || std::strcmp(reinterpret_cast<const char*>(p.name()), "outfit") != 0)
 		return false;
 
 	int32_t intValue;
-	if(!readXMLInteger(p, "id", intValue))
+	std::string strValue;
+
+	Outfit newOutfit;
+
+	if (!readXMLInteger(p, "id", intValue))
 	{
-		std::clog << "[Error - Outfits::parseOutfitNode] Missing outfit id, skipping" << std::endl;
+		OUTFIT_ERR("Missing outfit id, skipping");
 		return false;
 	}
 
-	Outfit newOutfit;
 	newOutfit.outfitId = intValue;
 
-	std::string strValue;
-	if(readXMLString(p, "default", strValue))
+	if (readXMLString(p, "default", strValue))
 		newOutfit.isDefault = booleanString(strValue);
+	if (readXMLString(p, "unlocked", strValue))
+	{
+		newOutfit.unlocked = booleanString(strValue);
+		newOutfit.isDefault = newOutfit.unlocked;
+	}
+	if (readXMLString(p, "enabled", strValue))
+		newOutfit.enabled = booleanString(strValue);
+	if (readXMLString(p, "from", strValue))
+		newOutfit.source = strValue;
 
-	if(!readXMLString(p, "name", strValue))
+	if (!readXMLString(p, "name", strValue))
 	{
 		std::stringstream ss;
 		ss << "Outfit #" << newOutfit.outfitId;
 		ss >> newOutfit.name;
 	}
 	else
-		newOutfit.name = strValue;
-
-	bool override = false;
-	if(readXMLString(p, "override", strValue) && booleanString(strValue))
-		override = true;
-
-	if(readXMLInteger(p, "access", intValue))
-		newOutfit.accessLevel = intValue;
-
-	if(readXMLString(p, "group", strValue) || readXMLString(p, "groups", strValue))
 	{
-		newOutfit.groups.clear();
-		if(!parseIntegerVec(strValue, newOutfit.groups))
-			std::clog << "[Warning - Outfits::parseOutfitNode] Invalid group(s) for an outfit with id " << newOutfit.outfitId << std::endl;
+		newOutfit.name = strValue;
 	}
 
-	if(readXMLString(p, "quest", strValue))
+	bool override = false;
+	if (readXMLString(p, "override", strValue) && booleanString(strValue))
+		override = true;
+
+	if (readXMLInteger(p, "access", intValue))
+		newOutfit.accessLevel = intValue;
+
+	if (readXMLString(p, "group", strValue) || readXMLString(p, "groups", strValue))
+	{
+		newOutfit.groups.clear();
+		if (!parseIntegerVec(strValue, newOutfit.groups))
+			OUTFIT_WARN("Invalid group(s) for outfit id " << newOutfit.outfitId);
+	}
+
+	if (readXMLString(p, "quest", strValue))
 	{
 		newOutfit.storageId = strValue;
 		newOutfit.storageValue = "1";
 	}
 	else
 	{
-		if(readXMLString(p, "storageId", strValue))
+		if (readXMLString(p, "storageId", strValue))
 			newOutfit.storageId = strValue;
-
-		if(readXMLString(p, "storageValue", strValue))
+		if (readXMLString(p, "storageValue", strValue))
 			newOutfit.storageValue = strValue;
 	}
 
-	if(readXMLString(p, "premium", strValue))
+	if (readXMLString(p, "premium", strValue))
 		newOutfit.isPremium = booleanString(strValue);
 
-	for(xmlNodePtr listNode = p->children; listNode != NULL; listNode = listNode->next)
+	for (auto listNode = p.first_child(); listNode; listNode = listNode.next_sibling())
 	{
-		if(xmlStrcmp(listNode->name, (const xmlChar*)"list"))
+		if (!listNode.name() || !listNode.first_attribute())
+			continue;
+
+		if (std::strcmp(reinterpret_cast<const char*>(listNode.name()), "list") != 0)
 			continue;
 
 		Outfit outfit = newOutfit;
-		if(!readXMLInteger(listNode, "looktype", intValue) && !readXMLInteger(listNode, "lookType", intValue))
+
+		if (!readXMLInteger(listNode, "looktype", intValue) && !readXMLInteger(listNode, "lookType", intValue))
 		{
-			std::clog << "[Error - Outfits::parseOutfitNode] Missing looktype for an outfit with id " << outfit.outfitId << std::endl;
+			OUTFIT_ERR("Missing looktype for outfit id " << outfit.outfitId);
 			continue;
 		}
 
 		outfit.lookType = intValue;
-		if(!readXMLString(listNode, "gender", strValue) && !readXMLString(listNode, "type", strValue) && !readXMLString(listNode, "sex", strValue))
+
+		if (!readXMLString(listNode, "gender", strValue) && !readXMLString(listNode, "type", strValue) &&
+			!readXMLString(listNode, "sex", strValue))
 		{
-			std::clog << "[Error - Outfits::parseOutfitNode] Missing gender(s) for an outfit with id " << outfit.outfitId
-				<< " and looktype " << outfit.lookType << std::endl;
+			OUTFIT_ERR("Missing gender(s) for outfit id " << outfit.outfitId);
 			continue;
 		}
 
-		IntegerVec intVector;
-		if(!parseIntegerVec(strValue, intVector))
+		IntegerVec genders;
+		if (!parseIntegerVec(strValue, genders))
 		{
-			std::clog << "[Error - Outfits::parseOutfitNode] Invalid gender(s) for an outfit with id " << outfit.outfitId
-				<< " and looktype " << outfit.lookType << std::endl;
+			OUTFIT_ERR("Invalid gender(s) for outfit id " << outfit.outfitId);
 			continue;
 		}
 
-		if(readXMLInteger(listNode, "addons", intValue))
+		if (readXMLInteger(listNode, "addons", intValue))
 			outfit.addons = intValue;
 
-		if(readXMLString(listNode, "name", strValue))
+		if (readXMLString(listNode, "name", strValue))
 			outfit.name = strValue;
 
-		if(readXMLString(listNode, "premium", strValue))
-			outfit.isPremium = booleanString(strValue);
-
-		if(readXMLString(listNode, "requirement", strValue))
+		if (readXMLString(listNode, "unlocked", strValue))
 		{
-			std::string tmpStrValue = asLowerCaseString(strValue);
-			if(tmpStrValue == "none")
-				outfit.requirement = REQUIREMENT_NONE;
-			else if(tmpStrValue == "first")
-				outfit.requirement = REQUIREMENT_FIRST;
-			else if(tmpStrValue == "second")
-				outfit.requirement = REQUIREMENT_SECOND;
-			else if(tmpStrValue == "any")
-				outfit.requirement = REQUIREMENT_ANY;
-			else if(tmpStrValue != "both")
-				std::clog << "[Warning - Outfits::loadFromXml] Unknown requirement tag value, using default (both)" << std::endl;
+			outfit.unlocked = booleanString(strValue);
+			outfit.isDefault = outfit.unlocked;
+		}
+		if (readXMLString(listNode, "enabled", strValue))
+			outfit.enabled = booleanString(strValue);
+		if (readXMLString(listNode, "from", strValue))
+			outfit.source = strValue;
+
+		if (readXMLString(listNode, "quest", strValue))
+		{
+			outfit.storageId = strValue;
+			outfit.storageValue = "1";
+		}
+		else
+		{
+			if (readXMLString(listNode, "storageId", strValue))
+				outfit.storageId = strValue;
+			if (readXMLString(listNode, "storageValue", strValue))
+				outfit.storageValue = strValue;
 		}
 
-		if(readXMLString(listNode, "manaShield", strValue))
-			outfit.manaShield = booleanString(strValue);
+		if (readXMLString(listNode, "premium", strValue))
+			outfit.isPremium = booleanString(strValue);
 
-		if(readXMLString(listNode, "invisible", strValue))
-			outfit.invisible = booleanString(strValue);
+		if (readXMLString(listNode, "requirement", strValue))
+		{
+			const auto tmp = asLowerCaseString(strValue);
+			if (tmp == "none")
+				outfit.requirement = REQUIREMENT_NONE;
+			else if (tmp == "first")
+				outfit.requirement = REQUIREMENT_FIRST;
+			else if (tmp == "second")
+				outfit.requirement = REQUIREMENT_SECOND;
+			else if (tmp == "any")
+				outfit.requirement = REQUIREMENT_ANY;
+			else if (tmp != "both")
+				OUTFIT_WARN("Unknown requirement tag, using default (both)");
+		}
 
-		if(readXMLInteger(listNode, "healthGain", intValue))
+		if (readXMLInteger(listNode, "healthGain", intValue))
 		{
 			outfit.healthGain = intValue;
 			outfit.regeneration = true;
 		}
 
-		if(readXMLInteger(listNode, "healthTicks", intValue))
+		if (readXMLInteger(listNode, "healthTicks", intValue))
 		{
 			outfit.healthTicks = intValue;
 			outfit.regeneration = true;
 		}
 
-		if(readXMLInteger(listNode, "manaGain", intValue))
+		if (readXMLInteger(listNode, "manaGain", intValue))
 		{
 			outfit.manaGain = intValue;
 			outfit.regeneration = true;
 		}
 
-		if(readXMLInteger(listNode, "manaTicks", intValue))
+		if (readXMLInteger(listNode, "manaTicks", intValue))
 		{
 			outfit.manaTicks = intValue;
 			outfit.regeneration = true;
 		}
 
-		if(readXMLInteger(listNode, "speed", intValue))
+		if (readXMLInteger(listNode, "speed", intValue))
 			outfit.speed = intValue;
 
-		if(readXMLInteger(listNode, "attackspeed", intValue) || readXMLInteger(listNode, "attackSpeed", intValue))
+		if (readXMLInteger(listNode, "attackspeed", intValue) || readXMLInteger(listNode, "attackSpeed", intValue))
 			outfit.attackSpeed = intValue;
 
-		for(xmlNodePtr configNode = listNode->children; configNode != NULL; configNode = configNode->next)
+		for (auto configNode = listNode.first_child(); configNode; configNode = configNode.next_sibling())
 		{
-			if(!xmlStrcmp(configNode->name, (const xmlChar*)"reflect"))
+			if (!configNode.name() || !configNode.first_attribute())
+				continue;
+
+			const std::string tagName = reinterpret_cast<const char*>(configNode.name());
+
+			if (tagName == "reflect")
 			{
-				if(readXMLInteger(configNode, "percentAll", intValue))
-				{
-					for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-						outfit.reflect[REFLECT_PERCENT][i] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "percentElements", intValue))
-				{
-					outfit.reflect[REFLECT_PERCENT][COMBAT_ENERGYDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_FIREDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_EARTHDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_ICEDAMAGE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "percentMagic", intValue))
-				{
-					outfit.reflect[REFLECT_PERCENT][COMBAT_ENERGYDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_FIREDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_EARTHDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_ICEDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_HOLYDAMAGE] += intValue;
-					outfit.reflect[REFLECT_PERCENT][COMBAT_DEATHDAMAGE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "percentEnergy", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_ENERGYDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentFire", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_FIREDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentPoison", intValue) || readXMLInteger(configNode, "percentEarth", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_EARTHDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentIce", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_ICEDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentHoly", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_HOLYDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentDeath", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_DEATHDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentLifeDrain", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_LIFEDRAIN] += intValue;
-
-				if(readXMLInteger(configNode, "percentManaDrain", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_MANADRAIN] += intValue;
-
-				if(readXMLInteger(configNode, "percentDrown", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_DROWNDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentPhysical", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_PHYSICALDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentHealing", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_HEALING] += intValue;
-
-				if(readXMLInteger(configNode, "percentUndefined", intValue))
-					outfit.reflect[REFLECT_PERCENT][COMBAT_UNDEFINEDDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceAll", intValue))
-				{
-					for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-						outfit.reflect[REFLECT_CHANCE][i] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "chanceElements", intValue))
-				{
-					outfit.reflect[REFLECT_CHANCE][COMBAT_ENERGYDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_FIREDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_EARTHDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_ICEDAMAGE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "chanceMagic", intValue))
-				{
-					outfit.reflect[REFLECT_CHANCE][COMBAT_ENERGYDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_FIREDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_EARTHDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_ICEDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_HOLYDAMAGE] += intValue;
-					outfit.reflect[REFLECT_CHANCE][COMBAT_DEATHDAMAGE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "chanceEnergy", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_ENERGYDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceFire", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_FIREDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chancePoison", intValue) || readXMLInteger(configNode, "chanceEarth", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_EARTHDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceIce", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_ICEDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceHoly", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_HOLYDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceDeath", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_DEATHDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceLifeDrain", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_LIFEDRAIN] += intValue;
-
-				if(readXMLInteger(configNode, "chanceManaDrain", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_MANADRAIN] += intValue;
-
-				if(readXMLInteger(configNode, "chanceDrown", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_DROWNDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chancePhysical", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_PHYSICALDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "chanceHealing", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_HEALING] += intValue;
-
-				if(readXMLInteger(configNode, "chanceUndefined", intValue))
-					outfit.reflect[REFLECT_CHANCE][COMBAT_UNDEFINEDDAMAGE] += intValue;
+				parseReflectNode(configNode, outfit);
 			}
-			else if(!xmlStrcmp(configNode->name, (const xmlChar*)"absorb"))
+			else if (tagName == "absorb")
 			{
-				if(readXMLInteger(configNode, "percentAll", intValue))
-				{
-					for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-						outfit.absorb[i] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "percentElements", intValue))
-				{
-					outfit.absorb[COMBAT_ENERGYDAMAGE] += intValue;
-					outfit.absorb[COMBAT_FIREDAMAGE] += intValue;
-					outfit.absorb[COMBAT_EARTHDAMAGE] += intValue;
-					outfit.absorb[COMBAT_ICEDAMAGE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "percentMagic", intValue))
-				{
-					outfit.absorb[COMBAT_ENERGYDAMAGE] += intValue;
-					outfit.absorb[COMBAT_FIREDAMAGE] += intValue;
-					outfit.absorb[COMBAT_EARTHDAMAGE] += intValue;
-					outfit.absorb[COMBAT_ICEDAMAGE] += intValue;
-					outfit.absorb[COMBAT_HOLYDAMAGE] += intValue;
-					outfit.absorb[COMBAT_DEATHDAMAGE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "percentEnergy", intValue))
-					outfit.absorb[COMBAT_ENERGYDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentFire", intValue))
-					outfit.absorb[COMBAT_FIREDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentPoison", intValue) || readXMLInteger(configNode, "percentEarth", intValue))
-					outfit.absorb[COMBAT_EARTHDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentIce", intValue))
-					outfit.absorb[COMBAT_ICEDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentHoly", intValue))
-					outfit.absorb[COMBAT_HOLYDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentDeath", intValue))
-					outfit.absorb[COMBAT_DEATHDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentLifeDrain", intValue))
-					outfit.absorb[COMBAT_LIFEDRAIN] += intValue;
-
-				if(readXMLInteger(configNode, "percentManaDrain", intValue))
-					outfit.absorb[COMBAT_MANADRAIN] += intValue;
-
-				if(readXMLInteger(configNode, "percentDrown", intValue))
-					outfit.absorb[COMBAT_DROWNDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentPhysical", intValue))
-					outfit.absorb[COMBAT_PHYSICALDAMAGE] += intValue;
-
-				if(readXMLInteger(configNode, "percentHealing", intValue))
-					outfit.absorb[COMBAT_HEALING] += intValue;
-
-				if(readXMLInteger(configNode, "percentUndefined", intValue))
-					outfit.absorb[COMBAT_UNDEFINEDDAMAGE] += intValue;
+				parseAbsorbNode(configNode, outfit);
 			}
-			else if(!xmlStrcmp(configNode->name, (const xmlChar*)"skills"))
+			else if (tagName == "skills")
 			{
-				if(readXMLInteger(configNode, "fist", intValue))
-					outfit.skills[SKILL_FIST] += intValue;
-
-				if(readXMLInteger(configNode, "club", intValue))
-					outfit.skills[SKILL_CLUB] += intValue;
-
-				if(readXMLInteger(configNode, "axe", intValue))
-					outfit.skills[SKILL_AXE] += intValue;
-
-				if(readXMLInteger(configNode, "sword", intValue))
-					outfit.skills[SKILL_SWORD] += intValue;
-
-				if(readXMLInteger(configNode, "distance", intValue) || readXMLInteger(configNode, "dist", intValue))
-					outfit.skills[SKILL_DIST] += intValue;
-
-				if(readXMLInteger(configNode, "shielding", intValue) || readXMLInteger(configNode, "shield", intValue))
-					outfit.skills[SKILL_SHIELD] = intValue;
-
-				if(readXMLInteger(configNode, "fishing", intValue) || readXMLInteger(configNode, "fish", intValue))
-					outfit.skills[SKILL_FISH] = intValue;
-
-				if(readXMLInteger(configNode, "melee", intValue))
-				{
-					outfit.skills[SKILL_FIST] += intValue;
-					outfit.skills[SKILL_CLUB] += intValue;
-					outfit.skills[SKILL_SWORD] += intValue;
-					outfit.skills[SKILL_AXE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "weapon", intValue) || readXMLInteger(configNode, "weapons", intValue))
-				{
-					outfit.skills[SKILL_CLUB] += intValue;
-					outfit.skills[SKILL_SWORD] += intValue;
-					outfit.skills[SKILL_AXE] += intValue;
-					outfit.skills[SKILL_DIST] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "fistPercent", intValue))
-					outfit.skillsPercent[SKILL_FIST] += intValue;
-
-				if(readXMLInteger(configNode, "clubPercent", intValue))
-					outfit.skillsPercent[SKILL_CLUB] += intValue;
-
-				if(readXMLInteger(configNode, "swordPercent", intValue))
-					outfit.skillsPercent[SKILL_SWORD] += intValue;
-
-				if(readXMLInteger(configNode, "axePercent", intValue))
-					outfit.skillsPercent[SKILL_AXE] += intValue;
-
-				if(readXMLInteger(configNode, "distancePercent", intValue) || readXMLInteger(configNode, "distPercent", intValue))
-					outfit.skillsPercent[SKILL_DIST] += intValue;
-
-				if(readXMLInteger(configNode, "shieldingPercent", intValue) || readXMLInteger(configNode, "shieldPercent", intValue))
-					outfit.skillsPercent[SKILL_SHIELD] = intValue;
-
-				if(readXMLInteger(configNode, "fishingPercent", intValue) || readXMLInteger(configNode, "fishPercent", intValue))
-					outfit.skillsPercent[SKILL_FISH] = intValue;
-
-				if(readXMLInteger(configNode, "meleePercent", intValue))
-				{
-					outfit.skillsPercent[SKILL_FIST] += intValue;
-					outfit.skillsPercent[SKILL_CLUB] += intValue;
-					outfit.skillsPercent[SKILL_SWORD] += intValue;
-					outfit.skillsPercent[SKILL_AXE] += intValue;
-				}
-
-				if(readXMLInteger(configNode, "weaponPercent", intValue) || readXMLInteger(configNode, "weaponsPercent", intValue))
-				{
-					outfit.skillsPercent[SKILL_CLUB] += intValue;
-					outfit.skillsPercent[SKILL_SWORD] += intValue;
-					outfit.skillsPercent[SKILL_AXE] += intValue;
-					outfit.skillsPercent[SKILL_DIST] += intValue;
-				}
+				parseSkillsNode(configNode, outfit);
 			}
-			else if(!xmlStrcmp(configNode->name, (const xmlChar*)"stats"))
+			else if (tagName == "suppress")
 			{
-				if(readXMLInteger(configNode, "maxHealth", intValue))
-					outfit.stats[STAT_MAXHEALTH] = intValue;
-
-				if(readXMLInteger(configNode, "maxMana", intValue))
-					outfit.stats[STAT_MAXMANA] = intValue;
-
-				if(readXMLInteger(configNode, "soul", intValue))
-					outfit.stats[STAT_SOUL] = intValue;
-
-				if(readXMLInteger(configNode, "level", intValue))
-					outfit.stats[STAT_LEVEL] = intValue;
-
-				if(readXMLInteger(configNode, "magLevel", intValue) ||
-					readXMLInteger(configNode, "magicLevel", intValue))
-					outfit.stats[STAT_MAGICLEVEL] = intValue;
-
-				if(readXMLInteger(configNode, "maxHealthPercent", intValue))
-					outfit.statsPercent[STAT_MAXHEALTH] = intValue;
-
-				if(readXMLInteger(configNode, "maxManaPercent", intValue))
-					outfit.statsPercent[STAT_MAXMANA] = intValue;
-
-				if(readXMLInteger(configNode, "soulPercent", intValue))
-					outfit.statsPercent[STAT_SOUL] = intValue;
-
-				if(readXMLInteger(configNode, "levelPercent", intValue))
-					outfit.statsPercent[STAT_LEVEL] = intValue;
-
-				if(readXMLInteger(configNode, "magLevelPercent", intValue) ||
-					readXMLInteger(configNode, "magicLevelPercent", intValue))
-					outfit.statsPercent[STAT_MAGICLEVEL] = intValue;
-			}
-			else if(!xmlStrcmp(configNode->name, (const xmlChar*)"suppress"))
-			{
-				if(readXMLString(configNode, "poison", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_POISON;
-
-				if(readXMLString(configNode, "fire", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_FIRE;
-
-				if(readXMLString(configNode, "energy", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_ENERGY;
-
-				if(readXMLString(configNode, "physical", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_BLEEDING;
-
-				if(readXMLString(configNode, "haste", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_HASTE;
-
-				if(readXMLString(configNode, "paralyze", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_PARALYZE;
-
-				if(readXMLString(configNode, "outfit", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_OUTFIT;
-
-				if(readXMLString(configNode, "invisible", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_INVISIBLE;
-
-				if(readXMLString(configNode, "light", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_LIGHT;
-
-				if(readXMLString(configNode, "manaShield", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_MANASHIELD;
-
-				if(readXMLString(configNode, "infight", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_INFIGHT;
-
-				if(readXMLString(configNode, "drunk", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_DRUNK;
-
-				if(readXMLString(configNode, "exhaust", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_EXHAUST;
-
-				if(readXMLString(configNode, "regeneration", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_REGENERATION;
-
-				if(readXMLString(configNode, "soul", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_SOUL;
-
-				if(readXMLString(configNode, "drown", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_DROWN;
-
-				if(readXMLString(configNode, "muted", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_MUTED;
-
-				if(readXMLString(configNode, "attributes", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_ATTRIBUTES;
-
-				if(readXMLString(configNode, "freezing", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_FREEZING;
-
-				if(readXMLString(configNode, "dazzled", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_DAZZLED;
-
-				if(readXMLString(configNode, "cursed", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_CURSED;
-
-				if(readXMLString(configNode, "pacified", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_PACIFIED;
-
-				if(readXMLString(configNode, "gamemaster", strValue) && booleanString(strValue))
-					outfit.conditionSuppressions |= CONDITION_GAMEMASTER;
+				parseSuppressNode(configNode, outfit);
 			}
 		}
 
 		bool add = false;
-		OutfitMap::iterator fit;
-		for(IntegerVec::iterator it = intVector.begin(); it != intVector.end(); ++it)
+
+		for (const auto gender : genders)
 		{
-			fit = outfitsMap[(*it)].find(outfit.outfitId);
-			if(fit != outfitsMap[(*it)].end())
+			auto& mapRef = outfitsMap[gender];
+			auto it = mapRef.find(outfit.outfitId);
+
+			if (it != mapRef.end())
 			{
-				if(override)
+				if (override)
 				{
-					fit->second = outfit;
-					if(!add)
-						add = true;
+					it->second = outfit;
+					add = true;
 				}
 				else
-					std::clog << "[Warning - Outfits::parseOutfitNode] Duplicated outfit for gender " << (*it) << " with lookType " << outfit.outfitId << std::endl;
+				{
+					OUTFIT_WARN("Duplicated outfit for gender " << gender);
+				}
 			}
 			else
 			{
-				outfitsMap[(*it)][outfit.outfitId] = outfit;
-				if(!add)
-					add = true;
+				mapRef[outfit.outfitId] = outfit;
+				add = true;
 			}
 		}
 
-		if(add)
+		if (add)
+		{
 			allOutfits.push_back(outfit);
+			lookTypeToId[outfit.lookType] = outfit.outfitId;
+		}
 	}
 
 	return true;
+}
+
+void Outfits::swapLuaAddonRegistry(LuaAddonRegistry& registry)
+{
+	luaAddonAttributes.swap(registry.attributes);
+	luaAllowedVocations.swap(registry.allowedVocations);
+}
+
+bool Outfits::reload()
+{
+	Outfits reloaded;
+	if (!reloaded.loadFromXml())
+		return false;
+
+	std::vector<Player*> activeOutfits;
+	for (auto& entry : Player::autoList)
+	{
+		Player* player = entry.second;
+		if (!player->hasOutfitAttributes())
+			continue;
+
+		if (!player->removeOutfitAttributes())
+		{
+			for (Player* previous : activeOutfits)
+				previous->applyOutfitAttributes();
+			return false;
+		}
+		activeOutfits.push_back(player);
+	}
+
+	allOutfits.swap(reloaded.allOutfits);
+	outfitsMap.swap(reloaded.outfitsMap);
+	lookTypeToId.swap(reloaded.lookTypeToId);
+	for (auto& entry : Player::autoList)
+		entry.second->applyOutfitAttributes();
+	return true;
+}
+
+bool Outfits::hasLuaAddonAttributes(uint32_t lookType, uint16_t addons, uint32_t vocationId)
+{
+	const auto* instance = getInstance();
+	return instance->getLuaAddonAttributes(lookType, addons, vocationId) != nullptr;
 }
 
 bool Outfits::loadFromXml()
 {
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_XML, "outfits.xml").c_str());
-	if(!doc)
+	const auto path = getFilePath(FILE_TYPE_XML, "outfits.xml");
+	pugi::xml_document doc;
+	pugi::xml_parse_result parseResult = doc.load_file(path.c_str());
+	if (!parseResult)
 	{
-		std::clog << "[Warning - Outfits::loadFromXml] Cannot load outfits file, using defaults." << std::endl;
-		std::clog << getLastXMLError() << std::endl;
+		OUTFIT_WARN("Cannot load outfits file, using defaults.");
+		std::clog << parseResult.description() << std::endl;
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"outfits"))
+	pugi::xml_node root = doc.child("outfits");
+	if (!root)
 	{
-		std::clog << "[Error - Outfits::loadFromXml] Malformed outfits file." << std::endl;
-		xmlFreeDoc(doc);
+		OUTFIT_ERR("Malformed outfits file.");
 		return false;
 	}
 
-	for(xmlNodePtr p = root->children; p; p = p->next)
+	allOutfits.reserve(64);
+
+	for (pugi::xml_node p = root.first_child(); p; p = p.next_sibling())
 		parseOutfitNode(p);
 
-	xmlFreeDoc(doc);
 	return true;
 }
 
-uint32_t Outfits::getOutfitId(uint32_t lookType)
+uint32_t Outfits::getOutfitId(uint32_t lookType) noexcept
 {
-	for(OutfitList::iterator it = allOutfits.begin(); it != allOutfits.end(); ++it)
-	{
-		if(it->lookType == lookType)
-			return it->outfitId;
-	}
-
-	return 0;
+	const auto it = lookTypeToId.find(lookType);
+	return (it != lookTypeToId.end()) ? it->second : 0;
 }
 
-bool Outfits::getOutfit(uint32_t lookType, Outfit& outfit)
+bool Outfits::getOutfit(uint32_t lookType, Outfit& outfit) noexcept
 {
-	for(OutfitList::iterator it = allOutfits.begin(); it != allOutfits.end(); ++it)
+	for (const auto& it : allOutfits)
 	{
-		if(it->lookType != lookType)
-			continue;
-
-		outfit = *it;
-		return true;
+		if (it.lookType == lookType)
+		{
+			outfit = it;
+			return true;
+		}
 	}
 
 	return false;
 }
 
-bool Outfits::getOutfit(uint32_t outfitId, uint16_t sex, Outfit& outfit)
+bool Outfits::getOutfit(uint32_t outfitId, uint16_t sex, Outfit& outfit) noexcept
 {
-	OutfitMap map = outfitsMap[sex];
-	OutfitMap::iterator it = map.find(outfitId);
-	if(it == map.end())
+	const auto mapIt = outfitsMap.find(sex);
+	if (mapIt == outfitsMap.end())
+		return false;
+
+	const auto& map = mapIt->second;
+	const auto it = map.find(outfitId);
+	if (it == map.end())
 		return false;
 
 	outfit = it->second;
 	return true;
 }
 
+int16_t Outfits::getOutfitAbsorb(uint32_t lookType, uint16_t sex, uint16_t addons, uint32_t vocationId, CombatType_t combat) noexcept
+{
+	if (g_config.getOutfitAttributesMode() == OutfitAttributesMode::None)
+		return 0;
+	const auto* luaAttributes = getLuaAddonAttributes(lookType, addons, vocationId);
+	if (luaAttributes)
+	{
+		if (!luaAttributes->absorb[combat])
+			return 0;
+
+		const int16_t chance = luaAttributes->absorbChance[combat];
+		if (chance >= random_range(1, 100))
+			return luaAttributes->absorb[combat];
+
+		return 0;
+	}
+	if (g_config.getOutfitAttributesMode() == OutfitAttributesMode::Lua)
+		return 0;
+
+	uint32_t id = getOutfitId(lookType);
+	if (!id)
+		return 0;
+
+	const auto mapIt = outfitsMap.find(sex);
+	if (mapIt == outfitsMap.end())
+		return 0;
+
+	const auto& map = mapIt->second;
+	const auto it = map.find(id);
+	if (it == map.end())
+		return 0;
+
+	return it->second.absorb[combat];
+}
+
+int16_t Outfits::getOutfitReflect(uint32_t lookType, uint16_t sex, uint16_t addons, uint32_t vocationId, CombatType_t combat) noexcept
+{
+	if (g_config.getOutfitAttributesMode() == OutfitAttributesMode::None)
+		return 0;
+	const auto* luaAttributes = getLuaAddonAttributes(lookType, addons, vocationId);
+	if (luaAttributes)
+	{
+		if (luaAttributes->reflect[REFLECT_PERCENT][combat] && luaAttributes->reflect[REFLECT_CHANCE][combat] >= random_range(1, 100))
+			return luaAttributes->reflect[REFLECT_PERCENT][combat];
+
+		return 0;
+	}
+	if (g_config.getOutfitAttributesMode() == OutfitAttributesMode::Lua)
+		return 0;
+
+	uint32_t id = getOutfitId(lookType);
+	if (!id)
+		return 0;
+
+	const auto mapIt = outfitsMap.find(sex);
+	if (mapIt == outfitsMap.end())
+		return 0;
+
+	const auto& map = mapIt->second;
+	const auto it = map.find(id);
+	if (it == map.end())
+		return 0;
+
+	const Outfit& outfit = it->second;
+
+	if (outfit.reflect[REFLECT_PERCENT][combat] && outfit.reflect[REFLECT_CHANCE][combat] >= random_range(1, 100))
+		return outfit.reflect[REFLECT_PERCENT][combat];
+
+	return 0;
+}
+
+int16_t Outfits::getOutfitSuppressChance(uint32_t lookType, uint16_t addons, uint32_t vocationId, uint32_t condition) noexcept
+{
+	const auto* luaAttributes = getLuaAddonAttributes(lookType, addons, vocationId);
+	if (!luaAttributes || !luaAttributes->conditionSuppressions || !condition ||
+		!(luaAttributes->conditionSuppressions & static_cast<uint32_t>(condition)))
+		return -1;
+
+	uint32_t bit = 0;
+	uint32_t value = condition;
+	while (value > 1)
+	{
+		value >>= 1;
+		++bit;
+	}
+
+	if (bit >= 32)
+		return -1;
+
+	return luaAttributes->conditionSuppressionChance[bit];
+}
+
+const Outfit* Outfits::getOutfitByLookType(uint16_t sex, uint16_t lookType) noexcept
+{
+	uint32_t id = getOutfitId(lookType);
+	if (!id)
+		return nullptr;
+
+	const auto mapIt = outfitsMap.find(sex);
+	if (mapIt == outfitsMap.end())
+		return nullptr;
+
+	const auto& map = mapIt->second;
+	const auto it = map.find(id);
+	if (it == map.end())
+		return nullptr;
+
+	return &it->second;
+}
+
 bool Outfits::addAttributes(uint32_t playerId, uint32_t outfitId, uint16_t sex, uint16_t addons)
 {
+	const OutfitAttributesMode mode = g_config.getOutfitAttributesMode();
+	if (mode == OutfitAttributesMode::None)
+		return false;
 	Player* player = g_game.getPlayerByID(playerId);
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return false;
 
-	OutfitMap map = outfitsMap[sex];
-	OutfitMap::iterator it = map.find(outfitId);
-	if(it == map.end())
+	const auto mapIt = outfitsMap.find(sex);
+	if (mapIt == outfitsMap.end())
 		return false;
 
-	Outfit outfit = it->second;
-	if(outfit.requirement != (AddonRequirement_t)addons && (outfit.requirement != REQUIREMENT_ANY || !addons))
+	const auto& map = mapIt->second;
+	const auto it = map.find(outfitId);
+	if (it == map.end())
 		return false;
 
-	if(outfit.invisible)
+	const Outfit& outfit = it->second;
+	if (mode == OutfitAttributesMode::Lua)
 	{
-		Condition* condition = Condition::createCondition(CONDITIONID_OUTFIT, CONDITION_INVISIBLE, -1, 0);
-		player->addCondition(condition);
+		if (!isLuaVocationAllowed(outfit.lookType, player->getVocation()->getId()) && player->getAccess() < 3)
+		{
+			if (addons)
+				player->sendTextMessage(MSG_STATUS_SMALL, "You can wear this outfit and its addons, but their attributes do not apply to your vocation.");
+			return false;
+		}
+		return applyLuaAddonAttributes(player, outfit.lookType, addons);
 	}
 
-	if(outfit.manaShield)
-	{
-		Condition* condition = Condition::createCondition(CONDITIONID_OUTFIT, CONDITION_MANASHIELD, -1, 0);
-		player->addCondition(condition);
-	}
+	if (outfit.requirement != static_cast<AddonRequirement_t>(addons) && !(outfit.requirement == REQUIREMENT_ANY && addons))
+		return false;
 
-	if(outfit.speed)
-		g_game.changeSpeed(player, outfit.speed);
+	applyOutfitConditions(player, outfit);
 
-	if(outfit.conditionSuppressions)
+	if (outfit.regeneration)
 	{
-		player->setConditionSuppressions(outfit.conditionSuppressions, false);
-		player->sendIcons();
-	}
+		auto* condition = Condition::createCondition(CONDITIONID_OUTFIT, CONDITION_REGENERATION, -1, 0);
 
-	if(outfit.regeneration)
-	{
-		Condition* condition = Condition::createCondition(CONDITIONID_OUTFIT, CONDITION_REGENERATION, -1, 0);
-		if(outfit.healthGain)
+		if (outfit.healthGain)
 			condition->setParam(CONDITIONPARAM_HEALTHGAIN, outfit.healthGain);
-
-		if(outfit.healthTicks)
+		if (outfit.healthTicks)
 			condition->setParam(CONDITIONPARAM_HEALTHTICKS, outfit.healthTicks);
-
-		if(outfit.manaGain)
+		if (outfit.manaGain)
 			condition->setParam(CONDITIONPARAM_MANAGAIN, outfit.manaGain);
-
-		if(outfit.manaTicks)
+		if (outfit.manaTicks)
 			condition->setParam(CONDITIONPARAM_MANATICKS, outfit.manaTicks);
 
 		player->addCondition(condition);
 	}
 
 	bool needUpdateSkills = false;
-	for(uint32_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
+	for (uint32_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
 	{
-		if(outfit.skills[i])
+		if (outfit.skills[i])
 		{
 			needUpdateSkills = true;
-			player->setVarSkill((skills_t)i, outfit.skills[i]);
+			player->setVarSkill(static_cast<skills_t>(i), outfit.skills[i]);
 		}
 
-		if(outfit.skillsPercent[i])
+		if (outfit.skillsPercent[i])
 		{
 			needUpdateSkills = true;
-			player->setVarSkill((skills_t)i, (int32_t)(player->getSkill((skills_t)i, SKILL_LEVEL) * ((outfit.skillsPercent[i] - 100) / 100.f)));
+			const auto base = player->getSkill(static_cast<skills_t>(i), SKILL_LEVEL);
+			const auto bonus = percentDelta(base, outfit.skillsPercent[i]);
+			player->setOutfitSkillPercentBonus(static_cast<skills_t>(i), bonus);
+			player->setVarSkill(static_cast<skills_t>(i), bonus);
 		}
 	}
 
-	if(needUpdateSkills)
+	if (needUpdateSkills)
 		player->sendSkills();
-
-	bool needUpdateStats = false;
-	for(uint32_t s = STAT_FIRST; s <= STAT_LAST; ++s)
-	{
-		if(outfit.stats[s])
-		{
-			needUpdateStats = true;
-			player->setVarStats((stats_t)s, outfit.stats[s]);
-		}
-
-		if(outfit.statsPercent[s])
-		{
-			needUpdateStats = true;
-			player->setVarStats((stats_t)s, (int32_t)(player->getDefaultStats((stats_t)s) * ((outfit.statsPercent[s] - 100) / 100.f)));
-		}
-	}
-
-	if(needUpdateStats)
-		player->sendStats();
 
 	return true;
 }
 
-bool Outfits::removeAttributes(uint32_t playerId, uint32_t outfitId, uint16_t sex)
+bool Outfits::removeAttributes(uint32_t playerId, uint32_t outfitId, uint16_t sex, uint16_t addons)
 {
+	const OutfitAttributesMode mode = g_config.getOutfitAttributesMode();
+	if (mode == OutfitAttributesMode::None)
+		return false;
 	Player* player = g_game.getPlayerByID(playerId);
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return false;
 
-	OutfitMap map = outfitsMap[sex];
-	OutfitMap::iterator it = map.find(outfitId);
-	if(it == map.end())
+	const auto mapIt = outfitsMap.find(sex);
+	if (mapIt == outfitsMap.end())
 		return false;
 
-	Outfit outfit = it->second;
-	if(outfit.invisible)
-		player->removeCondition(CONDITION_INVISIBLE, CONDITIONID_OUTFIT);
+	const auto& map = mapIt->second;
+	const auto it = map.find(outfitId);
+	if (it == map.end())
+		return false;
 
-	if(outfit.manaShield)
-		player->removeCondition(CONDITION_MANASHIELD, CONDITIONID_OUTFIT);
+	const Outfit& outfit = it->second;
+	if (mode == OutfitAttributesMode::Lua)
+		return removeLuaAddonAttributes(player, outfit.lookType, addons);
 
-	if(outfit.speed)
-		g_game.changeSpeed(player, -outfit.speed);
+	removeOutfitConditions(player, outfit);
 
-	if(outfit.conditionSuppressions)
-	{
-		player->setConditionSuppressions(outfit.conditionSuppressions, true);
-		player->sendIcons();
-	}
-
-	if(outfit.regeneration)
+	if (outfit.regeneration)
 		player->removeCondition(CONDITION_REGENERATION, CONDITIONID_OUTFIT);
 
 	bool needUpdateSkills = false;
-	for(uint32_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
+	for (uint32_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
 	{
-		if(outfit.skills[i])
+		if (outfit.skills[i])
 		{
 			needUpdateSkills = true;
-			player->setVarSkill((skills_t)i, -outfit.skills[i]);
+			player->setVarSkill(static_cast<skills_t>(i), -outfit.skills[i]);
 		}
 
-		if(outfit.skillsPercent[i])
+		if (outfit.skillsPercent[i])
 		{
 			needUpdateSkills = true;
-			player->setVarSkill((skills_t)i, -(int32_t)(player->getSkill((skills_t)i, SKILL_LEVEL) * ((outfit.skillsPercent[i] - 100) / 100.f)));
+			const skills_t skill = static_cast<skills_t>(i);
+			player->setVarSkill(skill, -player->getOutfitSkillPercentBonus(skill));
+			player->setOutfitSkillPercentBonus(skill, 0);
 		}
 	}
 
-	if(needUpdateSkills)
+	if (needUpdateSkills)
 		player->sendSkills();
-
-	bool needUpdateStats = false;
-	for(uint32_t s = STAT_FIRST; s <= STAT_LAST; ++s)
-	{
-		if(outfit.stats[s])
-		{
-			needUpdateStats = true;
-			player->setVarStats((stats_t)s, -outfit.stats[s]);
-		}
-
-		if(outfit.statsPercent[s])
-		{
-			needUpdateStats = true;
-			player->setVarStats((stats_t)s, -(int32_t)(player->getDefaultStats((stats_t)s) * ((outfit.statsPercent[s] - 100) / 100.f)));
-		}
-	}
-
-	if(needUpdateStats)
-		player->sendStats();
 
 	return true;
 }
 
-int16_t Outfits::getOutfitAbsorb(uint32_t lookType, uint16_t sex, CombatType_t combat)
+bool Outfits::registerLuaAddonAttributes(uint32_t lookType, uint16_t addons, uint32_t vocationId, const LuaAddonAttributes& attributes)
 {
-	OutfitMap map = outfitsMap[sex];
-	if(!map.size())
-		return 0;
+	if (!lookType || addons > 3)
+		return false;
 
-	for(OutfitMap::iterator it = map.begin(); it != map.end(); ++it)
+	Outfits* instance = getInstance();
+	instance->luaAddonAttributes[luaAddonKey(lookType, addons, vocationId)] = attributes;
+	if (vocationId != 0)
 	{
-		if(it->second.lookType == lookType)
-			return it->second.absorb[combat];
+		auto& allowedVocations = instance->luaAllowedVocations[lookType];
+		if (std::find(allowedVocations.begin(), allowedVocations.end(), vocationId) == allowedVocations.end())
+			allowedVocations.push_back(vocationId);
 	}
 
-	return 0;
+	return true;
 }
 
-int16_t Outfits::getOutfitReflect(uint32_t lookType, uint16_t sex, CombatType_t combat)
+bool Outfits::isLuaVocationAllowed(uint32_t lookType, uint32_t vocationId)
 {
-	OutfitMap map = outfitsMap[sex];
-	if(!map.size())
-		return 0;
+	if (g_config.getOutfitAttributesMode() != OutfitAttributesMode::Lua)
+		return true;
+	const auto& allowedVocations = getInstance()->luaAllowedVocations;
+	const auto it = allowedVocations.find(lookType);
+	if (it == allowedVocations.end())
+		return true;
 
-	for(OutfitMap::iterator it = map.begin(); it != map.end(); ++it)
+	for (const uint32_t allowedVocation : it->second)
 	{
-		if(it->second.lookType != lookType)
-			continue;
-
-		if(it->second.reflect[REFLECT_PERCENT][combat] && it->second.reflect[REFLECT_CHANCE][combat] >= random_range(1, 100))
-			return it->second.reflect[REFLECT_PERCENT][combat];
+		if (allowedVocation == vocationId)
+			return true;
 	}
 
-	return 0;
+	return false;
 }
 
-const Outfit* Outfits::getOutfitByLookType(uint16_t sex, uint16_t lookType)
+const Outfits::LuaAddonAttributes* Outfits::getLuaAddonAttributes(uint32_t lookType, uint16_t addons, uint32_t vocationId) const
 {
-	OutfitMap map = outfitsMap[sex];
-	if (!map.size())
+	if (g_config.getOutfitAttributesMode() != OutfitAttributesMode::Lua)
+		return nullptr;
+	const auto vocationIt = luaAddonAttributes.find(luaAddonKey(lookType, addons, vocationId));
+	if (vocationIt != luaAddonAttributes.end())
+		return &vocationIt->second;
+
+	const auto defaultIt = luaAddonAttributes.find(luaAddonKey(lookType, addons, 0));
+	return defaultIt != luaAddonAttributes.end() ? &defaultIt->second : nullptr;
+}
+
+int32_t Outfits::getOutfitAttackSpeed(uint32_t lookType, uint16_t sex, uint16_t addons, uint32_t vocationId) const
+{
+	if (const LuaAddonAttributes* attributes = getLuaAddonAttributes(lookType, addons, vocationId))
+		return attributes->attackSpeed;
+	if (g_config.getOutfitAttributesMode() != OutfitAttributesMode::Xml)
 		return 0;
 
-	for (OutfitMap::iterator it = map.begin(); it != map.end(); ++it)
-	{
-		if (it->second.lookType != lookType)
-			continue;
+	const auto id = lookTypeToId.find(lookType);
+	const auto sexIt = outfitsMap.find(sex);
+	if (id == lookTypeToId.end() || sexIt == outfitsMap.end())
+		return 0;
 
-		return &(it->second);
+	const auto outfit = sexIt->second.find(id->second);
+	return outfit != sexIt->second.end() ? outfit->second.attackSpeed : 0;
+}
+
+bool Outfits::applyLuaAddonAttributes(Player* player, uint32_t lookType, uint16_t addons)
+{
+	if (!player || addons > 3)
+		return false;
+
+	const auto* attributes = getLuaAddonAttributes(lookType, addons, player->getVocation()->getId());
+	if (!attributes)
+		return false;
+
+	if (attributes->speed)
+		g_game.changeSpeed(player, attributes->speed);
+	if (attributes->conditionSuppressions)
+	{
+		player->setOutfitConditionSuppressions(attributes->conditionSuppressions, false);
+		player->sendIcons();
 	}
-	return nullptr;
+	if (attributes->healthGain || attributes->healthTicks || attributes->manaGain || attributes->manaTicks)
+	{
+		auto* condition = Condition::createCondition(CONDITIONID_OUTFIT, CONDITION_REGENERATION, -1, 0);
+		if (attributes->healthGain)
+			condition->setParam(CONDITIONPARAM_HEALTHGAIN, attributes->healthGain);
+		if (attributes->healthTicks)
+			condition->setParam(CONDITIONPARAM_HEALTHTICKS, attributes->healthTicks);
+		if (attributes->manaGain)
+			condition->setParam(CONDITIONPARAM_MANAGAIN, attributes->manaGain);
+		if (attributes->manaTicks)
+			condition->setParam(CONDITIONPARAM_MANATICKS, attributes->manaTicks);
+		player->addCondition(condition);
+	}
+
+	bool updated = false;
+	for (uint32_t skill = SKILL_FIRST; skill <= SKILL_LAST; ++skill)
+	{
+		if (attributes->skills[skill])
+		{
+			player->setVarSkill(static_cast<skills_t>(skill), attributes->skills[skill]);
+			updated = true;
+		}
+		if (attributes->skillsPercent[skill])
+		{
+			const auto base = player->getSkill(static_cast<skills_t>(skill), SKILL_LEVEL);
+			const auto bonus = percentDelta(base, attributes->skillsPercent[skill]);
+			player->setOutfitSkillPercentBonus(static_cast<skills_t>(skill), bonus);
+			player->setVarSkill(static_cast<skills_t>(skill), bonus);
+			updated = true;
+		}
+	}
+
+	if (updated)
+		player->sendSkills();
+
+	return true;
+}
+
+bool Outfits::removeLuaAddonAttributes(Player* player, uint32_t lookType, uint16_t addons)
+{
+	if (!player || addons > 3)
+		return false;
+
+	const auto* attributes = getLuaAddonAttributes(lookType, addons, player->getVocation()->getId());
+	if (!attributes)
+		return false;
+
+	if (attributes->speed)
+		g_game.changeSpeed(player, -attributes->speed);
+	if (attributes->conditionSuppressions)
+	{
+		player->setOutfitConditionSuppressions(attributes->conditionSuppressions, true);
+		player->sendIcons();
+	}
+	if (attributes->healthGain || attributes->healthTicks || attributes->manaGain || attributes->manaTicks)
+		player->removeCondition(CONDITION_REGENERATION, CONDITIONID_OUTFIT);
+
+	bool updated = false;
+	for (uint32_t skill = SKILL_FIRST; skill <= SKILL_LAST; ++skill)
+	{
+		if (attributes->skills[skill])
+		{
+			player->setVarSkill(static_cast<skills_t>(skill), -attributes->skills[skill]);
+			updated = true;
+		}
+		if (attributes->skillsPercent[skill])
+		{
+			const skills_t skillType = static_cast<skills_t>(skill);
+			player->setVarSkill(skillType, -player->getOutfitSkillPercentBonus(skillType));
+			player->setOutfitSkillPercentBonus(skillType, 0);
+			updated = true;
+		}
+	}
+
+	if (updated)
+		player->sendSkills();
+
+	return true;
 }

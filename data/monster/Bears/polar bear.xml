@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Polar Bear" nameDescription="a polar bear" race="blood" experience="28" speed="156" manacost="315">
+<monster name="Polar Bear" nameDescription="a polar bear" race="blood" experience="28" speed="201" manacost="315"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
+	<!-- Canary pending: Bestiary, target strategy and mitigation have no verified OTX equivalent. -->
 	<health now="85" max="85"/>
 	<look type="42" corpse="5987"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,27 +14,30 @@
 		<flag pushable="0"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="5"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="30"/>
+		<!-- Canary attack #1: name=melee -->
+		<attack name="melee" interval="2000" min="0" max="-30"/>
 	</attacks>
 	<defenses armor="7" defense="10"/>
 	<elements>
 		<element icePercent="20"/>
-		<element firePercent="7"/>
+		<element firePercent="10"/>
 		<element deathPercent="-10"/>
-		<element energyPercent="-3"/>
+		<element energyPercent="-5"/>
 	</elements>
 	<voices interval="5000" chance="10">
-		<voice sentence="Grrrrrr"/>
 		<voice sentence="GROARRR!" yell="1"/>
 	</voices>
 	<loot>
-		<item id="2671" countmax="2" chance="24000"/><!-- ham -->
-		<item id="2666" countmax="4" chance="19750"/><!-- meat -->
-		<item id="10567" chance="1825"/> <!-- polar bear paw -->
+		<item name="meat" countmax="4" chance="50500"/>
+		<item name="ham" countmax="2" chance="50320"/>
+		<item name="polar bear paw" chance="980"/>
 	</loot>
 </monster>

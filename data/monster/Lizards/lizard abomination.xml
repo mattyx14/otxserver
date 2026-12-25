@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Lizard Abomination" nameDescription="lizard abomination" race="blood" experience="1350" speed="220" manacost="0">
-<health now="20000" max="20000"/>
+<monster name="Lizard Abomination" nameDescription="lizard abomination" race="blood" experience="9700" speed="366" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="combat" type="COMBAT_LIFEDRAIN"; attacks #4 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+<health now="95000" max="95000"/>
 <look type="364" corpse="12385"/>
 <targetchange interval="2000" chance="10"/>
 <strategy attack="100" defense="0"/>
@@ -16,6 +16,9 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="90" attack="110"/>
@@ -30,6 +33,7 @@
 		</attack>
 	</attacks>
 	<defenses armor="55" defense="60"/>
+	<!-- Canary mitigation and immunities require separate equivalence review. -->
 	<elements>
 		<element physicalPercent="15"/>
 		<element firePercent="-10"/>
@@ -38,9 +42,9 @@
 	</elements>
 	<immunities>
 		<immunity earth="1"/>
-		<immunity invisibility="1"/>
+		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="10">
+	<voices interval="5000" chance="10">
 		<voice sentence="NOOOO! NOW YOU HERETICS WILL FACE MY GODLY WRATH!" yell="1"/>
 		<voice sentence="RAAARRRR! I WILL DEVOL YOU!" yell="1"/>
 		<voice sentence="I WILL MAKE YOU ZHEE!" yell="1"/>

@@ -1,19 +1,13 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Quests: Handles quest definitions, mission states, XML loading,
+ * quest storage mapping, and player quest progression checks.
+ */
+
 #include "otpch.h"
 
 #include "quests.h"
@@ -21,69 +15,77 @@
 
 bool Mission::isStarted(Player* player)
 {
-	if(!player)
+	if (!player)
 		return false;
 
 	std::string value;
 	player->getStorage(storageId, value);
-	return atoi(value.c_str()) >= startValue;
+	return std::atoi(value.c_str()) >= startValue;
 }
 
 bool Mission::isCompleted(Player* player)
 {
-	if(!player)
+	if (!player)
 		return false;
 
 	std::string value;
 	player->getStorage(storageId, value);
-	return atoi(value.c_str()) >= endValue;
+	return std::atoi(value.c_str()) >= endValue;
 }
 
-std::string Mission::parseStorages(std::string state, std::string value, Player* player)
+std::string Mission::parseStorages(std::string missionState, std::string value, Player* player)
 {
-	std::string::size_type start = 0, end = 0, nStart = 0, length = 0;
-	while((start = state.find("|STORAGE:", end)) != std::string::npos)
+	if (!player)
+		return missionState;
+
+	std::string::size_type start = 0, end = 0;
+	while ((start = missionState.find("|STORAGE:", end)) != std::string::npos)
 	{
-		nStart = start + 9;
-		if((end = state.find("|", nStart)) == std::string::npos)
+		auto nStart = start + 9;
+		end = missionState.find("|", nStart);
+		if (end == std::string::npos)
 			break;
 
-		length = end - nStart;
-		std::string value, storage = state.substr(nStart, length);
-		player->getStorage(storage, value);
-		state.replace(start, (end - start + 1), value);
+		auto length = end - nStart;
+		std::string storageKey = missionState.substr(nStart, length);
+
+		std::string storageValue;
+		player->getStorage(storageKey, storageValue);
+
+		missionState.replace(start, (end - start + 1), storageValue);
 	}
 
-	replaceString(state, "|STATE|", value);
-	replaceString(state, "\\n", "\n");
-	return state;
+	replaceString(missionState, "|STATE|", value);
+	replaceString(missionState, "\\n", "\n");
+	return missionState;
 }
 
 std::string Mission::getDescription(Player* player)
 {
-	if(!player)
+	if (!player)
 		return "Couldn't retrieve any mission description, please report to a gamemaster.";
 
 	std::string value;
 	player->getStorage(storageId, value);
-	if(!states.empty())
+
+	if (!states.empty())
 	{
-		int32_t cmp = atoi(value.c_str());
-		if(cmp >= endValue)
+		int32_t cmp = std::atoi(value.c_str());
+		if (cmp >= endValue)
 			return parseStorages(states.rbegin()->second, value, player);
 
-		for(int32_t i = (endValue - 1); i >= startValue; --i)
+		for (int32_t i = endValue - 1; i >= startValue; --i)
 		{
-			if(cmp != i)
+			if (cmp != i)
 				continue;
 
-			std::string tmp = states[i];
-			if(!tmp.empty())
-				return parseStorages(tmp, value, player);
+			auto it = states.find(i);
+			if (it != states.end() && !it->second.empty())
+				return parseStorages(it->second, value, player);
 		}
 	}
 
-	if(state.size())
+	if (!state.empty())
 		return parseStorages(state, value, player);
 
 	return "Couldn't retrieve any mission description, please report to a gamemaster.";
@@ -91,36 +93,36 @@ std::string Mission::getDescription(Player* player)
 
 Quest::~Quest()
 {
-	for(MissionList::iterator it = missions.begin(); it != missions.end(); ++it)
-		delete (*it);
+	for (auto mission : missions)
+		delete mission;
 
 	missions.clear();
 }
 
 bool Quest::isStarted(Player* player)
 {
-	if(!player)
+	if (!player)
 		return false;
 
-	for(MissionList::const_iterator it = missions.begin(); it != missions.end(); ++it)
+	for (auto mission : missions)
 	{
-		if((*it)->isStarted(player))
+		if (mission->isStarted(player))
 			return true;
 	}
 
 	std::string value;
 	player->getStorage(storageId, value);
-	return atoi(value.c_str()) >= storageValue;
+	return std::atoi(value.c_str()) >= storageValue;
 }
 
 bool Quest::isCompleted(Player* player) const
 {
-	if(!player)
+	if (!player)
 		return false;
 
-	for(MissionList::const_iterator it = missions.begin(); it != missions.end(); ++it)
+	for (auto mission : missions)
 	{
-		if(!(*it)->isCompleted(player))
+		if (!mission->isCompleted(player))
 			return false;
 	}
 
@@ -129,14 +131,14 @@ bool Quest::isCompleted(Player* player) const
 
 uint16_t Quest::getMissionCount(Player* player)
 {
-	if(!player)
+	if (!player)
 		return 0;
 
 	uint16_t count = 0;
-	for(MissionList::iterator it = missions.begin(); it != missions.end(); ++it)
+	for (auto mission : missions)
 	{
-		if((*it)->isStarted(player))
-			count++;
+		if (mission->isStarted(player))
+			++count;
 	}
 
 	return count;
@@ -144,8 +146,8 @@ uint16_t Quest::getMissionCount(Player* player)
 
 void Quests::clear()
 {
-	for(QuestList::iterator it = quests.begin(); it != quests.end(); ++it)
-		delete (*it);
+	for (auto quest : quests)
+		delete quest;
 
 	quests.clear();
 }
@@ -158,166 +160,181 @@ bool Quests::reload()
 
 bool Quests::loadFromXml()
 {
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_XML, "quests.xml").c_str());
-	if(!doc)
+	pugi::xml_document doc;
+	pugi::xml_parse_result parseResult = doc.load_file(getFilePath(FILE_TYPE_XML, "quests.xml").c_str());
+	if (!parseResult)
 	{
 		std::clog << "[Warning - Quests::loadFromXml] Cannot load quests file." << std::endl;
-		std::clog << getLastXMLError() << std::endl;
+		std::clog << parseResult.description() << std::endl;
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"quests"))
+	pugi::xml_node root = doc.child("quests");
+	if (!root)
 	{
 		std::clog << "[Error - Quests::loadFromXml] Malformed quests file." << std::endl;
-		xmlFreeDoc(doc);
 		return false;
 	}
 
-	for(xmlNodePtr p = root->children; p; p = p->next)
+	for (pugi::xml_node p = root.first_child(); p; p = p.next_sibling())
 		parseQuestNode(p, false);
 
-	xmlFreeDoc(doc);
 	return true;
 }
 
-bool Quests::parseQuestNode(xmlNodePtr p, bool checkDuplicate)
+bool Quests::parseQuestNode(pugi::xml_node p, bool checkDuplicate)
 {
-	if(xmlStrcmp(p->name, (const xmlChar*)"quest"))
+	if (!p || std::strcmp(p.name(), "quest") != 0)
 		return false;
 
-	int32_t intValue;
+	int32_t intValue = 0;
 	std::string strValue;
 
 	uint32_t id = m_lastId;
-	if(readXMLInteger(p, "id", intValue) && id > 0)
+	if (readXMLInteger(p, "id", intValue) && intValue > 0)
 	{
-		id = intValue;
-		if(id > m_lastId)
+		id = static_cast<uint32_t>(intValue);
+		if (id > m_lastId)
 			m_lastId = id;
 	}
 
 	std::string name;
-	if(readXMLString(p, "name", strValue))
+	if (readXMLString(p, "name", strValue))
 		name = strValue;
 
 	std::string startStorageId;
-	if(readXMLString(p, "startstorageid", strValue) || readXMLString(p, "storageId", strValue))
+	if (readXMLString(p, "startstorageid", strValue) || readXMLString(p, "storageId", strValue))
 		startStorageId = strValue;
 
 	int32_t startStorageValue = 0;
-	if(readXMLInteger(p, "startstoragevalue", intValue) || readXMLInteger(p, "storageValue", intValue))
+	if (readXMLInteger(p, "startstoragevalue", intValue) || readXMLInteger(p, "storageValue", intValue))
 		startStorageValue = intValue;
 
 	Quest* quest = new Quest(name, id, startStorageId, startStorageValue);
-	if(!quest)
+	if (!quest)
 		return false;
 
-	for(xmlNodePtr missionNode = p->children; missionNode; missionNode = missionNode->next)
+	for (pugi::xml_node missionNode = p.first_child(); missionNode; missionNode = missionNode.next_sibling())
 	{
-		if(xmlStrcmp(missionNode->name, (const xmlChar*)"mission"))
+		if (std::strcmp(missionNode.name(), "mission") != 0)
 			continue;
 
 		std::string missionName, missionState, storageId;
-		if(readXMLString(missionNode, "name", strValue))
+		if (readXMLString(missionNode, "name", strValue))
 			missionName = strValue;
 
-		if(readXMLString(missionNode, "state", strValue) || readXMLString(missionNode, "description", strValue))
+		if (readXMLString(missionNode, "state", strValue) || readXMLString(missionNode, "description", strValue))
 			missionState = strValue;
 
-		if(readXMLString(missionNode, "storageid", strValue) || readXMLString(missionNode, "storageId", strValue))
+		if (readXMLString(missionNode, "storageid", strValue) || readXMLString(missionNode, "storageId", strValue))
 			storageId = strValue;
 
 		int32_t startValue = 0, endValue = 0;
-		if(readXMLInteger(missionNode, "startvalue", intValue) || readXMLInteger(missionNode, "startValue", intValue))
+		if (readXMLInteger(missionNode, "startvalue", intValue) || readXMLInteger(missionNode, "startValue", intValue))
 			startValue = intValue;
 
-		if(readXMLInteger(missionNode, "endvalue", intValue) || readXMLInteger(missionNode, "endValue", intValue))
+		if (readXMLInteger(missionNode, "endvalue", intValue) || readXMLInteger(missionNode, "endValue", intValue))
 			endValue = intValue;
 
 		bool notify = true;
-		if(readXMLString(missionNode, "notify", strValue))
+		if (readXMLString(missionNode, "notify", strValue))
 			notify = booleanString(strValue);
 
-		if(Mission* mission = new Mission(missionName, missionState, storageId, startValue, endValue, notify))
+		Mission* mission = new Mission(missionName, missionState, storageId, startValue, endValue, notify);
+		if (!mission)
+			continue;
+
+		for (pugi::xml_node stateNode = missionNode.first_child(); stateNode; stateNode = stateNode.next_sibling())
 		{
-			// parse sub-states only if main is not set
-			for(xmlNodePtr stateNode = missionNode->children; stateNode; stateNode = stateNode->next)
+			if (std::strcmp(stateNode.name(), "missionstate") != 0)
+				continue;
+
+			if (!readXMLString(stateNode, "id", strValue))
 			{
-				if(xmlStrcmp(stateNode->name, (const xmlChar*)"missionstate"))
-					continue;
+				std::clog << "[Warning - Quests::parseQuestNode] Missing missionId for mission state" << std::endl;
+				continue;
+			}
 
-				if(!readXMLString(stateNode, "id", strValue))
-				{
-					std::clog << "[Warning - Quests::parseQuestNode] Missing missionId for mission state" << std::endl;
-					continue;
-				}
-
-				std::string description, strDesc;
-				if(readXMLString(stateNode, "description", strDesc))
-					description = strDesc;
-
+			std::string description;
+			if (readXMLString(stateNode, "description", description))
+			{
 				StringVec strVector = explodeString(strValue, "-");
-				if(strVector.size() > 1)
+				if (strVector.size() > 1)
 				{
 					IntegerVec intVector = vectorAtoi(strVector);
-					if(intVector[0] && intVector[1])
+					if (intVector.size() >= 2 && intVector[0] && intVector[1])
 					{
-						for(int32_t i = intVector[0]; i <= intVector[1]; i++)
+						for (int32_t i = intVector[0]; i <= intVector[1]; ++i)
 							mission->newState(i, description);
 					}
 					else
-						std::clog << "Invalid mission state id '" << strValue << "' for mission '" << mission->getName(NULL) << "'" << std::endl;
-
-					continue;
+					{
+						std::clog << "Invalid mission state id '" << strValue << "' for mission '" << mission->getName(nullptr) << "'"
+							<< std::endl;
+					}
 				}
 				else
-					mission->newState(atoi(strValue.c_str()), description);
+				{
+					mission->newState(std::atoi(strValue.c_str()), description);
+				}
 			}
-
-			quest->newMission(mission);
 		}
+
+		quest->newMission(mission);
 	}
 
-	if(checkDuplicate)
+	// FIX: remove duplicates safely
+	if (checkDuplicate)
 	{
-		for(QuestList::iterator it = quests.begin(); it != quests.end(); ++it)
+		for (auto it = quests.begin(); it != quests.end();)
 		{
-			if((*it)->getName() == name)
+			if ((*it)->getName() == name)
+			{
 				delete *it;
+				it = quests.erase(it);
+			}
+			else
+			{
+				++it;
+			}
 		}
 	}
 
-	m_lastId++;
+	++m_lastId;
 	quests.push_back(quest);
 	return true;
 }
 
 bool Quests::isQuestStorage(const std::string& key, const std::string& value, bool notification) const
 {
-	int32_t _value = atoi(value.c_str());
-	for(QuestList::const_iterator it = quests.begin(); it != quests.end(); ++it)
+	int32_t _value = std::atoi(value.c_str());
+
+	for (auto quest : quests)
 	{
-		if(value.empty())
+		if (value.empty())
 		{
-			if((*it)->getStorageId() == key)
+			if (quest->getStorageId() == key)
 				return true;
 		}
-		else if((*it)->getStorageId() == key && (_value && _value == (*it)->getStorageValue()))
-			return true;
-
-		for(MissionList::const_iterator mit = (*it)->getFirstMission(); mit != (*it)->getLastMission(); ++mit)
+		else if (quest->getStorageId() == key && (_value && _value == quest->getStorageValue()))
 		{
-			if(notification && !(*mit)->isNotifying())
+			return true;
+		}
+
+		for (auto mit = quest->getFirstMission(); mit != quest->getLastMission(); ++mit)
+		{
+			if (notification && !(*mit)->isNotifying())
 				continue;
 
-			if(value.empty())
+			if (value.empty())
 			{
-				if((*mit)->getStorageId() == key)
+				if ((*mit)->getStorageId() == key)
 					return true;
 			}
-			else if((*mit)->getStorageId() == key && (_value && _value >= (*mit)->getStartValue() && _value <= (*mit)->getEndValue()))
+			else if ((*mit)->getStorageId() == key && (_value && _value >= (*mit)->getStartValue() && _value <= (*mit)->getEndValue()))
+			{
 				return true;
+			}
 		}
 	}
 
@@ -326,14 +343,14 @@ bool Quests::isQuestStorage(const std::string& key, const std::string& value, bo
 
 uint16_t Quests::getQuestCount(Player* player)
 {
-	if(!player)
+	if (!player)
 		return 0;
 
 	uint16_t count = 0;
-	for(QuestList::iterator it = quests.begin(); it != quests.end(); ++it)
+	for (auto quest : quests)
 	{
-		if((*it)->isStarted(player))
-			count++;
+		if (quest->isStarted(player))
+			++count;
 	}
 
 	return count;
@@ -341,11 +358,11 @@ uint16_t Quests::getQuestCount(Player* player)
 
 Quest* Quests::getQuestById(uint16_t id) const
 {
-	for(QuestList::const_iterator it = quests.begin(); it != quests.end(); ++it)
+	for (auto quest : quests)
 	{
-		if((*it)->getId() == id)
-			return (*it);
+		if (quest->getId() == id)
+			return quest;
 	}
 
-	return NULL;
+	return nullptr;
 }

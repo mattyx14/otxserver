@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dipthrah" nameDescription="a dipthrah" race="undead" experience="2900" speed="320" manacost="0">
+<monster name="Dipthrah" nameDescription="a dipthrah" race="undead" experience="2900" speed="535" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_MANADRAIN"; attacks #4 name="speed"; attacks #5 name="drunk"; attacks #6 name="melee"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="4200" max="4200"/>
 	<look type="87" corpse="6031"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,9 +16,12 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="80" poison="65"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-200" poison="65" tick="4000"/>
 		<attack name="lifedrain" interval="4000" chance="20" range="1" min="-100" max="-800"/>
 		<attack name="manadrain" interval="2000" chance="15" range="7" min="-100" max="-500">
 			<attribute key="areaEffect" value="redshimmer"/>
@@ -38,6 +41,7 @@
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, immunities and summons pending review; OTX values retained. -->
 	<elements>
 		<element physicalPercent="100"/>
 		<element deathPercent="100"/>
@@ -50,9 +54,12 @@
 		<summon name="Priestess" interval="2000" chance="15" max="3"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="Come closer to learn the final lesson."/>
-		<voice sentence="You can't escape death forever."/>
+		<voice sentence="You can't escape death forever"/>
+		<voice sentence="Come closer to learn the final lesson"/>
+		<voice sentence="Undeath will shatter my shackles."/>
+		<voice sentence="You don't need this magic anymore."/>
 	</voices>
+	<!-- Canary 3051: energy ring 2167; vocation restrictions differ and require review. -->
 	<loot>
 		<item id="2148" countmax="80" chance="50000"/><!-- gold coin -->
 		<item id="2148" countmax="80" chance="50000"/><!-- gold coin -->

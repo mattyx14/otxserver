@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Son of Verminor" nameDescription="a son of verminor" race="venom" experience="5900" speed="120" manacost="0">
+<monster name="Son of Verminor" nameDescription="a son of verminor" race="venom" experience="5900" speed="301" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #4 name="combat" type="COMBAT_DEATHDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="outfit"; defenses #3 name="outfit"; defenses #4 name="outfit"; defenses #5 name="outfit" -->
 	<health now="8500" max="8500"/>
 	<look type="19" corpse="1496"/>
-	<targetchange interval="5000" chance="8"/>
+	<!-- Canary corpse client ID 105 maps to a different poison field with decay; existing field retained pending behavior review. -->
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -12,10 +13,15 @@
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
-		<flag canpushcreatures="0"/>
+		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="70"/>
 		<flag runonhealth="0"/>
+		<flag lightlevel="0"/>
+		<flag lightcolor="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="105" attack="80" poison="150"/>
@@ -26,8 +32,12 @@
 			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="30" defense="20"/>
+	<defenses armor="48" defense="0"/>
+	<!-- Canary elements and immunities pending equivalence review; existing elements and immunities retained. Target strategy, mitigation and prey exclusivity also pending. -->
 	<immunities>
 		<immunity poison="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="Blubb."/>
+	</voices>
 </monster>

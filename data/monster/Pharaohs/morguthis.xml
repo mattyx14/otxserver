@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Morguthis" nameDescription="a morguthis" race="undead" experience="3000" speed="320" manacost="0">
+<monster name="Morguthis" nameDescription="a morguthis" race="undead" experience="3000" speed="625" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="speed"; attacks #4 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #5 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed"; defenses #3 name="invisible" -->
 	<health now="4800" max="4800"/>
 	<look type="90" corpse="6025"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,9 +16,12 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="90" attack="200" poison="65"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-1000" poison="65" tick="4000"/>
 		<attack name="lifedrain" interval="3000" chance="7" range="1" min="-55" max="-550"/>
 		<attack name="speed" interval="1000" chance="25" range="7" speedchange="-650" duration="50000">
 			<attribute key="areaEffect" value="redshimmer"/>
@@ -41,6 +44,7 @@
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, immunities and summons pending review; OTX values retained. -->
 	<elements>
 		<element deathPercent="100"/>
 		<element icePercent="62"/>
@@ -62,8 +66,9 @@
 		<voice sentence="Come and fight me, cowards!"/>
 		<voice sentence="I am the supreme warrior!"/>
 		<voice sentence="Let me hear the music of battle."/>
-		<voice sentence="Anotherone to bite the dust!"/>
+		<voice sentence="Another one to bite the dust!"/>
 	</voices>
+	<!-- Canary 3019: demonbone amulet 2136. -->
 	<loot>
 		<item id="2148" countmax="80" chance="50000"/><!-- gold coin -->
 		<item id="2148" countmax="73" chance="50000"/><!-- gold coin -->

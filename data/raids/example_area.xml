@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	This example spawns monsters randomly inside a square area.
+	- radius: distance from centerPosition used to define the square area.
+	- centerPosition: center of the area in x;y;z format.
+	- min and max: random amount for that monster type.
+	- amount: fixed amount; use this instead of min/max when the number is exact.
+	- delay values are milliseconds after the raid starts.
+-->
+
+<raid name="ExampleRaidArea" interval="2" margin="0" reftype="none" ref="no" enabled="no">
+	<!-- Spawn monsters randomly inside a square area. -->
+	<areaspawn delay="15000" radius="5" centerPosition="100;100;7">
+		<monster name="Orc" min="3" max="6" />
+		<monster name="Orc Spearman" min="2" max="4" />
+		<monster name="Orc Leader" amount="1" />
+	</areaspawn>
+</raid>

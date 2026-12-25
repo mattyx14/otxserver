@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Sheep" nameDescription="a sheep" race="blood" experience="0" speed="110" manacost="250">
+<monster name="Sheep" nameDescription="a sheep" race="blood" experience="0" speed="149" manacost="250"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
 	<health now="20" max="20"/>
 	<look type="14" corpse="5991"/>
-	<targetchange interval="2000" chance="20"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,22 +13,26 @@
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="20"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="0" attack="0"/>
+		<!-- Canary attack #1: name=melee -->
+		<attack name="melee" interval="2000" min="0" max="-1"/>
 	</attacks>
-	<defenses armor="1" defense="2"/>
+	<defenses armor="1" defense="5"/>
 	<elements>
-		<element firePercent="-10"/>
+		<element firePercent="-5"/>
 	</elements>
 	<voices interval="5000" chance="10">
 		<voice sentence="Maeh"/>
 	</voices>
 	<loot>
-		<item id="2666" countmax="4" chance="22500"/><!-- meat -->
-		<item id="11236" chance="1025"/> <!-- wool -->
+		<item name="meat" countmax="4" chance="70000"/>
+		<item name="wool" chance="1000"/>
 	</loot>
 </monster>

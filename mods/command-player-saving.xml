@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-player-saving" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG -->
+	<config name="command-save-config"><![CDATA[
+		exhaust = 3
+		storage = SYSTEM_STORAGE.SAVE_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !saveme -->
+	<talkaction words="!saveme" event="script"><![CDATA[
+		domodlib('command-save-config')
+
+		local cfg = {
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		function onSay(cid, words, param)
+			if exhaustion.checkAndNotify(cid, cfg.storage) then
+				return true
+			end
+
+			if asyncRunning then
+				doPlayerSendCancel(cid, "A server save is pending, try again soon.")
+				return true
+			end
+
+			if doPlayerSave(cid) then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Your character has been saved.")
+				exhaustion.set(cid, cfg.storage, cfg.exhaust * 60)
+			else
+				print("[Error - !saveme] Failed to save player " .. getCreatureName(cid) .. ".")
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Error saving your character.")
+			end
+
+			return true
+		end
+	]]></talkaction>
+</mod>

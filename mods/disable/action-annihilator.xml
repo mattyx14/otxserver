@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="action-annihilator" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Annihilator -->
+	<config name="annihilator-config"><![CDATA[
+		levers = {
+			[30015] = {
+				daily = "no",
+				minLevel = 100,
+				questStorage = 30015,
+
+				playerPositions = {
+					{x = 2858, y = 651, z = 13},
+					{x = 2859, y = 651, z = 13},
+					{x = 2860, y = 651, z = 13},
+					{x = 2861, y = 651, z = 13}
+				},
+
+				newPositions = {
+					{x = 2859, y = 641, z = 13},
+					{x = 2860, y = 641, z = 13},
+					{x = 2861, y = 641, z = 13},
+					{x = 2862, y = 641, z = 13}
+				},
+
+				monsters = {
+					{{x = 2859, y = 639, z = 13}, "Demon"},
+					{{x = 2861, y = 639, z = 13}, "Demon"},
+					{{x = 2863, y = 641, z = 13}, "Demon"},
+					{{x = 2864, y = 641, z = 13}, "Demon"},
+					{{x = 2860, y = 643, z = 13}, "Demon"},
+					{{x = 2862, y = 643, z = 13}, "Demon"}
+				},
+
+				doorPosition = {x = 2865, y = 641, z = 13},
+				doorId = 1219,
+
+				autoDoor = "yes",
+				autoMonsters = "yes",
+				autoCleanNewPositions = "yes"
+			}
+		}
+	]]></config>
+
+	<!-- ACTION: Lever -->
+	<action uniqueid="30015" override="yes" event="script"><![CDATA[
+		domodlib('annihilator-config')
+
+		local _levers = {}
+		for uid, lever in pairs(levers) do
+			_levers[uid] = {
+				daily = getBooleanFromString(lever.daily),
+				minLevel = lever.minLevel,
+				questStorage = lever.questStorage,
+				playerPositions = lever.playerPositions,
+				newPositions = lever.newPositions,
+				monsters = lever.monsters,
+				doorPosition = lever.doorPosition,
+				doorId = lever.doorId,
+				autoDoor = getBooleanFromString(lever.autoDoor or "yes"),
+				autoMonsters = getBooleanFromString(lever.autoMonsters or "yes"),
+				autoCleanNewPositions = getBooleanFromString(lever.autoCleanNewPositions or "yes")
+			}
+		end
+
+		local function canUseLever(config, cid, item)
+			if item.itemid == 1946 then
+				if config.daily then
+					doPlayerSendDefaultCancel(cid, RETURNVALUE_NOTPOSSIBLE)
+					return false
+				end
+				doTransformItem(item.uid, 1945)
+				return false
+			end
+			return true
+		end
+
+		local function getPlayersOnPositions(config, cid)
+			local players = {}
+
+			for i, pos in ipairs(config.playerPositions) do
+				local creature = getTopCreature(pos).uid
+				local failed = true
+
+				if creature > 0 and isPlayer(creature) then
+					if getPlayerLevel(creature) >= config.minLevel then
+						if config.questStorage == -1 or getPlayerStorageValue(creature, config.questStorage) == -1 then
+							players[i] = creature
+							failed = false
+						end
+					end
+				end
+
+				if failed then
+					doPlayerSendDefaultCancel(cid, RETURNVALUE_NOTPOSSIBLE)
+					return nil
+				end
+			end
+
+			return players
+		end
+
+		local function clearNewPositions(config)
+			if not config.autoCleanNewPositions then
+				return
+			end
+
+			for _, pos in ipairs(config.newPositions) do
+				local creature = getTopCreature(pos).uid
+				if creature > 0 and not isPlayer(creature) then
+					doRemoveCreature(creature)
+				end
+			end
+		end
+
+		local function spawnMonsters(config)
+			if not config.autoMonsters or not config.monsters then
+				return
+			end
+
+			for _, monster in ipairs(config.monsters) do
+				local pos, name = monster[1], monster[2]
+				local creature = getTopCreature(pos).uid
+				if creature > 0 and not isPlayer(creature) then
+					doRemoveCreature(creature)
+				end
+
+				doCleanTile(pos)
+				doCreateMonster(name, pos)
+			end
+		end
+
+		local function resetDoor(config)
+			if not config.autoDoor then
+				return
+			end
+			doCleanTile(config.doorPosition, true)
+			doCreateItem(config.doorId, config.doorPosition)
+		end
+
+		local function teleportPlayers(config, players)
+			for i, pid in ipairs(players) do
+				doSendMagicEffect(config.playerPositions[i], CONST_ME_POFF)
+				doTeleportThing(pid, config.newPositions[i])
+				doSendMagicEffect(config.newPositions[i], CONST_ME_ENERGYAREA)
+			end
+		end
+
+		function onUse(cid, item, fromPosition, itemEx, toPosition)
+			local config = _levers[item.uid]
+			if not config then
+				return false
+			end
+
+			if not canUseLever(config, cid, item) then
+				return true
+			end
+
+			local players = getPlayersOnPositions(config, cid)
+			if not players then
+				return true
+			end
+
+			clearNewPositions(config)
+			spawnMonsters(config)
+			resetDoor(config)
+			teleportPlayers(config, players)
+
+			doTransformItem(item.uid, 1946)
+			return true
+		end
+	]]></action>
+</mod>

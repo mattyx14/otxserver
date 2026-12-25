@@ -1,36 +1,56 @@
 function onSay(cid, words, param, channel)
-	if(not checkExhausted(cid, 666, 10)) then
+	if not checkExhausted(cid, SYSTEM_STORAGE.ONLINE_COOLDOWN) then
 		return true
 	end
 
-	local strings, i, position, added, showGamemasters = {""}, 1, 1, false, getBooleanFromString(getConfigValue('displayGamemastersWithOnlineCommand'))
-	for _, pid in ipairs(getPlayersOnline()) do
-		if(added) then
-			if(i > (position * 7)) then
-				strings[position] = strings[position] .. ","
-				position = position + 1
-				strings[position] = ""
-			else
-				strings[position] = i == 1 and "" or strings[position] .. ", "
+	local showGMs = getBooleanFromString(getConfigValue("displayGamemastersWithOnlineCommand"))
+	local canSeeGMs = getPlayerCustomFlagValue(cid, PLAYERCUSTOMFLAG_GAMEMASTERPRIVILEGES)
+
+	local players = getPlayersOnline()
+	local visible = {}
+
+	-- Filter visible players
+	for _, pid in ipairs(players) do
+		local isGM = getPlayerCustomFlagValue(pid, PLAYERCUSTOMFLAG_GAMEMASTERPRIVILEGES)
+		local isGhost = isPlayerGhost(pid)
+
+		-- GM visibility rules
+		if (showGMs or canSeeGMs or not isGM) then
+			-- Ghost visibility rules
+			if (not isGhost or getPlayerGhostAccess(cid) >= getPlayerGhostAccess(pid)) then
+				table.insert(visible, pid)
 			end
 		end
-
-		added = false
-		if((showGamemasters or getPlayerCustomFlagValue(cid, PLAYERCUSTOMFLAG_GAMEMASTERPRIVILEGES) or not getPlayerCustomFlagValue(pid, PLAYERCUSTOMFLAG_GAMEMASTERPRIVILEGES)) and (not isPlayerGhost(pid) or getPlayerGhostAccess(cid) >= getPlayerGhostAccess(pid))) then
-			strings[position] = strings[position] .. getCreatureName(pid) .. " [" .. getPlayerLevel(pid) .. "]"
-			i = i + 1
-			added = true
-		end
 	end
 
-	doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, (i - 1) .. " player" .. (i > 1 and "s" or "") .. " online:")
-	for i, str in ipairs(strings) do
-		if(str:sub(str:len()) ~= ",") then
-			str = str .. "."
-		end
+	-- Sort by level (descending)
+	table.sort(visible, function(a, b)
+		return getPlayerLevel(a) > getPlayerLevel(b)
+	end)
 
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, str)
+	local total = #visible
+	local limit = 15
+	local shown = math.min(total, limit)
+
+	-- Build fly window text
+	local text = "Online Players (Top " .. shown .. "):\n\n"
+
+	for i = 1, shown do
+		local pid = visible[i]
+		local name = getCreatureName(pid)
+		local level = getPlayerLevel(pid)
+
+		text = text .. i .. ". " .. name .. " [" .. level .. "]\n"
 	end
 
+	-- Extra players indicator
+	if total > limit then
+		text = text .. "\nThere are +" .. (total - limit) .. " more players online."
+	else
+		text = text .. "\nNo additional players online."
+	end
+
+	-- Show fly window
+	doPlayerPopupFYI(cid, text)
 	return true
 end

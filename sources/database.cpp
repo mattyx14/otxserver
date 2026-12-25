@@ -1,132 +1,120 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Database system: manages query execution, result handling,
+ * and buffered inserts. Refactored for C++14 and simplified
+ * to support MySQL as the sole backend.
+ */
+
 #include "otpch.h"
 #include <string>
+#include <utility>
+#include <iostream>
 
 #include "database.h"
-#ifdef __USE_MYSQL__
 #include "databasemysql.h"
-#endif
-#ifdef __USE_SQLITE__
-#include "databasesqlite.h"
-#endif
-#ifdef __USE_PGSQL__
-#include "databasepgsql.h"
-#endif
 
-#if defined MULTI_SQL_DRIVERS
-#include "configmanager.h"
-extern ConfigManager g_config;
-#endif
-
-Database* _Database::m_instance = NULL;
+Database* _Database::m_instance = nullptr;
 
 Database* _Database::getInstance()
 {
-	if(!m_instance)
+	if (!m_instance)
 	{
-#if defined MULTI_SQL_DRIVERS
-#ifdef __USE_MYSQL__
-		if(g_config.getString(ConfigManager::SQL_TYPE) == "mysql")
-			m_instance = new DatabaseMySQL;
-#endif
-#ifdef __USE_MYSQLPP__
-		else if(g_config.getString(ConfigManager::SQL_TYPE) == "mysql++")
-			m_instance = new DatabaseMySQLpp;
-#endif
-#ifdef __USE_SQLITE__
-		else if(g_config.getString(ConfigManager::SQL_TYPE) == "sqlite")
-			m_instance = new DatabaseSQLite;
-#endif
-#ifdef __USE_PGSQL__
-		else if(g_config.getString(ConfigManager::SQL_TYPE) == "pgsql")
-			m_instance = new DatabasePgSQL;
-#endif
-#else
-		m_instance = new Database;
-#endif
+		try
+		{
+			m_instance = new Database;
+		}
+		catch (...)
+		{
+			std::clog << "[Warning] Failed to create Database instance." << std::endl;
+			m_instance = nullptr;
+		}
 	}
 
-	m_instance->use();
+	if (m_instance)
+	{
+		m_instance->use();
+	}
+
 	return m_instance;
 }
 
 DBResult* _Database::verifyResult(DBResult* result)
 {
-	if(result->next())
+	if (!result)
+	{
+		return nullptr;
+	}
+
+	if (result->next())
+	{
 		return result;
+	}
 
 	result->free();
-	return NULL;
+	return nullptr;
 }
 
-DBInsert::DBInsert(Database* db)
-{
-	m_db = db;
-	m_rows = 0;
-	// checks if current database engine supports multiline INSERTs
-	m_multiLine = m_db->isMultiLine();
-}
+DBInsert::DBInsert(Database* db) : m_db{db}, m_multiLine{db ? db->isMultiLine() : false}, m_rows{0} {}
 
 void DBInsert::setQuery(std::string query)
 {
-	m_query = query;
-	m_buf = "";
+	m_query = std::move(query);
+	m_buf.clear();
 	m_rows = 0;
 }
 
-bool DBInsert::addRow(std::string row)
+bool DBInsert::addRow(const std::string& row)
 {
-	if(!m_multiLine) // executes INSERT for current row
-		return m_db->query(m_query + "(" + row + ")");
-
-	m_rows++;
-	int32_t size = m_buf.length();
-	// adds new row to buffer
-	if(!size)
-		m_buf = "(" + row + ")";
-	else if(size > 8192)
+	if (!m_multiLine)
 	{
-		if(!execute())
+		return m_db ? m_db->query(m_query + "(" + row + ")") : false;
+	}
+
+	const size_t size = m_buf.length();
+
+	if (size == 0)
+	{
+		m_buf = "(" + row + ")";
+	}
+	else if (size > 8192)
+	{
+		if (!execute())
+		{
 			return false;
+		}
 
 		m_buf = "(" + row + ")";
 	}
 	else
+	{
 		m_buf += ",(" + row + ")";
+	}
 
+	++m_rows;
 	return true;
 }
 
 bool DBInsert::addRow(std::ostringstream& row)
 {
-	bool ret = addRow(row.str());
+	const bool ret = addRow(row.str());
 	row.str("");
+	row.clear();
 	return ret;
 }
 
 bool DBInsert::execute()
 {
-	if(!m_multiLine || m_buf.length() < 1 || !m_rows) // INSERTs were executed on-fly or there's no rows to execute
+	if (!m_multiLine || m_buf.empty() || m_rows == 0)
+	{
 		return true;
+	}
 
-	// executes buffer
-	bool ret = m_db->query(m_query + m_buf);
+	const bool ret = m_db ? m_db->query(m_query + m_buf) : false;
 	m_rows = 0;
-	m_buf = "";
+	m_buf.clear();
 	return ret;
 }

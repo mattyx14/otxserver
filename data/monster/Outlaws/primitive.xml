@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Primitive" nameDescription="a Primitive" race="blood" experience="45" speed="300" manacost="0">
+<monster name="Primitive" nameDescription="a Primitive" race="blood" experience="45" speed="366" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="drunk"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="outfit" -->
 	<health now="200" max="200"/>
 	<look type="143" head="1" body="1" legs="1" feet="1" corpse="6080"/>
 	<targetchange interval="5000" chance="8"/>
+	<!-- Canary targeting strategy and mitigation require equivalence verification. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,6 +17,9 @@
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="5"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="30" attack="16"/>
@@ -31,6 +35,7 @@
 		</attack>
 	</attacks>
 	<defenses armor="20" defense="25"/>
+	<!-- Canary 100% elemental resistances and condition immunities require separate behavior verification. -->
 	<immunities>
 		<immunity energy="1"/>
 		<immunity fire="1"/>
@@ -43,7 +48,7 @@
 		<voice sentence="They thought they'd beaten us!"/>
 		<voice sentence="You are history!"/>
 		<voice sentence="There can only be one world!"/>
-		<voice sentence="Valor who?"/>
+		<voice sentence="Guido who?"/>
 		<voice sentence="Die noob!"/>
 		<voice sentence="There are no dragons!"/>
 		<voice sentence="I'll quit forever! Again ..."/>
@@ -52,8 +57,15 @@
 		<voice sentence="Just had a disconnect."/>
 		<voice sentence="Magic is only good for girls!"/>
 		<voice sentence="We'll be back!"/>
+		<voice sentence="I need some vitamins!"/>
+		<voice sentence="Uh, I can't hear anymore. I am deaf!"/>
+		<voice sentence="They've ruined it! I can't cheat anymore!"/>
+		<voice sentence="This world is ours!"/>
+		<voice sentence="Back to the roots!"/>
+		<voice sentence="Kill all magic users!"/>
 	</voices>
 	<loot>
+		<!-- Canary numeric-only surprise bags require equivalence verification; legacy drops retained. -->
 		<item id="2148" countmax="10" chance="12500"/><!-- gold coin -->
 		<item id="2526" chance="1200"/><!-- studded shield -->
 		<item id="2482" chance="9500"/><!-- studded helmet -->

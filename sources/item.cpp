@@ -1,90 +1,194 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Item system: core logic for item creation, attributes, decay, transformation,
+ * containers, and serialization.
+ */
+
 #include "otpch.h"
-#include <iostream>
-#include <iomanip>
 
 #include "item.h"
 #include "container.h"
 #include "depot.h"
-
 #include "teleport.h"
 #include "trashholder.h"
 #include "mailbox.h"
-
 #include "luascript.h"
 #include "combat.h"
-
 #include "house.h"
 #include "beds.h"
-
 #include "actions.h"
 #include "configmanager.h"
 #include "game.h"
 #include "movement.h"
+#include <typeinfo>
 
 extern Game g_game;
 extern ConfigManager g_config;
 extern MoveEvents* g_moveEvents;
 
+static std::mt19937 itemRng(std::random_device{}());
+
 Items Item::items;
-Item* Item::CreateItem(const uint16_t type, uint16_t amount/* = 0*/)
+
+static std::string normalizeAttrKey(const std::string& key)
+{
+	std::string l;
+	l.reserve(key.size());
+	for (char c : key)
+		l += std::tolower(c);
+
+	if (l == "attackspeed")
+		return "attackSpeed";
+
+	if (l == "hitchance")
+		return "hitChance";
+
+	if (l == "criticalhitchance")
+		return "criticalHitChance";
+
+	if (l == "reduceskillloss")
+		return "reduceSkillLoss";
+
+	if (l == "extradefense")
+		return "extraDefense";
+
+	if (l == "extraattack")
+		return "extraAttack";
+
+	if (l == "pluralname")
+		return "pluralName";
+
+	if (l == "scriptprotected")
+		return "scriptProtected";
+
+	if (l == "dualwield")
+		return "dualWield";
+
+	return key;
+}
+
+static const char* getFluidName(uint16_t fluidType)
+{
+	switch (fluidType)
+	{
+		case FLUID_WATER:
+			return "water";
+		case FLUID_BLOOD:
+			return "blood";
+		case FLUID_BEER:
+			return "beer";
+		case FLUID_SLIME:
+			return "slime";
+		case FLUID_LEMONADE:
+			return "lemonade";
+		case FLUID_MILK:
+			return "milk";
+		case FLUID_MANA:
+			return "manafluid";
+		case FLUID_LIFE:
+			return "lifefluid";
+		case FLUID_OIL:
+			return "oil";
+		case FLUID_URINE:
+			return "urine";
+		case FLUID_COCONUTMILK:
+			return "coconut milk";
+		case FLUID_WINE:
+			return "wine";
+		case FLUID_MUD:
+			return "mud";
+		case FLUID_FRUITJUICE:
+			return "fruit juice";
+		case FLUID_LAVA:
+			return "lava";
+		case FLUID_RUM:
+			return "rum";
+		case FLUID_SWAMP:
+			return "swamp";
+		case FLUID_TEA:
+			return "tea";
+		case FLUID_MEAD:
+			return "mead";
+		default:
+			return "unknown";
+	}
+}
+
+Item* Item::CreateItem(uint16_t type, uint16_t amount)
 {
 	const ItemType& it = Item::items[type];
-	if(it.group == ITEM_GROUP_DEPRECATED)
+	if (it.group == ITEM_GROUP_DEPRECATED)
 	{
-		#ifdef __DEBUG__
 		std::clog << "[Error - Item::CreateItem] Item " << it.id << " has been declared as deprecated" << std::endl;
-		#endif
-		return NULL;
+		return nullptr;
 	}
 
-	if(!it.id)
-		return NULL;
+	if (!it.id)
+	{
+		return nullptr;
+	}
 
-	Item* newItem = NULL;
-	if(it.isDepot())
+	Item* newItem = nullptr;
+	if (it.isDepot())
+	{
 		newItem = new Depot(type);
-	else if(it.isContainer())
+	}
+	else if (it.isContainer())
+	{
 		newItem = new Container(type);
-	else if(it.isTeleport())
+	}
+	else if (it.isTeleport())
+	{
 		newItem = new Teleport(type);
-	else if(it.isMagicField())
+	}
+	else if (it.isMagicField())
+	{
 		newItem = new MagicField(type);
-	else if(it.isDoor())
+	}
+	else if (it.isDoor())
+	{
 		newItem = new Door(type);
-	else if(it.isTrashHolder())
+	}
+	else if (it.isTrashHolder())
+	{
 		newItem = new TrashHolder(type, it.magicEffect);
-	else if(it.isMailbox())
+	}
+	else if (it.isMailbox())
+	{
 		newItem = new Mailbox(type);
-	else if(it.isBed())
+	}
+	else if (it.isBed())
+	{
 		newItem = new BedItem(type);
-	else if(it.id >= 2210 && it.id <= 2212)
+	}
+	else if (it.id >= 2210 && it.id <= 2212)
+	{
 		newItem = new Item(type - 3, amount);
-	else if(it.id == 2215 || it.id == 2216)
+	}
+	else if (it.id == 2215 || it.id == 2216)
+	{
 		newItem = new Item(type - 2, amount);
-	else if(it.id >= 2202 && it.id <= 2206)
+	}
+	else if (it.id >= 2202 && it.id <= 2206)
+	{
 		newItem = new Item(type - 37, amount);
-	else if(it.id == 2640)
+	}
+	else if (it.id == 2640)
+	{
 		newItem = new Item(6132, amount);
-	else if(it.id == 6301)
+	}
+	else if (it.id == 6301)
+	{
 		newItem = new Item(6300, amount);
+	}
 	else
+	{
 		newItem = new Item(type, amount);
+	}
 
 	newItem->addRef();
 	return newItem;
@@ -93,86 +197,113 @@ Item* Item::CreateItem(const uint16_t type, uint16_t amount/* = 0*/)
 Item* Item::CreateItem(PropStream& propStream)
 {
 	uint16_t type;
-	if(!propStream.getShort(type))
-		return NULL;
+	if (!propStream.getShort(type))
+	{
+		return nullptr;
+	}
 
 	return Item::CreateItem(items.getRandomizedItem(type), 0);
 }
 
-bool Item::loadItem(xmlNodePtr node, Container* parent)
+bool Item::loadItem(pugi::xml_node node, Container* parent)
 {
-	if(!xmlStrcmp(node->name, (const xmlChar*)"item"))
+	if (std::strcmp(node.name(), "item") == 0)
+	{
 		return false;
+	}
 
 	int32_t intValue;
 	std::string strValue;
 
-	Item* item = NULL;
-	if(readXMLInteger(node, "id", intValue))
-		item = Item::CreateItem(intValue);
-
-	if(!item)
-		return false;
-
-	if(readXMLString(node, "attributes", strValue))
+	Item* item = nullptr;
+	if (readXMLInteger(node, "id", intValue))
 	{
-		StringVec v, attr = explodeString(strValue, ";");
-		for(StringVec::iterator it = attr.begin(); it != attr.end(); ++it)
-		{
-			v = explodeString((*it), ",");
-			if(v.size() < 2)
-				continue;
+		item = Item::CreateItem(intValue);
+	}
 
-			if(atoi(v[1].c_str()) || v[1] == "0")
-				item->setAttribute(v[0].c_str(), atoi(v[1].c_str()));
+	if (!item)
+	{
+		return false;
+	}
+
+	if (readXMLString(node, "attributes", strValue))
+	{
+		StringVec attr = explodeString(strValue, ";");
+		for (auto& entry : attr)
+		{
+			StringVec v = explodeString(entry, ",");
+			if (v.size() < 2)
+			{
+				continue;
+			}
+
+			std::string key = normalizeAttrKey(v[0]);
+			if (atoi(v[1].c_str()) || v[1] == "0")
+			{
+				item->setAttribute(key.c_str(), atoi(v[1].c_str()));
+			}
 			else
-				item->setAttribute(v[0].c_str(), v[1]);
+			{
+				item->setAttribute(key.c_str(), v[1]);
+			}
 		}
 	}
 
-	//compatibility
-	if(readXMLInteger(node, "subtype", intValue) || readXMLInteger(node, "subType", intValue))
-		item->setSubType(intValue);
-
-	if(readXMLInteger(node, "actionId", intValue) || readXMLInteger(node, "actionid", intValue)
-		|| readXMLInteger(node, "aid", intValue))
-		item->setActionId(intValue);
-
-	if(readXMLInteger(node, "uniqueId", intValue) || readXMLInteger(node, "uniqueid", intValue)
-		|| readXMLInteger(node, "uid", intValue))
-		item->setUniqueId(intValue);
-
-	if(readXMLString(node, "text", strValue))
-		item->setText(strValue);
-
-	if(item->getContainer())
-		loadContainer(node, item->getContainer());
-
-	if(parent)
-		parent->addItem(item);
-
-	return true;
-}
-
-bool Item::loadContainer(xmlNodePtr parentNode, Container* parent)
-{
-	for(xmlNodePtr node = parentNode->children; node; node = node->next)
+	if (readXMLInteger(node, "subtype", intValue) || readXMLInteger(node, "subType", intValue))
 	{
-		if(node->type != XML_ELEMENT_NODE)
-			continue;
+		item->setSubType(intValue);
+	}
 
-		if(!xmlStrcmp(node->name, (const xmlChar*)"item") && !loadItem(node, parent))
-			return false;
+	if (readXMLInteger(node, "actionId", intValue) || readXMLInteger(node, "actionid", intValue) || readXMLInteger(node, "aid", intValue))
+	{
+		item->setActionId(intValue);
+	}
+
+	if (readXMLInteger(node, "uniqueId", intValue) || readXMLInteger(node, "uniqueid", intValue) || readXMLInteger(node, "uid", intValue))
+	{
+		item->setUniqueId(intValue);
+	}
+
+	if (readXMLString(node, "text", strValue))
+	{
+		item->setText(strValue);
+	}
+
+	if (item->getContainer())
+	{
+		loadContainer(node, item->getContainer());
+	}
+
+	if (parent)
+	{
+		parent->addItem(item);
 	}
 
 	return true;
 }
 
-Item::Item(const uint16_t type, uint16_t amount/* = 0*/):
-	ItemAttributes(), id(type)
+bool Item::loadContainer(pugi::xml_node parentNode, Container* parent)
+{
+	for (pugi::xml_node node = parentNode.first_child(); node; node = node.next_sibling())
+	{
+		if (node.type() != pugi::node_element)
+		{
+			continue;
+		}
+
+		if (std::strcmp(node.name(), "item") == 0 && !loadItem(node, parent))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+Item::Item(uint16_t type, uint16_t amount) : ItemAttributes(), id(type)
 {
 	duration = 0;
-	raid = NULL;
+	raid = nullptr;
 	loadedFromMap = false;
 
 	setItemCount(1);
@@ -180,53 +311,181 @@ Item::Item(const uint16_t type, uint16_t amount/* = 0*/):
 	itemUid = -1;
 
 	const ItemType& it = items[type];
-	if(it.isFluidContainer() || it.isSplash())
-		setFluidType(amount);
-	else if(it.stackable)
+	if (it.isFluidContainer() || it.isSplash())
 	{
-		if(amount)
-			setItemCount(amount);
-		else if(it.charges)
-			setItemCount(it.charges);
+		setFluidType(amount);
 	}
-	else if(it.charges)
+	else if (it.stackable)
+	{
+		if (amount)
+		{
+			setItemCount(amount);
+		}
+		else if (it.charges)
+		{
+			setItemCount(it.charges);
+		}
+	}
+	else if (it.charges)
+	{
 		setCharges(amount ? amount : it.charges);
+	}
 
-	if(it.armorRndMin > 0 && it.armorRndMax > it.armorRndMin)
-		setAttribute("armor", it.armorRndMin + rand() % (it.armorRndMax+1 - it.armorRndMin));
+	auto roll = [&](int min, int max)
+	{
+		std::uniform_int_distribution<int> dist(min, max);
+		return dist(itemRng);
+	};
 
-	if(it.defenseRndMin > 0 && it.defenseRndMax > it.defenseRndMin)
-		setAttribute("defense", it.defenseRndMin + rand() % (it.defenseRndMax+1 - it.defenseRndMin));
+	if (it.armorRndMin > 0 && it.armorRndMax > it.armorRndMin)
+	{
+		setAttribute("armor", roll(it.armorRndMin, it.armorRndMax));
+	}
 
-	if(it.extraDefenseRndMin > 0 && it.extraDefenseRndMax > it.extraDefenseRndMin)
-	if(it.extraDefenseChance == 0 || (it.extraDefenseChance >= rand() % 101) )
-		setAttribute("extradefense", it.extraDefenseRndMin + rand() % (it.extraDefenseRndMax+1 - it.extraDefenseRndMin));
+	if (it.defenseRndMin > 0 && it.defenseRndMax > it.defenseRndMin)
+	{
+		setAttribute("defense", roll(it.defenseRndMin, it.defenseRndMax));
+	}
 
-	if(it.attackRndMin > 0 && it.attackRndMax > it.attackRndMin)
-		setAttribute("attack", it.attackRndMin + rand() % (it.attackRndMax - it.attackRndMin));
+	if (it.extraDefenseRndMin > 0 && it.extraDefenseRndMax > it.extraDefenseRndMin)
+	{
+		std::uniform_int_distribution<int> chanceDist(0, 100);
+		if (it.extraDefenseChance == 0 || (it.extraDefenseChance >= chanceDist(itemRng)))
+		{
+			setAttribute("extraDefense", roll(it.extraDefenseRndMin, it.extraDefenseRndMax));
+		}
+	}
 
-	if(it.extraAttackRndMin > 0 && it.extraAttackRndMax > it.extraAttackRndMin)
-	if(it.extraAttackChance == 0 || (it.extraAttackChance >= rand() % 101) )
-		setAttribute("extraattack", it.extraAttackRndMin + rand() % (it.extraAttackRndMax+1 - it.extraAttackRndMin));
+	if (it.attackRndMin > 0 && it.attackRndMax > it.attackRndMin)
+	{
+		setAttribute("attack", roll(it.attackRndMin, it.attackRndMax));
+	}
 
-	if(it.attackSpeedRndMin > 0 && it.attackSpeedRndMax > it.attackSpeedRndMin)
-	if(it.attackSpeedChance == 0 || (it.attackSpeedChance >= rand() % 101) )
-		setAttribute("attackSpeed", it.attackSpeedRndMin + rand() % (it.attackSpeedRndMax+1 - it.attackSpeedRndMin));
+	if (it.extraAttackRndMin > 0 && it.extraAttackRndMax > it.extraAttackRndMin)
+	{
+		std::uniform_int_distribution<int> chanceDist(0, 100);
+		if (it.extraAttackChance == 0 || (it.extraAttackChance >= chanceDist(itemRng)))
+		{
+			setAttribute("extraAttack", roll(it.extraAttackRndMin, it.extraAttackRndMax));
+		}
+	}
+
+	if (it.attackSpeedRndMin > 0 && it.attackSpeedRndMax > it.attackSpeedRndMin)
+	{
+		std::uniform_int_distribution<int> chanceDist(0, 100);
+		if (it.attackSpeedChance == 0 || (it.attackSpeedChance >= chanceDist(itemRng)))
+		{
+			setAttribute("attackSpeed", roll(it.attackSpeedRndMin, it.attackSpeedRndMax));
+		}
+	}
 }
 
 Item* Item::clone() const
 {
 	Item* tmp = Item::CreateItem(id, count);
-	if(!tmp)
-		return NULL;
+	if (!tmp)
+	{
+		return nullptr;
+	}
 
-	if(!attributes || attributes->empty())
+	if (!attributes || attributes->empty())
+	{
 		return tmp;
+	}
 
 	tmp->createAttributes();
 	*tmp->attributes = *attributes;
 	tmp->eraseAttribute("uid");
 	return tmp;
+}
+
+bool Item::hasSafeStackIdentity() const
+{
+	return typeid(*this) == typeid(Item) && isStackable() && count > 0 && count <= 100 && itemUid == -1 &&
+		!raid && hasSafeStackAttributes();
+}
+
+bool Item::canStackWith(const Item& other) const
+{
+	return this != &other && id == other.id && hasSafeStackIdentity() && other.hasSafeStackIdentity() &&
+		loadedFromMap == other.loadedFromMap && getDecaying() == DECAYING_FALSE && other.getDecaying() == DECAYING_FALSE &&
+		(duration == other.duration || (duration <= 0 && other.duration <= 0)) && hasEqualAttributes(other);
+}
+
+Item* Item::cloneStack(uint32_t stackCount) const
+{
+	if (!hasSafeStackIdentity() || stackCount == 0 || stackCount > count)
+		return nullptr;
+
+	std::unique_ptr<Item, HouseDeliveryItemDeleter> copy(Item::CreateItem(id, static_cast<uint16_t>(stackCount)));
+	if (!copy || typeid(*copy) != typeid(Item) || copy->getID() != id)
+		return nullptr;
+
+	if (attributes)
+		copy->attributes = std::make_unique<AttributeMap>(*attributes);
+	else
+		copy->attributes.reset();
+
+	copy->eraseAttribute("serial");
+	copy->count = static_cast<uint8_t>(stackCount);
+	copy->duration = duration;
+	copy->loadedFromMap = loadedFromMap;
+	if (getDecaying() == DECAYING_TRUE)
+		copy->setDecaying(DECAYING_PENDING);
+	return copy.release();
+}
+
+Item* Item::copyForHouseDelivery()
+{
+	Container* container = getContainer();
+	if (!isMovable() || !isPickupable() || isLoadedFromMap() || isScriptProtected() || getUniqueId() || getActionId() || isGroundTile() ||
+		getDoor() || getBed() || isTeleport() || isMagicField() || getTrashHolder() || getMailbox() ||
+		(container && container->getDepot()) || getRaid() || !canRemove())
+		return nullptr;
+
+	std::unique_ptr<Item, HouseDeliveryItemDeleter> copy(Item::CreateItem(id, getPersistenceCount()));
+	if (!copy)
+		return nullptr;
+
+	if (copy->getID() != id || (copy->getContainer() != nullptr) != (container != nullptr))
+		return nullptr;
+
+	if (attributes)
+		copy->attributes.reset(new AttributeMap(*attributes));
+	else
+		copy->attributes.reset();
+
+	copy->count = count;
+	copy->duration = duration;
+	if (getDecaying() != DECAYING_FALSE)
+		copy->setDecaying(DECAYING_PENDING);
+
+	if (container)
+		copy->getContainer()->setCapacity(container->configuredCapacity());
+
+	return copy.release();
+}
+
+void Item::clearGeneratedAttributesForLoad()
+{
+	const ItemType& it = items[id];
+	if (it.armorRndMin > 0 && it.armorRndMax > it.armorRndMin)
+		eraseAttribute("armor");
+
+	if (it.defenseRndMin > 0 && it.defenseRndMax > it.defenseRndMin)
+		eraseAttribute("defense");
+
+	if (it.extraDefenseRndMin > 0 && it.extraDefenseRndMax > it.extraDefenseRndMin)
+		eraseAttribute("extraDefense");
+
+	if (it.attackRndMin > 0 && it.attackRndMax > it.attackRndMin)
+		eraseAttribute("attack");
+
+	if (it.extraAttackRndMin > 0 && it.extraAttackRndMax > it.extraAttackRndMin)
+		eraseAttribute("extraAttack");
+
+	if (it.attackSpeedRndMin > 0 && it.attackSpeedRndMax > it.attackSpeedRndMin)
+		eraseAttribute("attackSpeed");
 }
 
 void Item::copyAttributes(Item* item)
@@ -242,35 +501,62 @@ void Item::copyAttributes(Item* item)
 	duration = 0;
 }
 
-void Item::makeUnique(Item* parent)
+void Item::makeUnique(Item* sourceItem)
 {
-	if(!parent || !parent->getUniqueId())
+	if (!sourceItem || !sourceItem->getUniqueId())
+	{
 		return;
+	}
 
-	ScriptEnviroment::removeUniqueThing(parent);
-	setUniqueId(parent->getUniqueId());
-	parent->eraseAttribute("uid");
+	ScriptEnviroment::removeUniqueThing(sourceItem);
+	setUniqueId(sourceItem->getUniqueId());
+	sourceItem->eraseAttribute("uid");
 }
 
 void Item::onRemoved()
 {
-	if(raid)
+	if (raid)
 	{
 		raid->unRef();
-		raid = NULL;
+		raid = nullptr;
 	}
 
 	ScriptEnviroment::removeTempItem(this);
-	if(getUniqueId())
+	if (getUniqueId())
+	{
 		ScriptEnviroment::removeUniqueThing(this);
+	}
 }
 
 void Item::setDefaultSubtype()
 {
 	setItemCount(1);
 	const ItemType& it = items[id];
-	if(it.charges)
+	if (it.charges)
+	{
 		setCharges(it.charges);
+	}
+}
+
+uint32_t Item::getNewDuration() const
+{
+	const ItemType& it = items[id];
+	if (it.decayTimeMax > it.decayTime)
+	{
+		std::uniform_int_distribution<uint32_t> distribution(it.decayTime, it.decayTimeMax);
+		return distribution(itemRng) * 1000;
+	}
+
+	return it.decayTime * 1000;
+}
+
+void Item::setDefaultDuration()
+{
+	const uint32_t defaultDuration = getNewDuration();
+	if (defaultDuration)
+	{
+		setDuration(defaultDuration);
+	}
 }
 
 void Item::setID(uint16_t newId)
@@ -279,14 +565,16 @@ void Item::setID(uint16_t newId)
 	const ItemType& pit = Item::items[id];
 	id = newId;
 
-	uint32_t newDuration = it.decayTime * 1000;
+	uint32_t newDuration = getNewDuration();
 	if (!newDuration && !it.stopTime && it.decayTo == -1)
 	{
 		eraseAttribute("decaying");
-		duration = -1;
+		duration = NO_DECAY;
 	}
 
-	eraseAttribute("corpseowner");
+	if (!isCorpse())
+		eraseAttribute("corpseowner");
+
 	if (newDuration > 0 && (!pit.stopTime || duration == 0))
 	{
 		setDecaying(DECAYING_FALSE);
@@ -294,15 +582,19 @@ void Item::setID(uint16_t newId)
 	}
 }
 
-bool Item::floorChange(FloorChange_t change/* = CHANGE_NONE*/) const
+bool Item::floorChange(FloorChange_t change) const
 {
-	if(change < CHANGE_NONE)
-		return Item::items[id].floorChange[change];
-
-	for(int32_t i = CHANGE_PRE_FIRST; i < CHANGE_LAST; ++i)
+	if (change < CHANGE_NONE)
 	{
-		if(Item::items[id].floorChange[i])
+		return Item::items[id].floorChange[change];
+	}
+
+	for (int32_t i = CHANGE_PRE_FIRST; i < CHANGE_LAST; ++i)
+	{
+		if (Item::items[id].floorChange[i])
+		{
 			return true;
+		}
 	}
 
 	return false;
@@ -310,13 +602,15 @@ bool Item::floorChange(FloorChange_t change/* = CHANGE_NONE*/) const
 
 Player* Item::getHoldingPlayer()
 {
-	for(Cylinder* p = getParent(); p; p = p->getParent())
+	for (Cylinder* p = getParent(); p; p = p->getParent())
 	{
-		if(p->getCreature())
+		if (p->getCreature())
+		{
 			return p->getCreature()->getPlayer();
+		}
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 const Player* Item::getHoldingPlayer() const
@@ -327,11 +621,15 @@ const Player* Item::getHoldingPlayer() const
 uint16_t Item::getSubType() const
 {
 	const ItemType& it = items[id];
-	if(it.isFluidContainer() || it.isSplash())
+	if (it.isFluidContainer() || it.isSplash())
+	{
 		return getFluidType();
+	}
 
-	if(it.charges)
+	if (it.charges)
+	{
 		return getCharges();
+	}
 
 	return count;
 }
@@ -339,348 +637,314 @@ uint16_t Item::getSubType() const
 void Item::setSubType(uint16_t n)
 {
 	const ItemType& it = items[id];
-	if(it.isFluidContainer() || it.isSplash())
+	if (it.isFluidContainer() || it.isSplash())
+	{
 		setFluidType(n);
-	else if(it.charges)
+	}
+	else if (it.charges)
+	{
 		setCharges(n);
+	}
 	else
+	{
 		count = n;
+	}
 }
 
 Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 {
-	switch(attr)
+	switch (attr)
 	{
 		case ATTR_COUNT:
 		{
-			uint8_t _count;
-			if(!propStream.getByte(_count))
+			uint8_t _count = 0;
+			if (!propStream.getByte(_count))
 				return ATTR_READ_ERROR;
 
-			setSubType((uint16_t)_count);
+			setSubType(static_cast<uint16_t>(_count));
 			break;
 		}
-
 		case ATTR_ACTION_ID:
 		{
-			uint16_t aid;
-			if(!propStream.getShort(aid))
+			uint16_t aid = 0;
+			if (!propStream.getShort(aid))
 				return ATTR_READ_ERROR;
 
 			setAttribute("aid", aid);
 			break;
 		}
-
 		case ATTR_UNIQUE_ID:
 		{
-			uint16_t uid;
-			if(!propStream.getShort(uid))
+			uint16_t uid = 0;
+			if (!propStream.getShort(uid))
 				return ATTR_READ_ERROR;
-			
+
 			itemUid = uid;
 			setUniqueId(uid);
 			break;
 		}
-
 		case ATTR_NAME:
 		{
 			std::string name;
-			if(!propStream.getString(name))
+			if (!propStream.getString(name))
 				return ATTR_READ_ERROR;
 
 			setAttribute("name", name);
 			break;
 		}
-
 		case ATTR_PLURALNAME:
 		{
-			std::string name;
-			if(!propStream.getString(name))
+			std::string pluralName;
+			if (!propStream.getString(pluralName))
 				return ATTR_READ_ERROR;
 
-			setAttribute("pluralname", name);
+			setAttribute("pluralName", pluralName);
 			break;
 		}
-
 		case ATTR_ARTICLE:
 		{
 			std::string article;
-			if(!propStream.getString(article))
+			if (!propStream.getString(article))
 				return ATTR_READ_ERROR;
 
 			setAttribute("article", article);
 			break;
 		}
-
 		case ATTR_CRITICALHITCHANCE:
 		{
-			int32_t criticalHitChance;
-			if(!propStream.getLong((uint32_t&)criticalHitChance))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("criticalhitchance", criticalHitChance);
+			setAttribute("criticalHitChance", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_ATTACK:
 		{
-			int32_t attack;
-			if(!propStream.getLong((uint32_t&)attack))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("attack", attack);
+			setAttribute("attack", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_REDUCE_SKILL_LOSS:
 		{
-			int32_t reduceSkillLoss;
-			if(!propStream.getLong((uint32_t&)reduceSkillLoss))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("recudeskillloss", reduceSkillLoss);
+			setAttribute("reduceSkillLoss", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_EXTRAATTACK:
 		{
-			int32_t attack;
-			if(!propStream.getLong((uint32_t&)attack))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("extraattack", attack);
+			setAttribute("extraAttack", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_DEFENSE:
 		{
-			int32_t defense;
-			if(!propStream.getLong((uint32_t&)defense))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("defense", defense);
+			setAttribute("defense", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_EXTRADEFENSE:
 		{
-			int32_t defense;
-			if(!propStream.getLong((uint32_t&)defense))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("extradefense", defense);
+			setAttribute("extraDefense", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_ARMOR:
 		{
-			int32_t armor;
-			if(!propStream.getLong((uint32_t&)armor))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("armor", armor);
+			setAttribute("armor", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_ATTACKSPEED:
 		{
-			int32_t attackSpeed;
-			if(!propStream.getLong((uint32_t&)attackSpeed))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("attackspeed", attackSpeed);
+			setAttribute("attackSpeed", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_HITCHANCE:
 		{
-			int32_t hitChance;
-			if(!propStream.getLong((uint32_t&)hitChance))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			setAttribute("hitchance", hitChance);
+			setAttribute("hitChance", static_cast<int32_t>(tmp));
 			break;
 		}
-
 		case ATTR_SCRIPTPROTECTED:
 		{
-			uint8_t protection;
-			if(!propStream.getByte(protection))
+			uint8_t protection = 0;
+			if (!propStream.getByte(protection))
 				return ATTR_READ_ERROR;
 
-			setAttribute("scriptprotected", protection != 0);
+			setAttribute("scriptProtected", protection != 0);
 			break;
 		}
-
 		case ATTR_DUALWIELD:
 		{
-			uint8_t wield;
-			if(!propStream.getByte(wield))
+			uint8_t wield = 0;
+			if (!propStream.getByte(wield))
 				return ATTR_READ_ERROR;
 
-			setAttribute("dualwield", wield != 0);
+			setAttribute("dualWield", wield != 0);
 			break;
 		}
-
 		case ATTR_TEXT:
 		{
 			std::string text;
-			if(!propStream.getString(text))
+			if (!propStream.getString(text))
 				return ATTR_READ_ERROR;
 
 			setAttribute("text", text);
 			break;
 		}
-
 		case ATTR_WRITTENDATE:
 		{
-			int32_t date;
-			if(!propStream.getLong((uint32_t&)date))
+			uint32_t date = 0;
+			if (!propStream.getLong(date))
 				return ATTR_READ_ERROR;
 
-			setAttribute("date", date);
+			setAttribute("date", static_cast<int32_t>(date));
 			break;
 		}
-
 		case ATTR_WRITTENBY:
 		{
 			std::string writer;
-			if(!propStream.getString(writer))
+			if (!propStream.getString(writer))
 				return ATTR_READ_ERROR;
 
 			setAttribute("writer", writer);
 			break;
 		}
-
 		case ATTR_DESC:
 		{
-			std::string text;
-			if(!propStream.getString(text))
+			std::string description;
+			if (!propStream.getString(description))
 				return ATTR_READ_ERROR;
 
-			setAttribute("description", text);
+			setAttribute("description", description);
 			break;
 		}
-
 		case ATTR_RUNE_CHARGES:
 		{
-			uint8_t charges;
-			if(!propStream.getByte(charges))
+			uint8_t charges = 0;
+			if (!propStream.getByte(charges))
 				return ATTR_READ_ERROR;
 
-			setSubType((uint16_t)charges);
+			setSubType(static_cast<uint16_t>(charges));
 			break;
 		}
-
 		case ATTR_CHARGES:
 		{
-			uint16_t charges;
-			if(!propStream.getShort(charges))
+			uint16_t charges = 0;
+			if (!propStream.getShort(charges))
 				return ATTR_READ_ERROR;
 
 			setSubType(charges);
 			break;
 		}
-
 		case ATTR_DURATION:
 		{
-			int32_t duration;
-			if(!propStream.getLong((uint32_t&)duration))
+			uint32_t tmp = 0;
+			if (!propStream.getLong(tmp))
 				return ATTR_READ_ERROR;
 
-			//setAttribute("duration", duration);
-			this->duration = duration;
+			duration = static_cast<int32_t>(tmp);
 			break;
 		}
-
 		case ATTR_DECAYING_STATE:
 		{
-			uint8_t state;
-			if(!propStream.getByte(state))
+			uint8_t state = 0;
+			if (!propStream.getByte(state))
 				return ATTR_READ_ERROR;
 
-			if((ItemDecayState_t)state != DECAYING_FALSE)
-				setAttribute("decaying", (int32_t)DECAYING_PENDING);
+			if (static_cast<ItemDecayState_t>(state) != DECAYING_FALSE)
+			{
+				setAttribute("decaying", static_cast<int32_t>(DECAYING_PENDING));
+			}
 
 			break;
 		}
-
-		//these should be handled through derived classes
-		//if these are called then something has changed in the items.otb since the map was saved
-		//just read the values
-
-		//Depot class
 		case ATTR_DEPOT_ID:
 		{
-			uint16_t depot;
-			if(!propStream.getShort(depot))
+			uint16_t depot = 0;
+			if (!propStream.getShort(depot))
 				return ATTR_READ_ERROR;
-
 			break;
 		}
-
-		//Door class
 		case ATTR_HOUSEDOORID:
 		{
-			uint8_t door;
-			if(!propStream.getByte(door))
+			uint8_t door = 0;
+			if (!propStream.getByte(door))
 				return ATTR_READ_ERROR;
-
 			break;
 		}
-
-		//Teleport class
 		case ATTR_TELE_DEST:
 		{
-			TeleportDest* dest;
-			if(!propStream.getStruct(dest))
+			TeleportDest* dest = nullptr;
+			if (!propStream.getStruct(dest))
 				return ATTR_READ_ERROR;
-
 			break;
 		}
-
-		//Bed class
 		case ATTR_SLEEPERGUID:
 		{
-			uint32_t sleeper;
-			if(!propStream.getLong(sleeper))
+			uint32_t sleeper = 0;
+			if (!propStream.getLong(sleeper))
 				return ATTR_READ_ERROR;
-
 			break;
 		}
-
 		case ATTR_SLEEPSTART:
 		{
-			uint32_t sleepStart;
-			if(!propStream.getLong(sleepStart))
+			uint32_t sleepStart = 0;
+			if (!propStream.getLong(sleepStart))
 				return ATTR_READ_ERROR;
-
 			break;
 		}
-
-		//Container class
 		case ATTR_CONTAINER_ITEMS:
 		{
-			uint32_t _count;
+			uint32_t _count = 0;
 			propStream.getLong(_count);
 			return ATTR_READ_ERROR;
 		}
-
-		//ItemAttributes class
 		case ATTR_ATTRIBUTE_MAP:
 		{
-			bool unique = hasIntegerAttribute("uid"), ret = unserializeMap(propStream);
-			if(!unique && hasIntegerAttribute("uid")) // unfortunately we have to do this
+			bool unique = hasIntegerAttribute("uid");
+			bool ret = unserializeMap(propStream);
+			if (!unique && hasIntegerAttribute("uid"))
+			{
 				ScriptEnviroment::addUniqueThing(this);
+			}
 
-			// this attribute has a custom behavior as well
-			if(getDecaying() != DECAYING_FALSE)
+			if (getDecaying() != DECAYING_FALSE)
+			{
 				setDecaying(DECAYING_PENDING);
+			}
 
-			if(ret)
+			if (ret)
 				break;
-		}
 
+			return ATTR_READ_ERROR;
+		}
 		default:
 			return ATTR_READ_ERROR;
 	}
@@ -691,16 +955,14 @@ Attr_ReadValue Item::readAttr(AttrTypes_t attr, PropStream& propStream)
 bool Item::unserializeAttr(PropStream& propStream)
 {
 	uint8_t attrType = ATTR_END;
-	while(propStream.getByte(attrType) && attrType != ATTR_END)
+	while (propStream.getByte(attrType) && attrType != ATTR_END)
 	{
-		switch(readAttr((AttrTypes_t)attrType, propStream))
+		switch (readAttr(static_cast<AttrTypes_t>(attrType), propStream))
 		{
 			case ATTR_READ_ERROR:
 				return false;
-
 			case ATTR_READ_END:
 				return true;
-
 			default:
 				break;
 		}
@@ -714,14 +976,11 @@ bool Item::serializeAttr(PropWriteStream& propWriteStream) const
 	if (isStackable() || isFluidContainer() || isSplash())
 	{
 		propWriteStream.addByte(ATTR_COUNT);
-		propWriteStream.addByte((uint8_t)getSubType());
+		propWriteStream.addByte(static_cast<uint8_t>(getSubType()));
 	}
 
-	if (duration != 0)
-	{
-		propWriteStream.addByte(ATTR_DURATION);
-		propWriteStream.addType(duration);
-	}
+	propWriteStream.addByte(ATTR_DURATION);
+	propWriteStream.addType(duration);
 
 	if (attributes && !attributes->empty())
 	{
@@ -732,1098 +991,965 @@ bool Item::serializeAttr(PropWriteStream& propWriteStream) const
 	return true;
 }
 
-bool Item::hasProperty(enum ITEMPROPERTY prop) const
+bool Item::hasProperty(ITEMPROPERTY prop) const
 {
 	const ItemType& it = items[id];
-	switch(prop)
+	switch (prop)
 	{
 		case BLOCKSOLID:
-			if(it.blockSolid)
-				return true;
-
-			break;
-
+			return it.blockSolid;
 		case MOVABLE:
-			if(it.movable && (!loadedFromMap || (!getUniqueId()
-				&& (!getActionId() || !getContainer()))))
-				return true;
-
-			break;
-
+			return it.movable && (!loadedFromMap || (!getUniqueId() && (!getActionId() || !getContainer())));
 		case HASHEIGHT:
-			if(it.hasHeight)
-				return true;
-
-			break;
-
+			return it.hasHeight;
 		case BLOCKPROJECTILE:
-			if(it.blockProjectile)
-				return true;
-
-			break;
-
+			return it.blockProjectile;
 		case BLOCKPATH:
-			if(it.blockPathFind)
-				return true;
-
-			break;
-
+			return it.blockPathFind;
 		case ISVERTICAL:
-			if(it.isVertical)
-				return true;
-
-			break;
-
+			return it.isVertical;
 		case ISHORIZONTAL:
-			if(it.isHorizontal)
-				return true;
-
-			break;
-
+			return it.isHorizontal;
 		case IMMOVABLEBLOCKSOLID:
-			if(it.blockSolid && (!it.movable || (loadedFromMap &&
-				(getUniqueId() || (getActionId() && getContainer())))))
-				return true;
-
-			break;
-
+			return it.blockSolid && (!it.movable || (loadedFromMap && (getUniqueId() || (getActionId() && getContainer()))));
 		case IMMOVABLEBLOCKPATH:
-			if(it.blockPathFind && (!it.movable || (loadedFromMap &&
-				(getUniqueId() || (getActionId() && getContainer())))))
-				return true;
-
-			break;
-
+			return it.blockPathFind && (!it.movable || (loadedFromMap && (getUniqueId() || (getActionId() && getContainer()))));
 		case SUPPORTHANGABLE:
-			if(it.isHorizontal || it.isVertical)
-				return true;
-
-			break;
-
+			return it.isHorizontal || it.isVertical;
 		case IMMOVABLENOFIELDBLOCKPATH:
-			if(!it.isMagicField() && it.blockPathFind && (!it.movable || (loadedFromMap &&
-				(getUniqueId() || (getActionId() && getContainer())))))
-				return true;
-
-			break;
-
+			return !it.isMagicField() && it.blockPathFind &&
+				(!it.movable || (loadedFromMap && (getUniqueId() || (getActionId() && getContainer()))));
 		case NOFIELDBLOCKPATH:
-			if(!it.isMagicField() && it.blockPathFind)
-				return true;
-
-			break;
-
+			return !it.isMagicField() && it.blockPathFind;
 		case FLOORCHANGEDOWN:
-			if(it.floorChange[CHANGE_DOWN])
-				return true;
-
-			break;
-
+			return it.floorChange[CHANGE_DOWN];
 		case FLOORCHANGEUP:
-			for(uint16_t i = CHANGE_FIRST; i <= CHANGE_PRE_LAST; ++i)
+			for (uint16_t i = CHANGE_FIRST; i <= CHANGE_PRE_LAST; ++i)
 			{
-				if(it.floorChange[i])
+				if (it.floorChange[i])
 					return true;
 			}
 
-			break;
-
+			return false;
 		default:
-			break;
+			return false;
 	}
-
-	return false;
 }
 
 double Item::getWeight() const
 {
-	if(isStackable())
-		return items[id].weight * std::max((int32_t)1, (int32_t)count);
+	const ItemType& it = items[id];
+	uint32_t itemCount = (isStackable() ? std::max<uint32_t>(1, getItemCount()) : 1);
 
-	return items[id].weight;
+	return static_cast<double>(it.weight) * static_cast<double>(itemCount) / 100.0;
 }
 
-std::string Item::getDescription(const ItemType& it, int32_t lookDistance, const Item* item/* = NULL*/,
-	int32_t subType/* = -1*/, bool addArticle/* = true*/)
+static void describeDuration(const ItemType& it, const Item* item, std::ostringstream& s)
+{
+	if (!it.showDuration)
+		return;
+
+	int64_t duration = item ? item->getDuration() : static_cast<int64_t>(it.decayTime) * 1000;
+	if (duration == 0 && it.stopTime)
+	{
+		const uint16_t targetId = it.transformEquipTo ? it.transformEquipTo : it.transformUseTo;
+		const ItemType* target = targetId ? Item::items.getElement(targetId) : nullptr;
+		if (target && target->decayTime)
+			duration = static_cast<int64_t>(target->decayTime) * 1000;
+		else
+			duration = -1;
+	}
+
+	if (duration < 0)
+	{
+		s << "\nIts remaining duration is unknown.";
+		return;
+	}
+
+	uint64_t seconds = (static_cast<uint64_t>(duration) + 999) / 1000;
+	const uint64_t days = seconds / 86400;
+	seconds %= 86400;
+	const uint64_t hours = seconds / 3600;
+	seconds %= 3600;
+	const uint64_t minutes = seconds / 60;
+	seconds %= 60;
+	s << "\nIt has ";
+	bool first = true;
+	auto writeUnit = [&](uint64_t value, const char* singular, const char* plural)
+	{
+		if (!value)
+			return;
+
+		if (!first)
+			s << ", ";
+
+		s << value << ' ' << (value == 1 ? singular : plural);
+		first = false;
+	};
+
+	writeUnit(days, "day", "days");
+	writeUnit(hours, "hour", "hours");
+	writeUnit(minutes, "minute", "minutes");
+	writeUnit(seconds, "second", "seconds");
+
+	if (first)
+		s << "0 seconds";
+
+	s << " left.";
+}
+
+std::string Item::getDescription(const ItemType& it, int32_t lookDistance, const Item* item, int32_t subType, bool addArticle)
 {
 	std::ostringstream s;
 	s << getNameDescription(it, item, subType, addArticle);
-	if(item)
+	if (item)
 		subType = item->getSubType();
 
 	bool dot = true;
 	int32_t reduceSkillLoss = 0;
-	if(it.isRune())
+
+	if (it.isRune())
 	{
-		if(!it.runeSpellName.empty())
-			s << "(\"" << it.runeSpellName << "\")";
-
-		if(it.runeLevel > 0 || it.runeMagLevel > 0 || (it.vocationString != "" && it.wieldInfo == 0))
-		{
-			s << "." << std::endl << "It can only be used";
-			if(it.vocationString != "" && it.wieldInfo == 0)
-				s << " by " << it.vocationString;
-
-			bool begin = true;
-			if(g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS) && it.runeLevel > 0)
-			{
-				begin = false;
-				s << " with level " << it.runeLevel;
-			}
-
-			if(g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS) && it.runeMagLevel > 0)
-			{
-				begin = false;
-				s << " " << (begin ? "with" : "and") << " magic level " << it.runeMagLevel;
-			}
-
-			if(g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS) && !begin)
-				s << " or higher";
-		}
+		describeRune(it, s);
 	}
-	else if(it.weaponType != WEAPON_NONE)
+	else if (it.weaponType != WEAPON_NONE)
 	{
-		bool begin = true;
-		if(it.weaponType == WEAPON_DIST && it.ammoType != AMMO_NONE)
-		{
-			begin = false;
-			s << " (Range:" << int32_t(item ? item->getShootRange() : it.shootRange);
-			if(it.attack || it.extraAttack || (item && (item->getAttack() || item->getExtraAttack())))
-			{
-				s << ", Atk " << std::showpos << int32_t(item ? item->getAttack() : it.attack);
-				if(it.extraAttack || (item && item->getExtraAttack()))
-					s << " " << std::showpos << int32_t(item ? item->getExtraAttack() : it.extraAttack) << std::noshowpos;
-			}
-
-			if(it.hitChance != -1 || (item && item->getHitChance() != -1))
-				s << ", Hit% " << std::showpos << (item ? item->getHitChance() : it.hitChance) << std::noshowpos;
-
-			if(it.attackSpeed || (item && item->getAttackSpeed()))
-				s << ", AS: " << (item ? item->getAttackSpeed() : it.attackSpeed);
-		}
-		else if(it.weaponType != WEAPON_AMMO && it.weaponType != WEAPON_WAND)
-		{
-			int32_t attack, defense, extraDefense;
-			if (item) {
-				attack = item->getAttack();
-				defense = item->getDefense();
-				extraDefense = item->getExtraDefense();
-			} else {
-				attack = it.attack;
-				defense = it.defense;
-				extraDefense = it.extraDefense;
-			}
-
-			if (attack != 0) {
-				begin = false;
-				s << " (Atk:" << attack;
-
-				if (it.abilities && it.abilities->elementType != COMBAT_NONE && it.abilities->elementDamage != 0) {
-					s << " physical + " << it.abilities->elementDamage << ' ' << getCombatName(it.abilities->elementType);
-				}
-			}
-
-			if (defense != 0 || extraDefense != 0) {
-				if (begin) {
-					begin = false;
-					s << " (";
-				} else {
-					s << ", ";
-				}
-
-				s << "Def:" << defense;
-				if (extraDefense != 0) {
-					s << ' ' << std::showpos << extraDefense << std::noshowpos;
-				}
-			}
-		}
-		
-		if(it.criticalHitChance || (item && item->getCriticalHitChance()))
-		{
-			if(begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "Crit Chance:" << std::showpos << int32_t(item ? item->getCriticalHitChance() : it.criticalHitChance) << "%"<< std::noshowpos;
-		}
-
-		if(it.attackSpeed || (item && item->getAttackSpeed()))
-		{
-			if(begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "AS: " << (item ? item->getAttackSpeed() : it.attackSpeed);
-		}
-
-		reduceSkillLoss = (item ? item->getReduceSkillLoss() : it.reduceSkillLoss);
-		if(reduceSkillLoss != 0)
-		{
-			if (begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "SkillLoss: -" << reduceSkillLoss << "%";
-		}
-
-		if(it.hasAbilities())
-		{
-			for(uint16_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
-			{
-				if(!it.abilities->skills[i])
-					continue;
-
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << getSkillName(i) << " " << std::showpos << (int32_t)it.abilities->skills[i] << std::noshowpos;
-			}
-
-			if(it.abilities->stats[STAT_MAGICLEVEL])
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "magic level " << std::showpos << (int32_t)it.abilities->stats[STAT_MAGICLEVEL] << std::noshowpos;
-			}
-
-			int32_t show = it.abilities->absorb[COMBAT_ALL];
-			if(!show)
-			{
-				bool tmp = true;
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-				{
-					if(!it.abilities->absorb[i])
-						continue;
-
-					if(tmp)
-					{
-						tmp = false;
-						if(begin)
-						{
-							begin = false;
-							s << " (";
-						}
-						else
-							s << ", ";
-
-						s << "protection ";
-					}
-					else
-						s << ", ";
-
-					s << getCombatName((CombatType_t)i) << " " << std::showpos << it.abilities->absorb[i] << std::noshowpos << "%";
-				}
-			}
-			else
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "protection all " << std::showpos << show << std::noshowpos << "%";
-			}
-
-			show = it.abilities->fieldAbsorb[COMBAT_ALL];
-			if(!show)
-			{
-				bool tmp = true;
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-				{
-					if(!it.abilities->fieldAbsorb[i])
-						continue;
-
-					if(tmp)
-					{
-						tmp = false;
-						if(begin)
-						{
-							begin = false;
-							s << " (";
-						}
-						else
-							s << ", ";
-
-						s << "protection ";
-					}
-					else
-						s << ", ";
-
-					s << getCombatName((CombatType_t)i) << " field " << std::showpos << it.abilities->absorb[i] << std::noshowpos << "%";
-				}
-			}
-			else
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "protection all fields " << std::showpos << show << std::noshowpos << "%";
-			}
-
-			show = it.abilities->reflect[REFLECT_CHANCE][COMBAT_ALL];
-			if(!show)
-			{
-				bool tmp = true;
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-				{
-					if(!it.abilities->reflect[REFLECT_CHANCE][i] || !it.abilities->reflect[REFLECT_PERCENT][i])
-						continue;
-
-					if(tmp)
-					{
-						tmp = false;
-						if(begin)
-						{
-							begin = false;
-							s << " (";
-						}
-						else
-							s << ", ";
-
-						s << "reflect: ";
-					}
-					else
-						s << ", ";
-
-					s << it.abilities->reflect[REFLECT_CHANCE][i] << "% for ";
-					if(it.abilities->reflect[REFLECT_PERCENT][i] > 99)
-						s << "whole";
-					else if(it.abilities->reflect[REFLECT_PERCENT][i] >= 75)
-						s << "huge";
-					else if(it.abilities->reflect[REFLECT_PERCENT][i] >= 50)
-						s << "medium";
-					else if(it.abilities->reflect[REFLECT_PERCENT][i] >= 25)
-						s << "small";
-					else
-						s << "tiny";
-
-					s << getCombatName((CombatType_t)i);
-				}
-
-				if(!tmp)
-					s << " damage";
-			}
-			else
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				int32_t tmp = it.abilities->reflect[REFLECT_PERCENT][COMBAT_ALL];
-				s << "reflect: " << show << "% for ";
-				if(tmp)
-				{
-					if(tmp > 99)
-						s << "whole";
-					else if(tmp >= 75)
-						s << "huge";
-					else if(tmp >= 50)
-						s << "medium";
-					else if(tmp >= 25)
-						s << "small";
-					else
-						s << "tiny";
-				}
-				else
-					s << "mixed";
-
-				s << " damage";
-			}
-
-			if(it.abilities->speed)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "speed " << std::showpos << (int32_t)(it.abilities->speed / 2) << std::noshowpos;
-			}
-
-			if(it.abilities->invisible)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "invisibility";
-			}
-
-			if(it.abilities->regeneration)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "faster regeneration";
-			}
-
-			if(it.abilities->manaShield)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "mana shield";
-			}
-
-			if(hasBitSet(CONDITION_DRUNK, it.abilities->conditionSuppressions))
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "hard drinking";
-			}
-		}
-
-		if(it.dualWield || (item && item->isDualWield()))
-		{
-			if(begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "dual wielding";
-		}
-
-		if(!begin)
-			s << ")";
+		describeWeapon(it, item, s, reduceSkillLoss);
 	}
-	else if(it.armor || (item && item->getArmor()) || it.showAttributes)
+	else if (it.isContainer())
 	{
-		int32_t tmp = it.armor;
-		if(item)
-			tmp = item->getArmor();
-
-		bool begin = true;
-		if(tmp)
-		{
-			s << " (Arm:" << tmp;
-			begin = false;
-		}
-
-		if(it.isContainer())
-		{
-			if(begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "Vol:" << (int32_t)it.maxItems << "";
-		}
-
-		reduceSkillLoss = (item ? item->getReduceSkillLoss() : it.reduceSkillLoss);
-		if(reduceSkillLoss != 0)
-		{
-			if (begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "SkillLoss: -" << reduceSkillLoss << "%";
-		}
-
-		if(it.criticalHitChance || (item && item->getCriticalHitChance()))
-		{
-			if(begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "Crit Chance:" << std::showpos << int32_t(item ? item->getCriticalHitChance() : it.criticalHitChance) << "%"<< std::noshowpos;
-		}
-
-		if(it.hasAbilities())
-		{
-			for(uint16_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
-			{
-				if(!it.abilities->skills[i])
-					continue;
-
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << getSkillName(i) << " " << std::showpos << (int32_t)it.abilities->skills[i] << std::noshowpos;
-			}
-
-			if(it.abilities->stats[STAT_MAGICLEVEL])
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "magic level " << std::showpos << (int32_t)it.abilities->stats[STAT_MAGICLEVEL] << std::noshowpos;
-			}
-
-			int32_t show = it.abilities->absorb[COMBAT_ALL];
-			if(!show)
-			{
-				bool tmp = true;
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-				{
-					if(!it.abilities->absorb[i])
-						continue;
-
-					if(tmp)
-					{
-						tmp = false;
-						if(begin)
-						{
-							begin = false;
-							s << " (";
-						}
-						else
-							s << ", ";
-
-						s << "protection ";
-					}
-					else
-						s << ", ";
-
-					s << getCombatName((CombatType_t)i) << " " << std::showpos << it.abilities->absorb[i] << std::noshowpos << "%";
-				}
-			}
-			else
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "protection all " << std::showpos << show << std::noshowpos << "%";
-			}
-
-			show = it.abilities->reflect[REFLECT_CHANCE][COMBAT_ALL];
-			if(!show)
-			{
-				bool tmp = true;
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-				{
-					if(!it.abilities->reflect[REFLECT_CHANCE][i] || !it.abilities->reflect[REFLECT_PERCENT][i])
-						continue;
-
-					if(tmp)
-					{
-						tmp = false;
-						if(begin)
-						{
-							begin = false;
-							s << " (";
-						}
-						else
-							s << ", ";
-
-						s << "reflect: ";
-					}
-					else
-						s << ", ";
-
-					s << it.abilities->reflect[REFLECT_CHANCE][i] << "% for ";
-					if(it.abilities->reflect[REFLECT_PERCENT][i] > 99)
-						s << "whole";
-					else if(it.abilities->reflect[REFLECT_PERCENT][i] >= 75)
-						s << "huge";
-					else if(it.abilities->reflect[REFLECT_PERCENT][i] >= 50)
-						s << "medium";
-					else if(it.abilities->reflect[REFLECT_PERCENT][i] >= 25)
-						s << "small";
-					else
-						s << "tiny";
-
-					s << getCombatName((CombatType_t)i);
-				}
-
-				if(!tmp)
-					s << " damage";
-			}
-			else
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				int32_t tmp = it.abilities->reflect[REFLECT_PERCENT][COMBAT_ALL];
-				s << "reflect: " << show << "% for ";
-				if(tmp)
-				{
-					if(tmp > 99)
-						s << "whole";
-					else if(tmp >= 75)
-						s << "huge";
-					else if(tmp >= 50)
-						s << "medium";
-					else if(tmp >= 25)
-						s << "small";
-					else
-						s << "tiny";
-				}
-				else
-					s << "mixed";
-
-				s << " damage";
-			}
-
-			if(it.abilities->speed)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "speed " << std::showpos << (int32_t)(it.abilities->speed / 2) << std::noshowpos;
-			}
-
-			if(it.abilities->invisible)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "invisibility";
-			}
-
-			if(it.abilities->regeneration)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "faster regeneration";
-			}
-
-			if(it.abilities->manaShield)
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "mana shield";
-			}
-
-			if(hasBitSet(CONDITION_DRUNK, it.abilities->conditionSuppressions))
-			{
-				if(begin)
-				{
-					begin = false;
-					s << " (";
-				}
-				else
-					s << ", ";
-
-				s << "hard drinking";
-			}
-
-			if(!begin)
-				s << ")";
-		}
+		describeContainer(it, item, s, reduceSkillLoss);
 	}
-	else if(it.isContainer())
+	else if (it.armor || (item && item->getArmor()) || it.showAttributes)
 	{
-		s << " (Vol:" << (int32_t)it.maxItems;
-
-		reduceSkillLoss = (item ? item->getReduceSkillLoss() : it.reduceSkillLoss);
-		if(reduceSkillLoss != 0)
-			s << ", SkillLoss: -" << reduceSkillLoss << "%";
-
-		s << ")";
+		describeArmor(it, item, s, reduceSkillLoss);
 	}
-	else if(it.isKey())
-		s << " (Key:" << (item ? (int32_t)item->getActionId() : 0) << ")";
-	else if(it.isFluidContainer())
+	else if (it.isKey())
 	{
-		if(subType > 0)
-			s << " of " << (items[subType].name.length() ? items[subType].name : "unknown");
-		else
-			s << ". It is empty";
+		describeKey(it, item, s);
 	}
-	else if(it.isSplash())
+	else if (it.isFluidContainer())
 	{
-		s << " of ";
-		if(subType > 0 && items[subType].name.length())
-			s << items[subType].name;
-		else
-			s << "unknown";
+		describeFluidContainer(it, subType, s);
 	}
-	else if(it.allowDistRead)
+	else if (it.isSplash())
 	{
-		s << "." << std::endl;
-		if(item && !item->getText().empty())
-		{
-			if(lookDistance <= 4)
-			{
-				if(!item->getWriter().empty())
-				{
-					s << item->getWriter() << " wrote";
-					time_t date = item->getDate();
-					if(date > 0)
-						s << " on " << formatDate(date);
-
-					s << ": ";
-				}
-				else
-					s << "You read: ";
-
-				std::string text = item->getText();
-				s << text;
-
-				char end = *text.rbegin();
-				if(end == '?' || end == '!' || end == '.')
-					dot = false;
-			}
-			else
-				s << "You are too far away to read it";
-		}
-		else
-			s << "Nothing is written on it";
-	}
-	else if(it.levelDoor && item && item->getActionId() >= (int32_t)it.levelDoor && item->getActionId()
-		<= ((int32_t)it.levelDoor + g_config.getNumber(ConfigManager::MAXIMUM_DOOR_LEVEL)))
-		s << " for level " << item->getActionId() - it.levelDoor;
-
-	bool begin = true;
-	if(reduceSkillLoss == 0)
-	{
-		reduceSkillLoss = (item ? item->getReduceSkillLoss() : it.reduceSkillLoss);
-		if(reduceSkillLoss != 0)
-		{
-			if(begin)
-			{
-				begin = false;
-				s << " (";
-			}
-			else
-				s << ", ";
-
-			s << "SkillLoss: -" << reduceSkillLoss << "%";
-		}
+		describeSplash(it, subType, s);
 	}
 
-	if(it.showCharges)
-		s << " that has " << subType << " charge" << (subType != 1 ? "s" : "") << " left";
-
-	if(it.showDuration)
+	describeReadable(it, item, lookDistance, s, dot);
+	describeWieldInfo(it, s);
+	describeWeight(it, item, lookDistance, subType, s);
+	describeSpecial(it, item, lookDistance, s);
+	if (it.showCharges && it.charges)
 	{
-		int32_t duration = item ? item->getDuration() / 1000 : 0;
-		if (duration != 0)
-		{
-			s << " that will expire in ";
-			if(duration >= 86400)
-			{
-				uint16_t days = duration / 86400;
-				uint16_t hours = (duration % 86400) / 3600;
-				s << days << " day" << (days > 1 ? "s" : "");
-				if(hours > 0)
-					s << " and " << hours << " hour" << (hours > 1 ? "s" : "");
-			}
-			else if(duration >= 3600)
-			{
-				uint16_t hours = duration / 3600;
-				uint16_t minutes = (duration % 3600) / 60;
-				s << hours << " hour" << (hours > 1 ? "s" : "");
-				if(hours > 0)
-					s << " and " << minutes << " minute" << (minutes > 1 ? "s" : "");
-			}
-			else if(duration >= 60)
-			{
-				uint16_t minutes = duration / 60;
-				uint16_t seconds = duration % 60;
-				s << minutes << " minute" << (minutes > 1 ? "s" : "");
-				if(seconds > 0)
-					s << " and " << seconds << " second" << (seconds > 1 ? "s" : "");
-			}
-			else
-				s << duration << " second" << (duration > 1 ? "s" : "");
-		}
-		else
-			s << " that is brand-new";
+		s << "\nIt has " << subType << " charges left.";
 	}
 
-	if(dot)
-		s << ".";
-
-	if(it.wieldInfo)
-	{
-		s << std::endl << "It can only be wielded properly by ";
-		if(it.wieldInfo & WIELDINFO_PREMIUM)
-			s << "premium ";
-
-		if(it.wieldInfo & WIELDINFO_VOCREQ)
-			s << it.vocationString;
-		else
-			s << "players";
-
-		if(it.wieldInfo & WIELDINFO_LEVEL)
-			s << " of level " << (int32_t)it.minReqLevel << " or higher";
-
-		if(it.wieldInfo & WIELDINFO_MAGLV)
-		{
-			if(it.wieldInfo & WIELDINFO_LEVEL)
-				s << " and";
-			else
-				s << " of";
-
-			s << " magic level " << (int32_t)it.minReqMagicLevel << " or higher";
-		}
-
-		s << ".";
-	}
-
-	if(lookDistance <= 3 && it.pickupable)
-	{
-		std::string tmp;
-		if(!item)
-			tmp = getWeightDescription(it.weight, it.stackable && it.showCount, subType);
-		else
-			tmp = item->getWeightDescription();
-
-		if(!tmp.empty())
-			s << std::endl << tmp;
-	}
-
-	if(item && !item->getSpecialDescription().empty())
-		s << std::endl << item->getSpecialDescription();
-	else if(!it.description.empty() && lookDistance <= 3)
-		s << std::endl << it.description;
+	describeDuration(it, item, s);
 
 	std::string str = s.str();
-	if(str.find("|PLAYERNAME|") != std::string::npos)
-	{
-		std::string tmp = "You";
-		if(item)
-		{
-			if(const Player* player = item->getHoldingPlayer())
-				tmp = player->getName();
-		}
-
-		replaceString(str, "|PLAYERNAME|", tmp);
-	}
-
-	if(str.find("|TIME|") != std::string::npos || str.find("|DATE|") != std::string::npos || str.find(
-		"|DAY|") != std::string::npos || str.find("|MONTH|") != std::string::npos || str.find(
-		"|YEAR|") != std::string::npos || str.find("|HOUR|") != std::string::npos || str.find(
-		"|MINUTES|") != std::string::npos || str.find("|SECONDS|") != std::string::npos ||
-		str.find("|WEEKDAY|") != std::string::npos || str.find("|YEARDAY|") != std::string::npos)
-	{
-		time_t now = time(NULL);
-		tm* ts = localtime(&now);
-
-		std::ostringstream ss;
-		ss << ts->tm_sec;
-		replaceString(str, "|SECONDS|", ss.str());
-
-		ss.str("");
-		ss << ts->tm_min;
-		replaceString(str, "|MINUTES|", ss.str());
-
-		ss.str("");
-		ss << ts->tm_hour;
-		replaceString(str, "|HOUR|", ss.str());
-
-		ss.str("");
-		ss << ts->tm_mday;
-		replaceString(str, "|DAY|", ss.str());
-
-		ss.str("");
-		ss << (ts->tm_mon + 1);
-		replaceString(str, "|MONTH|", ss.str());
-
-		ss.str("");
-		ss << (ts->tm_year + 1900);
-		replaceString(str, "|YEAR|", ss.str());
-
-		ss.str("");
-		ss << ts->tm_wday;
-		replaceString(str, "|WEEKDAY|", ss.str());
-
-		ss.str("");
-		ss << ts->tm_yday;
-		replaceString(str, "|YEARDAY|", ss.str());
-
-		ss.str("");
-		ss << ts->tm_hour << ":" << ts->tm_min << ":" << ts->tm_sec;
-		replaceString(str, "|TIME|", ss.str());
-
-		ss.str("");
-		replaceString(str, "|DATE|", formatDateEx(now));
-	}
+	applyDynamicPlaceholders(str, item);
 
 	return str;
 }
 
-std::string Item::getNameDescription(const ItemType& it, const Item* item/* = NULL*/, int32_t subType/* = -1*/, bool addArticle/* = true*/)
+static void describeAbsorb(const ItemType& it, std::ostringstream& s, bool& begin)
 {
-	if(item)
+	int32_t show = it.abilities->absorb[COMBAT_ALL];
+	if (!show)
+	{
+		bool first = true;
+		for (uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
+		{
+			if (!it.abilities->absorb[i])
+				continue;
+
+			if (first)
+			{
+				first = false;
+				if (begin)
+				{
+					begin = false;
+					s << " (";
+				}
+				else
+				{
+					s << ", ";
+				}
+				s << "protection ";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << getCombatName(static_cast<CombatType_t>(i)) << " " << std::showpos << it.abilities->absorb[i] << std::noshowpos << "%";
+		}
+	}
+	else
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		s << "protection all " << std::showpos << show << std::noshowpos << "%";
+	}
+}
+
+static void describeReflect(const ItemType& it, std::ostringstream& s, bool& begin)
+{
+	int32_t chanceAll = it.abilities->reflect[REFLECT_CHANCE][COMBAT_ALL];
+	if (!chanceAll)
+	{
+		bool first = true;
+		for (uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
+		{
+			int32_t chance = it.abilities->reflect[REFLECT_CHANCE][i];
+			int32_t percent = it.abilities->reflect[REFLECT_PERCENT][i];
+			if (!chance || !percent)
+				continue;
+
+			if (first)
+			{
+				first = false;
+				if (begin)
+				{
+					begin = false;
+					s << " (";
+				}
+				else
+				{
+					s << ", ";
+				}
+				s << "reflects ";
+			}
+			else
+			{
+				s << ", ";
+			}
+
+			s << chance << "% of " << getCombatName(static_cast<CombatType_t>(i)) << " damage";
+			if (percent > 99)
+				s << " (whole)";
+			else if (percent >= 75)
+				s << " (huge)";
+			else if (percent >= 50)
+				s << " (medium)";
+			else if (percent >= 25)
+				s << " (small)";
+			else
+				s << " (tiny)";
+		}
+	}
+	else
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		int32_t percent = it.abilities->reflect[REFLECT_PERCENT][COMBAT_ALL];
+		s << "reflects " << chanceAll << "% of all damage";
+		if (percent > 99)
+			s << " (whole)";
+		else if (percent >= 75)
+			s << " (huge)";
+		else if (percent >= 50)
+			s << " (medium)";
+		else if (percent >= 25)
+			s << " (small)";
+		else if (percent > 0)
+			s << " (tiny)";
+		else
+			s << " (mixed)";
+	}
+}
+
+static void describeFieldAbsorb(const ItemType& it, std::ostringstream& s, bool& begin)
+{
+	int32_t show = it.abilities->fieldAbsorb[COMBAT_ALL];
+	if (!show)
+	{
+		bool first = true;
+		for (uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
+		{
+			if (!it.abilities->fieldAbsorb[i])
+				continue;
+
+			if (first)
+			{
+				first = false;
+				if (begin)
+				{
+					begin = false;
+					s << " (";
+				}
+				else
+				{
+					s << ", ";
+				}
+				s << "protection ";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << getCombatName(static_cast<CombatType_t>(i)) << " field " << std::showpos << it.abilities->fieldAbsorb[i] << std::noshowpos
+				<< "%";
+		}
+	}
+	else
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		s << "protection all fields " << std::showpos << show << std::noshowpos << "%";
+	}
+}
+
+static void describeCommonAbilities(const ItemType& it, const Item* item, std::ostringstream& s, bool& begin, int32_t& reduceSkillLoss)
+{
+	reduceSkillLoss = item ? item->getReduceSkillLoss() : it.reduceSkillLoss;
+	if (reduceSkillLoss != 0)
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		s << "SkillLoss: -" << reduceSkillLoss << "%";
+	}
+
+	if (it.criticalHitChance || (item && item->getCriticalHitChance()))
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		s << "Crit Chance:" << std::showpos << int32_t(item ? item->getCriticalHitChance() : it.criticalHitChance) << "%" << std::noshowpos;
+	}
+
+	if (it.hasAbilities())
+	{
+		for (uint16_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
+		{
+			if (!it.abilities->skills[i])
+				continue;
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << getSkillName(i) << " " << std::showpos << static_cast<int32_t>(it.abilities->skills[i]) << std::noshowpos;
+		}
+
+		if (it.abilities->stats[STAT_MAGICLEVEL])
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "magic level " << std::showpos << static_cast<int32_t>(it.abilities->stats[STAT_MAGICLEVEL]) << std::noshowpos;
+		}
+
+		describeAbsorb(it, s, begin);
+		describeReflect(it, s, begin);
+		describeFieldAbsorb(it, s, begin);
+
+		if (it.abilities->speed)
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "speed " << std::showpos << static_cast<int32_t>(it.abilities->speed / 2) << std::noshowpos;
+		}
+		if (it.abilities->invisible)
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "invisibility";
+		}
+		if (it.abilities->regeneration)
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "faster regeneration";
+		}
+		if (it.abilities->manaShield)
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "mana shield";
+		}
+		if (hasBitSet(CONDITION_DRUNK, it.abilities->conditionSuppressions))
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "hard drinking";
+		}
+	}
+}
+
+void Item::describeRune(const ItemType& it, std::ostringstream& s)
+{
+	if (!it.runeSpellName.empty())
+	{
+		s << "(\"" << it.runeSpellName << "\")";
+	}
+
+	if (it.runeLevel > 0 || it.runeMagLevel > 0 || (!it.vocationString.empty() && it.wieldInfo == 0))
+	{
+		s << ". It can only be used";
+		if (!it.vocationString.empty() && it.wieldInfo == 0)
+		{
+			s << " by " << it.vocationString;
+		}
+		if (g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS) && it.runeLevel > 0)
+		{
+			s << " with level " << it.runeLevel;
+		}
+		if (g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS) && it.runeMagLevel > 0)
+		{
+			s << " and magic level " << it.runeMagLevel;
+		}
+		if (g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS))
+		{
+			s << " or higher";
+		}
+	}
+}
+
+void Item::describeWeapon(const ItemType& it, const Item* item, std::ostringstream& s, int32_t& reduceSkillLoss)
+{
+	bool begin = true;
+
+	if (it.weaponType == WEAPON_DIST && it.ammoType != AMMO_NONE)
+	{
+		begin = false;
+		s << " (Range:" << int32_t(item ? item->getShootRange() : it.shootRange);
+
+		if (it.attack || it.extraAttack || (item && (item->getAttack() || item->getExtraAttack())))
+		{
+			s << ", Atk " << std::showpos << int32_t(item ? item->getAttack() : it.attack);
+			if (it.extraAttack || (item && item->getExtraAttack()))
+			{
+				s << " " << std::showpos << int32_t(item ? item->getExtraAttack() : it.extraAttack) << std::noshowpos;
+			}
+		}
+
+		if (it.hitChance != -1 || (item && item->getHitChance() != -1))
+		{
+			s << ", Hit% " << std::showpos << (item ? item->getHitChance() : it.hitChance) << std::noshowpos;
+		}
+
+		if (it.attackSpeed || (item && item->getAttackSpeed()))
+		{
+			s << ", AS: " << (item ? item->getAttackSpeed() : it.attackSpeed);
+		}
+	}
+	else if (it.weaponType != WEAPON_AMMO && it.weaponType != WEAPON_WAND)
+	{
+		int32_t attack = item ? item->getAttack() : it.attack;
+		int32_t defense = item ? item->getDefense() : it.defense;
+		int32_t extraDefense = item ? item->getExtraDefense() : it.extraDefense;
+
+		if (attack != 0)
+		{
+			begin = false;
+			s << " (Atk:" << attack;
+			const ItemType& type = items[it.id];
+			if (type.getElementType() != COMBAT_NONE && type.getElementDamage() != 0)
+			{
+				s << " physical + " << type.getElementDamage() << ' ' << getCombatName(type.getElementType());
+			}
+		}
+
+		if (defense != 0 || extraDefense != 0)
+		{
+			if (begin)
+			{
+				begin = false;
+				s << " (";
+			}
+			else
+			{
+				s << ", ";
+			}
+			s << "Def:" << defense;
+			if (extraDefense != 0)
+			{
+				s << ' ' << std::showpos << extraDefense << std::noshowpos;
+			}
+		}
+	}
+
+	describeCommonAbilities(it, item, s, begin, reduceSkillLoss);
+
+	if (it.dualWield || (item && item->isDualWield()))
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		s << "dual wielding";
+	}
+
+	if (!begin)
+	{
+		s << ")";
+	}
+}
+
+void Item::describeArmor(const ItemType& it, const Item* item, std::ostringstream& s, int32_t& reduceSkillLoss)
+{
+	int32_t tmp = item ? item->getArmor() : it.armor;
+	bool begin = true;
+
+	if (tmp)
+	{
+		s << " (Arm:" << tmp;
+		begin = false;
+	}
+
+	describeCommonAbilities(it, item, s, begin, reduceSkillLoss);
+
+	if (!begin)
+	{
+		s << ")";
+	}
+}
+
+void Item::describeContainer(const ItemType& it, const Item* item, std::ostringstream& s, int32_t& reduceSkillLoss)
+{
+	bool begin = true;
+
+	if (it.isContainer())
+	{
+		if (begin)
+		{
+			begin = false;
+			s << " (";
+		}
+		else
+		{
+			s << ", ";
+		}
+		const Container* container = item ? item->getContainer() : nullptr;
+		s << "Vol:" << static_cast<int32_t>(container ? container->capacity() : it.maxItems);
+	}
+
+	describeCommonAbilities(it, item, s, begin, reduceSkillLoss);
+
+	if (!begin)
+	{
+		s << ")";
+	}
+}
+
+void Item::describeKey(const ItemType&, const Item* item, std::ostringstream& s)
+{
+	int32_t keyId = item ? item->getActionId() : 0;
+	if (keyId != 0)
+	{
+		s << " (Key:" << keyId << ")";
+	}
+}
+
+void Item::describeFluidContainer(const ItemType&, int32_t subType, std::ostringstream& s)
+{
+	if (subType <= 0)
+	{
+		s << " (empty)";
+		return;
+	}
+
+	s << " of " << getFluidName(static_cast<uint16_t>(subType));
+}
+
+void Item::describeSplash(const ItemType&, int32_t subType, std::ostringstream& s)
+{
+	s << " of " << getFluidName(static_cast<uint16_t>(subType));
+}
+
+void Item::describeReadable(const ItemType& it, const Item* item, int32_t lookDistance, std::ostringstream& s, bool& dot)
+{
+	if (!item)
+	{
+		return;
+	}
+
+	if (it.allowDistRead)
+	{
+		if (dot)
+		{
+			s << ".";
+			dot = false;
+		}
+		s << "\n";
+		if (!item->getText().empty())
+		{
+			if (lookDistance <= 4)
+			{
+				if (!item->getWriter().empty())
+				{
+					s << item->getWriter() << " wrote";
+					time_t date = item->getDate();
+					if (date > 0)
+					{
+						char buffer[30];
+						const tm* tm_info = localtime(&date);
+						strftime(buffer, sizeof(buffer), "%d %b %Y %H:%M:%S", tm_info);
+						s << " on " << buffer;
+					}
+					s << ": ";
+				}
+				else
+				{
+					s << "You read: ";
+				}
+				std::string text = item->getText();
+				s << text;
+				char end = *text.rbegin();
+				if (end == '?' || end == '!' || end == '.')
+				{
+					dot = false;
+				}
+			}
+			else
+			{
+				s << "You are too far away to read it.";
+			}
+		}
+		else
+		{
+			s << "Nothing is written on it.";
+		}
+	}
+	else if (!item->getText().empty())
+	{
+		if (lookDistance <= 1)
+		{
+			if (dot)
+			{
+				s << ".";
+				dot = false;
+			}
+			s << "\n" << item->getText();
+		}
+		else
+		{
+			if (dot)
+			{
+				s << ".";
+				dot = false;
+			}
+			s << "\nYou are too far away to read it.";
+		}
+	}
+}
+
+void Item::describeWieldInfo(const ItemType& it, std::ostringstream& s)
+{
+	if (it.wieldInfo == 0)
+	{
+		return;
+	}
+
+	s << ". It can only be wielded";
+
+	if (it.wieldInfo & WIELDINFO_PREMIUM)
+	{
+		s << " by premium players";
+	}
+
+	if (!it.vocationString.empty())
+	{
+		s << " by " << it.vocationString;
+	}
+
+	bool hasLevel = (it.wieldInfo & WIELDINFO_LEVEL);
+	bool hasMagLevel = (it.wieldInfo & WIELDINFO_MAGLV);
+
+	if (hasLevel)
+	{
+		s << " with level " << it.minReqLevel;
+	}
+
+	if (hasMagLevel)
+	{
+		s << (hasLevel ? " and" : " with") << " magic level " << it.minReqMagicLevel;
+	}
+
+	if (hasLevel || hasMagLevel)
+	{
+		s << " or higher";
+	}
+}
+
+void Item::describeWeight(const ItemType& it, const Item* item, int32_t, int32_t subType, std::ostringstream& s)
+{
+	double weight = 0.0;
+
+	if (item)
+	{
+		weight = item->getWeight();
+	}
+	else
+	{
+		if (it.stackable)
+		{
+			weight = static_cast<double>(it.weight) * std::max<int32_t>(1, subType) / 100.0;
+		}
+		else
+		{
+			weight = static_cast<double>(it.weight) / 100.0;
+		}
+	}
+
+	if (weight > 0)
+	{
+		s << "\n" << getWeightDescription(weight, it.stackable && it.showCount, subType);
+	}
+}
+
+void Item::describeSpecial(const ItemType& it, const Item* item, int32_t, std::ostringstream& s)
+{
+	if (!it.description.empty())
+	{
+		s << "\n" << it.description;
+	}
+
+	if (item)
+	{
+		bool ok;
+		std::string desc = item->getStringAttribute("description", ok);
+		if (ok && !desc.empty() && desc != it.description)
+		{
+			s << "\n" << desc;
+		}
+	}
+}
+
+void Item::applyDynamicPlaceholders(std::string& str, const Item* item)
+{
+	if (!item)
+	{
+		return;
+	}
+
+	if (str.find("|PLAYERNAME|") != std::string::npos)
+	{
+		const Player* player = item->getHoldingPlayer();
+		std::string playerName = player ? player->getName() : "someone";
+		size_t pos;
+		while ((pos = str.find("|PLAYERNAME|")) != std::string::npos)
+		{
+			str.replace(pos, 12, playerName);
+		}
+	}
+
+	if (str.find("|TIME|") != std::string::npos)
+	{
+		char buffer[10];
+		time_t now = time(nullptr);
+		tm tm_info;
+#if defined(_WIN32)
+		localtime_s(&tm_info, &now);
+#else
+		localtime_r(&now, &tm_info);
+#endif
+		strftime(buffer, sizeof(buffer), "%H:%M", &tm_info);
+		size_t pos;
+		while ((pos = str.find("|TIME|")) != std::string::npos)
+		{
+			str.replace(pos, 6, buffer);
+		}
+	}
+
+	if (str.find("|DATE|") != std::string::npos)
+	{
+		char buffer[20];
+		time_t now = time(nullptr);
+		tm tm_info;
+#if defined(_WIN32)
+		localtime_s(&tm_info, &now);
+#else
+		localtime_r(&now, &tm_info);
+#endif
+		strftime(buffer, sizeof(buffer), "%d %b %Y", &tm_info);
+		size_t pos;
+		while ((pos = str.find("|DATE|")) != std::string::npos)
+		{
+			str.replace(pos, 6, buffer);
+		}
+	}
+}
+
+std::string Item::getNameDescription(const ItemType& it, const Item* item, int32_t subType, bool addArticle)
+{
+	if (item)
 		subType = item->getSubType();
 
 	std::ostringstream s;
-	if(it.loaded || (item && !item->getName().empty()))
+	if (it.loaded || (item && !item->getName().empty()))
 	{
-		if(subType > 1 && it.stackable && it.showCount)
+		if (subType > 1 && it.stackable && it.showCount)
+		{
 			s << subType << " " << (item ? item->getPluralName() : it.pluralName);
+		}
 		else
 		{
-			if(addArticle)
+			if (addArticle)
 			{
-				if(item && !item->getArticle().empty())
+				if (item && !item->getArticle().empty())
+				{
 					s << item->getArticle() << " ";
-				else if(!it.article.empty())
+				}
+				else if (!it.article.empty())
+				{
 					s << it.article << " ";
+				}
 			}
-
 			s << (item ? item->getName() : it.name);
 		}
 	}
-	else if(it.name.empty())
-		s << "an item of type " << it.id << ", please report it to gamemaster";
 	else
-		s << "an item '" << it.name << "', please report it to gamemaster";
+	{
+		s << "unknown item type " << it.id << ", please report to a gamemaster";
+	}
 
 	return s.str();
 }
 
-std::string Item::getWeightDescription(double weight, bool stackable, uint32_t count/* = 1*/)
+std::string Item::getWeightDescription(double weight, bool stackable, uint32_t count)
 {
-	if(weight <= 0)
+	if (weight <= 0)
 		return "";
 
 	std::ostringstream s;
-	if(stackable && count > 1)
-		s << "They weigh " << std::fixed << std::setprecision(2) << weight << " oz.";
+	s << std::fixed << std::setprecision(2);
+	if (stackable && count > 1)
+	{
+		s << "They weigh " << weight << " oz.";
+	}
 	else
-		s << "It weighs " << std::fixed << std::setprecision(2) << weight << " oz.";
+	{
+		s << "It weighs " << weight << " oz.";
+	}
 
+	s << std::defaultfloat;
 	return s.str();
 }
 
-void Item::setActionId(int32_t aid, bool callEvent/* = true*/)
+void Item::setActionId(int32_t aid, bool callEvent)
 {
-	Tile* tile = NULL;
-	if(callEvent)
+	Tile* tile = nullptr;
+	if (callEvent)
 		tile = getTile();
 
-	if(tile && getActionId())
+	if (tile && getActionId())
+	{
 		g_moveEvents->onRemoveTileItem(tile, this);
+	}
 
 	setAttribute("aid", aid);
-	if(tile)
+	if (tile)
+	{
 		g_moveEvents->onAddTileItem(tile, this);
+	}
 }
 
-void Item::resetActionId(bool callEvent/* = true*/)
+void Item::resetActionId(bool callEvent)
 {
-	if(!getActionId())
+	if (!getActionId())
 		return;
 
-	Tile* tile = NULL;
-	if(callEvent)
+	Tile* tile = nullptr;
+	if (callEvent)
 		tile = getTile();
 
 	eraseAttribute("aid");
-	if(tile)
+	if (tile)
+	{
 		g_moveEvents->onAddTileItem(tile, this);
+	}
 }
 
 void Item::setUniqueId(int32_t uid)
 {
-	if(getUniqueId())
+	if (getUniqueId())
 		return;
 
 	setAttribute("uid", uid);
@@ -1832,18 +1958,15 @@ void Item::setUniqueId(int32_t uid)
 
 bool Item::canDecay()
 {
-	if (isRemoved()) {
+	if (isRemoved())
 		return false;
-	}
 
 	const ItemType& it = Item::items[id];
-	if (it.decayTo < 0 || it.decayTime == 0) {
+	if (it.decayTo < 0 || it.decayTime == 0)
 		return false;
-	}
 
-	if (itemUid != -1) {
+	if (itemUid != -1)
 		return false;
-	}
 
 	return true;
 }
@@ -1862,33 +1985,16 @@ void Item::__startDecaying()
 
 void Item::generateSerial()
 {
-	std::string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
-	std::string serial = "";
-	for(int32_t i = 1; i < 6; i++)
+	static thread_local std::random_device entropy;
+	static const char digits[] = "0123456789ABCDEF";
+	std::uniform_int_distribution<uint32_t> distribution;
+	std::string serial = "V2-";
+	serial.reserve(35);
+	for (int block = 0; block < 4; ++block)
 	{
-		int32_t l = rand() % (letters.length() - 1) + 1;
-		serial += letters.substr(l, 1);
+		const uint32_t value = distribution(entropy);
+		for (int shift = 28; shift >= 0; shift -= 4)
+			serial += digits[(value >> shift) & 0xF];
 	}
-	serial += "-";
-	for(int32_t i = 1; i < 6; i++)
-	{
-		int32_t l = rand() % (letters.length() - 1) + 1;
-		serial += letters.substr(l, 1);
-	}
-	serial += "-";
-	for(int32_t i = 1; i < 6; i++)
-	{
-		int32_t l = rand() % (letters.length() - 1) + 1;
-		serial += letters.substr(l, 1);
-	}
-	serial += "-";
-	for(int32_t i = 1; i < 6; i++)
-	{
-		int32_t l = rand() % (letters.length() - 1) + 1;
-		serial += letters.substr(l, 1);
-	}
-
-	std::string key = "serial";
-	this->setAttribute(key.c_str(), serial);
-	serial = "";
+	setAttribute("serial", serial);
 }

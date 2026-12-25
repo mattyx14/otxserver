@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="commdand-give-take-item" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Give/Take item -->
+	<config name="giveitem-config"><![CDATA[
+		exhaust = 2
+		storage = SYSTEM_STORAGE.GIVE_ITEM_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: /giveitem /takeitem -->
+	<talkaction words="/giveitem;/takeitem" group="4" access="3" event="script" log="yes"><![CDATA[
+		domodlib('giveitem-config')
+
+		local config = {
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		local function resolveItemId(str)
+			if not str or str == "" then return nil end
+			local id = tonumber(str)
+			if not id then id = getItemIdByName(str, true) end
+			if not id or id < 1 or id > 65535 or id ~= math.floor(id) or not getItemInfo(id) then
+				return nil
+			end
+			return id
+		end
+
+		local function giveItemToPlayer(pid, itemid, amount)
+			local charges = getItemInfo(itemid).charges
+			if isItemStackable(itemid) then
+				while amount > 0 do
+					local count = math.min(amount, 100)
+					if not doPlayerGiveItem(pid, itemid, count, 1) then return false end
+					amount = amount - count
+				end
+			elseif not doPlayerGiveItem(pid, itemid, amount, charges > 0 and charges or 1) then
+				return false
+			end
+			doSendMagicEffect(getCreaturePosition(pid), CONST_ME_MAGIC_RED)
+			return true
+		end
+
+		local function takeItemFromPlayer(pid, itemid, amount)
+			if getPlayerItemCount(pid, itemid) < amount then
+				return false
+			end
+			return doPlayerRemoveItem(pid, itemid, amount)
+		end
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			param = param:trim()
+			if param == "" then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Usage:\n" ..
+					"/giveitem item, amount\n" ..
+					"/giveitem guild, guildname, item, amount\n" ..
+					"/giveitem voc, vocation, item, amount\n" ..
+					"/giveitem online, item, amount\n" ..
+					"/giveitem offline, item, amount\n" ..
+					"/takeitem player, item, amount")
+				return true
+			end
+
+			local args = string.explode(param, ",")
+			for i = 1, #args do args[i] = args[i]:trim() end
+			local mode = args[1]:lower()
+			local itemIndex, amountIndex
+			if words == "/takeitem" then
+				itemIndex, amountIndex = 2, 3
+			elseif mode == "guild" or mode == "voc" then
+				itemIndex, amountIndex = 3, 4
+			elseif mode == "online" or mode == "offline" then
+				itemIndex, amountIndex = 2, 3
+			else
+				itemIndex, amountIndex = 1, 2
+			end
+			if mode == "offline" and words == "/giveitem" then
+				doPlayerSendCancel(cid, "Giving items to offline players is unavailable.")
+				return true
+			end
+			local amount = tonumber(args[amountIndex] or "1")
+			local guildTargetMissing = words == "/giveitem" and mode == "guild" and (not args[2] or args[2] == "")
+			local vocation = tonumber(args[2])
+			local invalidVocation = words == "/giveitem" and mode == "voc" and
+				(not vocation or vocation < 0 or vocation ~= math.floor(vocation))
+			if not resolveItemId(args[itemIndex]) or not amount or amount < 1 or amount > 2147483647 or amount ~= math.floor(amount) or
+				guildTargetMissing or invalidVocation then
+				doPlayerSendCancel(cid, "Invalid item, target, vocation or amount.")
+				return true
+			end
+
+			-- GIVE TO ALL ONLINE
+			if words == "/giveitem" and #args == 2 and mode ~= "online" and mode ~= "guild" and mode ~= "voc" then
+				local itemid = resolveItemId(args[1])
+				local amount = tonumber(args[2]) or 1
+
+				if not itemid or itemid < 1 then
+					doPlayerSendCancel(cid, "Invalid item.")
+					return true
+				end
+
+				local success, failed = 0, 0
+				for _, pid in ipairs(getPlayersOnline()) do
+					if giveItemToPlayer(pid, itemid, amount) then success = success + 1 else failed = failed + 1 end
+				end
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Given " .. amount .. "x " .. getItemNameById(itemid) .. " to " .. success .. " players; failed or partial: " .. failed .. ".")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			-- GIVE TO GUILD
+			if words == "/giveitem" and args[1]:lower() == "guild" then
+				local guildName = args[2]
+				local itemid = resolveItemId(args[3])
+				local amount = tonumber(args[4]) or 1
+
+				local q = db.storeQuery("SELECT id FROM guilds WHERE name=" .. db.escapeString(guildName) .. " AND world_id=" .. getWorldId() .. " LIMIT 1;")
+				if not q then
+					doPlayerSendCancel(cid, "Guild not found.")
+					return true
+				end
+
+				local guildId = result.getDataInt(q, "id")
+				result.free(q)
+
+				local success, failed = 0, 0
+				for _, pid in ipairs(getPlayersOnline()) do
+					if getPlayerGuildId(pid) == guildId then
+						if giveItemToPlayer(pid, itemid, amount) then success = success + 1 else failed = failed + 1 end
+					end
+				end
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Given " .. amount .. "x " .. getItemNameById(itemid) .. " to " .. success .. " members of " .. guildName .. "; failed or partial: " .. failed .. ".")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			-- GIVE TO VOCATION
+			if words == "/giveitem" and args[1]:lower() == "voc" then
+				local voc = tonumber(args[2])
+				local itemid = resolveItemId(args[3])
+				local amount = tonumber(args[4]) or 1
+
+				local success, failed = 0, 0
+				for _, pid in ipairs(getPlayersOnline()) do
+					if getPlayerVocation(pid) == voc then
+						if giveItemToPlayer(pid, itemid, amount) then success = success + 1 else failed = failed + 1 end
+					end
+				end
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Given " .. amount .. "x " .. getItemNameById(itemid) .. " to " .. success .. " players of vocation " .. voc .. "; failed or partial: " .. failed .. ".")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			-- GIVE TO ALL ONLINE (explicit)
+			if words == "/giveitem" and args[1]:lower() == "online" then
+				local itemid = resolveItemId(args[2])
+				local amount = tonumber(args[3]) or 1
+
+				local success, failed = 0, 0
+				for _, pid in ipairs(getPlayersOnline()) do
+					if giveItemToPlayer(pid, itemid, amount) then success = success + 1 else failed = failed + 1 end
+				end
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Given " .. amount .. "x " .. getItemNameById(itemid) .. " to " .. success .. " online players; failed or partial: " .. failed .. ".")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			-- TAKE ITEM FROM PLAYER
+			if words == "/takeitem" then
+				local playerName = args[1]
+				local itemid = resolveItemId(args[2])
+				local amount = tonumber(args[3]) or 1
+
+				local target = getPlayerByName(playerName)
+				if not target then
+					doPlayerSendCancel(cid, "Player not online.")
+					return true
+				end
+
+				if not takeItemFromPlayer(target, itemid, amount) then
+					doPlayerSendCancel(cid, "Player does not have enough items.")
+					return true
+				end
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"You removed " .. amount .. "x " .. getItemNameById(itemid) .. " from " .. playerName .. ".")
+				doPlayerSendTextMessage(target, MESSAGE_INFO_DESCR,
+					"An admin removed " .. amount .. "x " .. getItemNameById(itemid) .. " from your inventory.")
+
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			return true
+		end
+	]]></talkaction>
+</mod>

@@ -1,9 +1,9 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
-    <ProjectConfiguration Include="Release|Win32">
-      <Configuration>Release</Configuration>
-      <Platform>Win32</Platform>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
     </ProjectConfiguration>
     <ProjectConfiguration Include="Release|x64">
       <Configuration>Release</Configuration>
@@ -13,7 +13,6 @@
   <ItemGroup>
     <ClInclude Include="..\account.h" />
     <ClInclude Include="..\actions.h" />
-    <ClInclude Include="..\admin.h" />
     <ClInclude Include="..\allocator.h" />
     <ClInclude Include="..\baseevents.h" />
     <ClInclude Include="..\beds.h" />
@@ -26,18 +25,16 @@
     <ClInclude Include="..\container.h" />
     <ClInclude Include="..\creature.h" />
     <ClInclude Include="..\creatureevent.h" />
+    <ClInclude Include="..\crashsave.h" />
     <ClInclude Include="..\cylinder.h" />
     <ClInclude Include="..\database.h" />
     <ClInclude Include="..\databasemanager.h" />
     <ClInclude Include="..\databasemysql.h" />
-    <ClInclude Include="..\databasemysqlpp.h" />
-    <ClInclude Include="..\databasepgsql.h" />
-    <ClInclude Include="..\databasesqlite.h" />
     <ClInclude Include="..\definitions.h" />
     <ClInclude Include="..\depot.h" />
     <ClInclude Include="..\dispatcher.h" />
+    <ClInclude Include="..\equipment.h" />
     <ClInclude Include="..\enums.h" />
-    <ClInclude Include="..\exception.h" />
     <ClInclude Include="..\fileloader.h" />
     <ClInclude Include="..\game.h" />
     <ClInclude Include="..\gameservers.h" />
@@ -57,7 +54,6 @@
     <ClInclude Include="..\lockfree.h" />
     <ClInclude Include="..\luascript.h" />
     <ClInclude Include="..\mailbox.h" />
-    <ClInclude Include="..\manager.h" />
     <ClInclude Include="..\map.h" />
     <ClInclude Include="..\monster.h" />
     <ClInclude Include="..\monsters.h" />
@@ -73,9 +69,7 @@
     <ClInclude Include="..\position.h" />
     <ClInclude Include="..\protocol.h" />
     <ClInclude Include="..\protocolgame.h" />
-    <ClInclude Include="..\protocolhttp.h" />
     <ClInclude Include="..\protocollogin.h" />
-    <ClInclude Include="..\protocolold.h" />
     <ClInclude Include="..\quests.h" />
     <ClInclude Include="..\raids.h" />
     <ClInclude Include="..\rsa.h" />
@@ -101,14 +95,14 @@
     <ClInclude Include="..\vocation.h" />
     <ClInclude Include="..\waitlist.h" />
     <ClInclude Include="..\waypoints.h" />
-    <ClInclude Include="..\weapons.h" />
+    <ClInclude Include="..\windows_gui.h" />
+    <ClInclude Include="..\xtea.h" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="TheOTXServer.rc" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\actions.cpp" />
-    <ClCompile Include="..\admin.cpp" />
     <ClCompile Include="..\allocator.cpp" />
     <ClCompile Include="..\baseevents.cpp" />
     <ClCompile Include="..\beds.cpp" />
@@ -120,16 +114,14 @@
     <ClCompile Include="..\container.cpp" />
     <ClCompile Include="..\creature.cpp" />
     <ClCompile Include="..\creatureevent.cpp" />
+    <ClCompile Include="..\crashsave.cpp" />
     <ClCompile Include="..\cylinder.cpp" />
     <ClCompile Include="..\database.cpp" />
     <ClCompile Include="..\databasemanager.cpp" />
     <ClCompile Include="..\databasemysql.cpp" />
-    <ClCompile Include="..\databasemysqlpp.cpp" />
-    <ClCompile Include="..\databasepgsql.cpp" />
-    <ClCompile Include="..\databasesqlite.cpp" />
     <ClCompile Include="..\depot.cpp" />
     <ClCompile Include="..\dispatcher.cpp" />
-    <ClCompile Include="..\exception.cpp" />
+    <ClCompile Include="..\equipment.cpp" />
     <ClCompile Include="..\fileloader.cpp" />
     <ClCompile Include="..\game.cpp" />
     <ClCompile Include="..\gameservers.cpp" />
@@ -147,7 +139,6 @@
     <ClCompile Include="..\items.cpp" />
     <ClCompile Include="..\luascript.cpp" />
     <ClCompile Include="..\mailbox.cpp" />
-    <ClCompile Include="..\manager.cpp" />
     <ClCompile Include="..\map.cpp" />
     <ClCompile Include="..\monster.cpp" />
     <ClCompile Include="..\monsters.cpp" />
@@ -155,8 +146,7 @@
     <ClCompile Include="..\networkmessage.cpp" />
     <ClCompile Include="..\npc.cpp" />
     <ClCompile Include="..\otpch.cpp">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Create</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
+      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64' Or '$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeaderFile>otpch.h</PrecompiledHeaderFile>
     </ClCompile>
     <ClCompile Include="..\otserv.cpp" />
@@ -167,9 +157,7 @@
     <ClCompile Include="..\position.cpp" />
     <ClCompile Include="..\protocol.cpp" />
     <ClCompile Include="..\protocolgame.cpp" />
-    <ClCompile Include="..\protocolhttp.cpp" />
     <ClCompile Include="..\protocollogin.cpp" />
-    <ClCompile Include="..\protocolold.cpp" />
     <ClCompile Include="..\quests.cpp" />
     <ClCompile Include="..\raids.cpp" />
     <ClCompile Include="..\rsa.cpp" />
@@ -191,30 +179,56 @@
     <ClCompile Include="..\trashholder.cpp" />
     <ClCompile Include="..\vocation.cpp" />
     <ClCompile Include="..\waitlist.cpp" />
-    <ClCompile Include="..\weapons.cpp" />
+    <ClCompile Include="..\windows_gui.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\imgui.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\imgui_draw.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\imgui_tables.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\imgui_widgets.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\backends\imgui_impl_win32.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\backends\imgui_impl_opengl3.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\thirdparty\imgui\misc\cpp\imgui_stdlib.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\otx-windows-sdk\pugixml\include\pugixml.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="..\xtea.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <Keyword>Win32Proj</Keyword>
     <ProjectGuid>{04C27DC4-E458-2239-C38C-89C1B4582FBD}</ProjectGuid>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
-    <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings" />
-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
     <Import Project="settings.props" />
-    <Import Project="arch32.props" />
-    <Import Project="release.props" />
+    <Import Project="arch64.props" />
   </ImportGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
@@ -223,56 +237,63 @@
     <Import Project="release.props" />
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" />
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" />
-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+    <OutDir>$(ProjectDir)..\..\</OutDir>
+    <IntDir>$(ProjectDir)obj\Debug\</IntDir>
+    <TargetName>theotxserver-debug</TargetName>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <OutDir>$(ProjectDir)..\..\</OutDir>
+    <TargetName>theotxserver</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;$(PREPROCESSOR_DEFS);%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <PreprocessorDefinitions>WIN64;OTX_ENABLE_WINDOWS_GUI;$(PREPROCESSOR_DEFS);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <DisableSpecificWarnings>4996;4267;4244</DisableSpecificWarnings>
+      <CharacterSet>MultiByte</CharacterSet>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <Optimization>Disabled</Optimization>
+      <AdditionalIncludeDirectories>..\otx-windows-sdk\asio\include;..\otx-windows-sdk\pugixml\include;..\otx-windows-sdk\lua\include;..\otx-windows-sdk\mysql-connector-c\include;..\otx-windows-sdk\mpir\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <TargetMachine>MachineX86</TargetMachine>
+      <LinkIncremental>false</LinkIncremental>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <SubSystem>Console</SubSystem>
-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
-      <OptimizeReferences>true</OptimizeReferences>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalDependencies>opengl32.lib;gdi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>..\otx-windows-sdk\pugixml;..\otx-windows-sdk\mysql-connector-c\lib64;..\otx-windows-sdk\mpir\lib64;..\otx-windows-sdk\lua\lib64;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <PreprocessorDefinitions>WIN64;NDEBUG;_CONSOLE;$(PREPROCESSOR_DEFS);%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
-      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
+      <PreprocessorDefinitions>WIN64;OTX_ENABLE_WINDOWS_GUI;$(PREPROCESSOR_DEFS);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <LanguageStandard>stdcpp14</LanguageStandard>
+      <DisableSpecificWarnings>4996;4267;4244</DisableSpecificWarnings>
+      <CharacterSet>MultiByte</CharacterSet>
+      <DebugInformationFormat>None</DebugInformationFormat>
       <AdditionalIncludeDirectories>
-        C:\local\boost_1_84_0;
-        ..\otx-windows-sdk\libxml2\include;
-        ..\otx-windows-sdk\sqlite3\include;
+        ..\otx-windows-sdk\asio\include;
         ..\otx-windows-sdk\pugixml\include;
         ..\otx-windows-sdk\lua\include;
-        ..\otx-windows-sdk\openssl\include;
         ..\otx-windows-sdk\mysql-connector-c\include;
         ..\otx-windows-sdk\mpir\include;
-        ..\otx-windows-sdk\libiconv\include;
         %(AdditionalIncludeDirectories)
       </AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
-      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>false</GenerateDebugInformation>
+      <SubSystem>Windows</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
+
+      <AdditionalDependencies>opengl32.lib;gdi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>
-        C:\local\boost_1_84_0\lib64-msvc-14.3;
-        ..\otx-windows-sdk\libxml2\lib64;
-        ..\otx-windows-sdk\lib64-msvc-14.3;
-        ..\otx-windows-sdk\sqlite3\lib64;
         ..\otx-windows-sdk\pugixml;
-        ..\otx-windows-sdk\openssl\lib64;
         ..\otx-windows-sdk\mysql-connector-c\lib64;
         ..\otx-windows-sdk\mpir\lib64;
         ..\otx-windows-sdk\lua\lib64;
-        ..\otx-windows-sdk\libiconv\lib64;
         %(AdditionalLibraryDirectories)
       </AdditionalLibraryDirectories>
     </Link>

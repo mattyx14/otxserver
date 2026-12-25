@@ -1,44 +1,40 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ItemLoader interface: Definitions for item groups, flags,
+ * attributes, and client versions. Provides symbolic constants and enums for
+ * serialization and deserialization of item data. Ensures type safety with
+ * fixed-width integer aliases and packed structures for binary compatibility.
+ */
 
-#ifndef __ITEMLOADER__
-#define __ITEMLOADER__
+#ifndef OTX_ITEMLOADER_H
+#define OTX_ITEMLOADER_H
+
 #include "fileloader.h"
 
-typedef uint8_t attribute_t;
-typedef uint16_t datasize_t;
-typedef uint32_t flags_t;
+using attribute_t = uint8_t;
+using datasize_t = uint16_t;
+using flags_t = uint32_t;
 
 enum itemgroup_t
 {
 	ITEM_GROUP_NONE = 0,
 	ITEM_GROUP_GROUND,
 	ITEM_GROUP_CONTAINER,
-	ITEM_GROUP_WEAPON, //deprecated
-	ITEM_GROUP_AMMUNITION, //deprecated
-	ITEM_GROUP_ARMOR, //deprecated
+	ITEM_GROUP_WEAPON,     // deprecated
+	ITEM_GROUP_AMMUNITION, // deprecated
+	ITEM_GROUP_ARMOR,      // deprecated
 	ITEM_GROUP_CHARGES,
-	ITEM_GROUP_TELEPORT, //deprecated
-	ITEM_GROUP_MAGICFIELD, //deprecated
-	ITEM_GROUP_WRITEABLE, //deprecated
-	ITEM_GROUP_KEY, //deprecated
+	ITEM_GROUP_TELEPORT,   // deprecated
+	ITEM_GROUP_MAGICFIELD, // deprecated
+	ITEM_GROUP_WRITEABLE,  // deprecated
+	ITEM_GROUP_KEY,        // deprecated
 	ITEM_GROUP_SPLASH,
 	ITEM_GROUP_FLUID,
-	ITEM_GROUP_DOOR, //deprecated
+	ITEM_GROUP_DOOR, // deprecated
 	ITEM_GROUP_DEPRECATED,
 	ITEM_GROUP_LAST
 };
@@ -136,10 +132,11 @@ enum itemflags_t
 	FLAG_CLIENTCHARGES = 1 << 22, //deprecated
 	FLAG_LOOKTHROUGH = 1 << 23,
 	FLAG_ANIMATION = 1 << 24,
-	FLAG_WALKSTACK = 1 << 25
+	FLAG_FULLTILE = 1 << 25, // unused
+	FLAG_FORCEUSE = 1 << 26,
 };
 
-#pragma pack(1)
+#pragma pack(push, 1)
 struct VERSIONINFO
 {
 	uint32_t dwMajorVersion;
@@ -153,5 +150,6 @@ struct lightBlock2
 	uint16_t lightLevel;
 	uint16_t lightColor;
 };
-#pragma pack()
-#endif
+#pragma pack(pop)
+
+#endif // OTX_ITEMLOADER_H

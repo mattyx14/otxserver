@@ -1,21 +1,15 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Tile: Core map structure representing a single coordinate on the game world.
+ * Handles ground, items, creatures, movement rules, stacking order,
+ * visibility, and tile-state logic (protection zones, magic fields, ramps).
+ */
+
 #include "otpch.h"
-#include <iostream>
 
 #include "tile.h"
 #include "housetile.h"
@@ -40,16 +34,68 @@ extern MoveEvents* g_moveEvents;
 StaticTile reallyNullTile(0xFFFF, 0xFFFF, 0xFFFF);
 Tile& Tile::nullTile = reallyNullTile;
 
-bool Tile::hasProperty(enum ITEMPROPERTY prop) const
+bool Tile::hasProperty(ITEMPROPERTY prop) const
 {
-	if(ground && ground->hasProperty(prop))
+	if (ground && ground->hasProperty(prop))
 		return true;
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return false;
+
+	for (Item* it : *items)
 	{
-		for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
+		if (it && it->hasProperty(prop))
+			return true;
+	}
+
+	return false;
+}
+
+bool Tile::hasProperty(Item* exclude, ITEMPROPERTY prop) const
+{
+	if (!exclude)
+		return false;
+
+	if (ground && ground != exclude && ground->hasProperty(prop))
+		return true;
+
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return false;
+
+	for (Item* it : *items)
+	{
+		if (!it || it == exclude)
+			continue;
+
+		if (it->hasProperty(prop))
+			return true;
+	}
+
+	return false;
+}
+
+bool Tile::hasBlockingPropertyForCreature(ITEMPROPERTY prop, const Creature* creature) const
+{
+	const auto blocks = [prop, creature](const Item* item)
+	{
+		if (!item || !item->hasProperty(prop))
+			return false;
+
+		const MagicField* field = item->getMagicField();
+		return !field || !field->canPlayerPassThrough(creature) || (prop == BLOCKPROJECTILE && !field->isPlayerField());
+	};
+
+	if (blocks(ground))
+		return true;
+
+	const TileItemVector* items = getItemList();
+	if (items)
+	{
+		for (const Item* item : *items)
 		{
-			if((*it)->hasProperty(prop))
+			if (blocks(item))
 				return true;
 		}
 	}
@@ -57,45 +103,81 @@ bool Tile::hasProperty(enum ITEMPROPERTY prop) const
 	return false;
 }
 
-bool Tile::hasProperty(Item* exclude, enum ITEMPROPERTY prop) const
+bool Tile::hasPropertyExceptOtherPlayersWalls(ITEMPROPERTY prop, const std::string& playerGuid) const
 {
-	assert(exclude);
-	if(ground && exclude != ground && ground->hasProperty(prop))
+	const auto blocks = [prop, &playerGuid](const Item* item)
+	{
+		if (!item || !item->hasProperty(prop))
+			return false;
+
+		const MagicField* field = item->getMagicField();
+		if (field && field->isWall())
+		{
+			const std::string owner = field->getFieldPlayerGuid();
+			if (!owner.empty() && owner != playerGuid)
+				return false;
+		}
+
+		return true;
+	};
+
+	if (blocks(ground))
 		return true;
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (items)
 	{
-		Item* item = NULL;
-		for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
+		for (const Item* item : *items)
 		{
-			if((item = (*it)) && item != exclude && item->hasProperty(prop))
+			if (blocks(item))
 				return true;
 		}
 	}
 
 	return false;
+}
+
+bool Tile::canStackPlayerWall(const Creature* creature) const
+{
+	const Player* player = creature ? creature->getPlayer() : nullptr;
+	if (!player || !player->getGUID())
+		return false;
+
+	const std::string playerGuid = std::to_string(player->getGUID());
+	auto isOtherPlayerWall = [&playerGuid](const MagicField* field)
+	{
+		return field->isWall() && !field->getFieldPlayerGuid().empty() && field->getFieldPlayerGuid() != playerGuid;
+	};
+	const bool hasOtherWall = hasFieldMatching(std::move(isOtherPlayerWall));
+	auto isOwnOrUnclaimedWall = [&playerGuid](const MagicField* field)
+	{
+		return field->isWall() && (field->getFieldPlayerGuid().empty() || field->getFieldPlayerGuid() == playerGuid);
+	};
+	if (!hasOtherWall || hasFieldMatching(std::move(isOwnOrUnclaimedWall)))
+		return false;
+
+	return !hasPropertyExceptOtherPlayersWalls(BLOCKSOLID, playerGuid) && !hasPropertyExceptOtherPlayersWalls(BLOCKPROJECTILE, playerGuid);
 }
 
 bool Tile::hasHeight(uint32_t n) const
 {
 	uint32_t height = 0;
-	if(ground)
-	{
-		if(ground->hasProperty(HASHEIGHT))
-			++height;
 
-		if(n == height)
+	if (ground && ground->hasProperty(HASHEIGHT))
+	{
+		if (++height == n)
 			return true;
 	}
 
-	if(const TileItemVector* items = getItemList())
-	{
-		for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
-		{
-			if((*it)->hasProperty(HASHEIGHT))
-				++height;
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return false;
 
-			if(n == height)
+	for (Item* it : *items)
+	{
+		if (it && it->hasProperty(HASHEIGHT))
+		{
+			if (++height == n)
 				return true;
 		}
 	}
@@ -105,13 +187,10 @@ bool Tile::hasHeight(uint32_t n) const
 
 bool Tile::isFull() const
 {
-	uint32_t limit = 0;
-	if(hasFlag(TILESTATE_PROTECTIONZONE))
-		limit = g_config.getNumber(ConfigManager::PROTECTION_TILE_LIMIT);
-	else
-		limit = g_config.getNumber(ConfigManager::TILE_LIMIT);
+	uint32_t limit = hasFlag(TILESTATE_PROTECTIONZONE) ? g_config.getNumber(ConfigManager::PROTECTION_TILE_LIMIT)
+		: g_config.getNumber(ConfigManager::TILE_LIMIT);
 
-	if(!limit)
+	if (!limit)
 		limit = 0xFFFF;
 
 	const TileItemVector* items = getItemList();
@@ -120,684 +199,764 @@ bool Tile::isFull() const
 
 uint32_t Tile::getCreatureCount() const
 {
-	if(const CreatureVector* creatures = getCreatures())
-		return creatures->size();
-
-	return 0;
+	const CreatureVector* creatures = getCreatures();
+	return creatures ? static_cast<uint32_t>(creatures->size()) : 0;
 }
 
 uint32_t Tile::getItemCount() const
 {
-	if(const TileItemVector* items = getItemList())
-		return (uint32_t)items->size();
-
-	return 0;
+	const TileItemVector* items = getItemList();
+	return items ? static_cast<uint32_t>(items->size()) : 0;
 }
 
 uint32_t Tile::getTopItemCount() const
 {
-	if(const TileItemVector* items = getItemList())
-		return items->getTopItemCount();
-
-	return 0;
+	const TileItemVector* items = getItemList();
+	return items ? items->getTopItemCount() : 0;
 }
 
 uint32_t Tile::getDownItemCount() const
 {
-	if(const TileItemVector* items = getItemList())
-		return items->getDownItemCount();
-
-	return 0;
+	const TileItemVector* items = getItemList();
+	return items ? items->getDownItemCount() : 0;
 }
 
 Teleport* Tile::getTeleportItem() const
 {
-	if(!hasFlag(TILESTATE_TELEPORT))
-		return NULL;
+	if (!hasFlag(TILESTATE_TELEPORT))
+		return nullptr;
 
-	if(ground && ground->getTeleport())
+	if (ground && ground->getTeleport())
 		return ground->getTeleport();
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
+
+	for (auto it = items->rbegin(); it != items->rend(); ++it)
 	{
-		for(ItemVector::const_reverse_iterator it = items->rbegin(); it != items->rend(); ++it)
+		Item* item = *it;
+		if (item && item->getTeleport())
+			return item->getTeleport();
+	}
+
+	return nullptr;
+}
+
+bool Tile::canReplaceFields(const MagicField* newField) const
+{
+	const TileItemVector* items = getItemList();
+	if (items)
+	{
+		for (const Item* existing : *items)
 		{
-			if((*it)->getTeleport())
-				return (*it)->getTeleport();
+			const MagicField* oldField = existing->getMagicField();
+			if (oldField && oldField != newField && !newField->canCoexistWith(oldField) &&
+				((!oldField->isReplacable() && !newField->canReplaceNonPlayerField(oldField)) || !existing->canRemove()))
+				return false;
 		}
 	}
 
-	return NULL;
+	return true;
+}
+
+ReturnValue Tile::replaceFields(Creature* actor, MagicField* newField)
+{
+	if (!canReplaceFields(newField))
+		return RET_NOTPOSSIBLE;
+
+	std::vector<MagicField*> replacedFields;
+	if (const TileItemVector* items = getItemList())
+	{
+		for (Item* existing : *items)
+		{
+			MagicField* oldField = existing->getMagicField();
+			if (oldField && oldField != newField && !newField->canCoexistWith(oldField))
+				replacedFields.push_back(oldField);
+		}
+	}
+
+	for (MagicField* oldField : replacedFields)
+	{
+		const ReturnValue ret = g_game.internalRemoveItem(actor, oldField, 1);
+		if (ret != RET_NOERROR)
+		{
+			std::clog << "[Error - Tile::replaceFields] Failed to replace magic field " << oldField->getID() << ", error "
+				<< static_cast<int32_t>(ret) << std::endl;
+			return ret;
+		}
+	}
+
+	return RET_NOERROR;
 }
 
 MagicField* Tile::getFieldItem() const
 {
-	if(!hasFlag(TILESTATE_MAGICFIELD))
-		return NULL;
+	if (!hasFlag(TILESTATE_MAGICFIELD))
+		return nullptr;
 
-	if(ground && ground->getMagicField())
+	if (ground && ground->getMagicField())
 		return ground->getMagicField();
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
+
+	for (auto it = items->rbegin(); it != items->rend(); ++it)
 	{
-		for(ItemVector::const_reverse_iterator it = items->rbegin(); it != items->rend(); ++it)
-		{
-			if((*it)->getMagicField())
-				return (*it)->getMagicField();
-		}
+		Item* item = *it;
+		if (item && item->getMagicField())
+			return item->getMagicField();
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 TrashHolder* Tile::getTrashHolder() const
 {
-	if(!hasFlag(TILESTATE_TRASHHOLDER))
-		return NULL;
+	if (!hasFlag(TILESTATE_TRASHHOLDER))
+		return nullptr;
 
-	if(ground && ground->getTrashHolder())
+	if (ground && ground->getTrashHolder())
 		return ground->getTrashHolder();
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
+
+	for (auto it = items->rbegin(); it != items->rend(); ++it)
 	{
-		for(ItemVector::const_reverse_iterator it = items->rbegin(); it != items->rend(); ++it)
-		{
-			if((*it)->getTrashHolder())
-				return (*it)->getTrashHolder();
-		}
+		Item* item = *it;
+		if (item && item->getTrashHolder())
+			return item->getTrashHolder();
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 Mailbox* Tile::getMailbox() const
 {
-	if(!hasFlag(TILESTATE_MAILBOX))
-		return NULL;
+	if (!hasFlag(TILESTATE_MAILBOX))
+		return nullptr;
 
-	if(ground && ground->getMailbox())
+	if (ground && ground->getMailbox())
 		return ground->getMailbox();
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
+
+	for (auto it = items->rbegin(); it != items->rend(); ++it)
 	{
-		for(ItemVector::const_reverse_iterator it = items->rbegin(); it != items->rend(); ++it)
-		{
-			if((*it)->getMailbox())
-				return (*it)->getMailbox();
-		}
+		Item* item = *it;
+		if (item && item->getMailbox())
+			return item->getMailbox();
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 BedItem* Tile::getBedItem() const
 {
-	if(!hasFlag(TILESTATE_BED))
-		return NULL;
+	if (!hasFlag(TILESTATE_BED))
+		return nullptr;
 
-	if(ground && ground->getBed())
+	if (ground && ground->getBed())
 		return ground->getBed();
 
-	if(const TileItemVector* items = getItemList())
+	const TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
+
+	for (auto it = items->rbegin(); it != items->rend(); ++it)
 	{
-		for(ItemVector::const_reverse_iterator it = items->rbegin(); it != items->rend(); ++it)
-		{
-			if((*it)->getBed())
-				return (*it)->getBed();
-		}
+		Item* item = *it;
+		if (item && item->getBed())
+			return item->getBed();
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 Creature* Tile::getTopCreature()
 {
-	if(CreatureVector* creatures = getCreatures())
-	{
-		if(!creatures->empty())
-			return *creatures->begin();
-	}
-
-	return NULL;
+	CreatureVector* creatures = getCreatures();
+	return (creatures && !creatures->empty()) ? creatures->front() : nullptr;
 }
 
 Creature* Tile::getBottomCreature()
 {
-	if(CreatureVector* creatures = getCreatures())
-	{
-		if(!creatures->empty())
-			return *creatures->rbegin();
-	}
-
-	return NULL;
+	CreatureVector* creatures = getCreatures();
+	return (creatures && !creatures->empty()) ? creatures->back() : nullptr;
 }
 
 Item* Tile::getTopDownItem()
 {
-	if(TileItemVector* items = getItemList())
-	{
-		if(items->getDownItemCount() > 0)
-			return *items->getBeginDownItem();
-	}
+	TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
 
-	return NULL;
+	if (items->getDownItemCount() > 0)
+		return *items->getBeginDownItem();
+
+	return nullptr;
 }
 
 Item* Tile::getTopTopItem()
 {
-	if(TileItemVector* items = getItemList())
-	{
-		if(items->getTopItemCount() > 0)
-			return *(items->getEndTopItem() - 1);
-	}
+	TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
 
-	return NULL;
+	if (items->getTopItemCount() > 0)
+		return *(items->getEndTopItem() - 1);
+
+	return nullptr;
 }
 
 Item* Tile::getItemByTopOrder(uint32_t topOrder)
 {
-	if(TileItemVector* items = getItemList())
+	TileItemVector* items = getItemList();
+	if (!items)
+		return nullptr;
+
+	for (auto it = items->getEndTopItem(); it != items->getBeginTopItem();)
 	{
-		for(ItemVector::reverse_iterator it = ItemVector::reverse_iterator(items->getEndTopItem()),
-			end = ItemVector::reverse_iterator(items->getBeginTopItem()); it != end; ++it)
-		{
-			if(Item::items[(*it)->getID()].alwaysOnTopOrder == (int32_t)topOrder)
-				return (*it);
-		}
+		--it;
+		const ItemType& iType = Item::items[(*it)->getID()];
+		if (iType.alwaysOnTopOrder == static_cast<int32_t>(topOrder))
+			return *it;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 Thing* Tile::getTopVisibleThing(const Creature* creature)
 {
-	if(Creature* _creature = getTopVisibleCreature(creature))
-		return _creature;
+	if (Creature* c = getTopVisibleCreature(creature))
+		return c;
 
-	if(TileItemVector* items = getItemList())
+	TileItemVector* items = getItemList();
+	if (items)
 	{
-		for(ItemVector::iterator it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
+		for (auto it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
 		{
-			const ItemType& iit = Item::items[(*it)->getID()];
-			if(!iit.lookThrough)
+			const ItemType& iType = Item::items[(*it)->getID()];
+			if (!iType.lookThrough)
 				return *it;
 		}
 
-		for(ItemVector::reverse_iterator it = ItemVector::reverse_iterator(items->getEndTopItem()),
-			end = ItemVector::reverse_iterator(items->getBeginTopItem()); it != end; ++it)
+		for (auto it = items->getEndTopItem(); it != items->getBeginTopItem();)
 		{
-			const ItemType& iit = Item::items[(*it)->getID()];
-			if(!iit.lookThrough)
+			--it;
+			const ItemType& iType = Item::items[(*it)->getID()];
+			if (!iType.lookThrough)
 				return *it;
 		}
 	}
 
-	return ground;
+	return ground ? ground : nullptr;
 }
 
 Creature* Tile::getTopVisibleCreature(const Creature* creature)
 {
-	if(CreatureVector* creatures = getCreatures())
+	CreatureVector* creatures = getCreatures();
+	if (!creatures)
+		return nullptr;
+
+	for (Creature* c : *creatures)
 	{
-		for(CreatureVector::iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
-		{
-			if(creature->canSeeCreature(*cit))
-				return (*cit);
-		}
+		if (creature->canSeeCreature(c))
+			return c;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 const Creature* Tile::getTopVisibleCreature(const Creature* creature) const
 {
-	if(const CreatureVector* creatures = getCreatures())
+	const CreatureVector* creatures = getCreatures();
+	if (!creatures)
+		return nullptr;
+
+	for (const Creature* c : *creatures)
 	{
-		for(CreatureVector::const_iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
-		{
-			if(creature->canSeeCreature(*cit))
-				return (*cit);
-		}
+		if (creature->canSeeCreature(c))
+			return c;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 Creature* Tile::getBottomVisibleCreature(const Creature* creature)
 {
-	if(CreatureVector* creatures = getCreatures())
+	CreatureVector* creatures = getCreatures();
+	if (!creatures)
+		return nullptr;
+
+	for (auto it = creatures->rbegin(); it != creatures->rend(); ++it)
 	{
-		for(CreatureVector::reverse_iterator cit = creatures->rbegin(); cit != creatures->rend(); ++cit)
-		{
-			if(creature->canSeeCreature(*cit))
-				return (*cit);
-		}
+		if (creature->canSeeCreature(*it))
+			return *it;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 const Creature* Tile::getBottomVisibleCreature(const Creature* creature) const
 {
-	if(const CreatureVector* creatures = getCreatures())
+	const CreatureVector* creatures = getCreatures();
+	if (!creatures)
+		return nullptr;
+
+	for (auto it = creatures->rbegin(); it != creatures->rend(); ++it)
 	{
-		for(CreatureVector::const_reverse_iterator cit = creatures->rbegin(); cit != creatures->rend(); ++cit)
-		{
-			if(creature->canSeeCreature(*cit))
-				return (*cit);
-		}
+		if (creature->canSeeCreature(*it))
+			return *it;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 void Tile::onAddTileItem(Item* item)
 {
 	updateTileFlags(item, false);
-	const SpectatorVec& list = g_game.getSpectators(pos);
-	SpectatorVec::const_iterator it;
 
-	//send to client
-	Player* tmpPlayer = NULL;
-	for(it = list.begin(); it != list.end(); ++it)
+	const SpectatorVec& list = g_game.getSpectators(pos);
+
+	for (Creature* spectator : list)
 	{
-		if((tmpPlayer = (*it)->getPlayer()))
-			tmpPlayer->sendAddTileItem(this, pos, item);
+		if (Player* player = spectator->getPlayer())
+			player->sendAddTileItem(this, pos, item);
 	}
 
-	//event methods
-	for(it = list.begin(); it != list.end(); ++it)
-		(*it)->onAddTileItem(this, pos, item);
+	for (Creature* spectator : list)
+		spectator->onAddTileItem(this, pos, item);
 }
 
 void Tile::onUpdateTileItem(Item* oldItem, const ItemType& oldType, Item* newItem, const ItemType& newType)
 {
 	const SpectatorVec& list = g_game.getSpectators(pos);
-	SpectatorVec::const_iterator it;
 
-	//send to client
-	Player* tmpPlayer = NULL;
-	for(it = list.begin(); it != list.end(); ++it)
+	for (Creature* spectator : list)
 	{
-		if((tmpPlayer = (*it)->getPlayer()))
-			tmpPlayer->sendUpdateTileItem(this, pos, oldItem, newItem);
+		if (Player* player = spectator->getPlayer())
+			player->sendUpdateTileItem(this, pos, oldItem, newItem);
 	}
 
-	//event methods
-	for(it = list.begin(); it != list.end(); ++it)
-		(*it)->onUpdateTileItem(this, pos, oldItem, oldType, newItem, newType);
+	for (Creature* spectator : list)
+		spectator->onUpdateTileItem(this, pos, oldItem, oldType, newItem, newType);
 }
 
 void Tile::onRemoveTileItem(const SpectatorVec& list, std::vector<int32_t>& oldStackposVector, Item* item)
 {
 	updateTileFlags(item, true);
-	const ItemType& iType = Item::items[item->getID()];
-	SpectatorVec::const_iterator it;
 
-	//send to client
-	Player* tmpPlayer = NULL;
+	const ItemType& iType = Item::items[item->getID()];
+
 	uint32_t i = 0;
-	for(it = list.begin(); it != list.end(); ++it)
+
+	for (Creature* spectator : list)
 	{
-		if((tmpPlayer = (*it)->getPlayer()))
-			tmpPlayer->sendRemoveTileItem(this, pos, oldStackposVector[i++], item);
+		if (Player* player = spectator->getPlayer())
+			player->sendRemoveTileItem(this, pos, oldStackposVector[i++], item);
 	}
 
-	//event methods
-	for(it = list.begin(); it != list.end(); ++it)
-		(*it)->onRemoveTileItem(this, pos, iType, item);
+	for (Creature* spectator : list)
+		spectator->onRemoveTileItem(this, pos, iType, item);
 }
 
 void Tile::onUpdateTile()
 {
 	const SpectatorVec& list = g_game.getSpectators(pos);
-	SpectatorVec::const_iterator it;
 
-	//send to client
-	Player* tmpPlayer = NULL;
-	for(it = list.begin(); it != list.end(); ++it)
+	for (Creature* spectator : list)
 	{
-		if((tmpPlayer = (*it)->getPlayer()))
-			tmpPlayer->sendUpdateTile(this, pos);
+		if (Player* player = spectator->getPlayer())
+			player->sendUpdateTile(this, pos);
 	}
 
-	//event methods
-	for(it = list.begin(); it != list.end(); ++it)
-		(*it)->onUpdateTile(this, pos);
+	for (Creature* spectator : list)
+		spectator->onUpdateTile(this, pos);
 }
 
-void Tile::moveCreature(Creature* actor, Creature* creature, Cylinder* toCylinder, bool forceTeleport/* = false*/)
+void Tile::moveCreature(Creature* actor, Creature* creature, Cylinder* toCylinder, bool forceTeleport)
 {
 	Tile* newTile = toCylinder->getTile();
-	SpectatorVec list;
-	SpectatorVec::iterator it;
+	if (!newTile)
+		return;
 
+	SpectatorVec list;
 	g_game.getSpectators(list, pos, true, false);
-	Position newPos = newTile->getPosition();
+
+	const Position newPos = newTile->getPosition();
 	g_game.getSpectators(list, newPos, true, false);
 
-	bool teleport = false;
-	if(forceTeleport || !newTile->ground || !Position::areInRange<1,1,0>(pos, newPos))
-		teleport = true;
+	const bool teleport = forceTeleport || !newTile->ground || !Position::areInRange<1, 1, 0>(pos, newPos);
 
 	std::vector<int32_t> oldStackposVector;
-	Player* tmpPlayer = NULL;
-	for(it = list.begin(); it != list.end(); ++it)
+	oldStackposVector.reserve(list.size());
+
+	for (Creature* spectator : list)
 	{
-		if((tmpPlayer = (*it)->getPlayer()))
-			oldStackposVector.push_back(getClientIndexOfThing(tmpPlayer, creature));
+		if (Player* player = spectator->getPlayer())
+			oldStackposVector.push_back(getClientIndexOfThing(player, creature));
 	}
 
-	int32_t oldStackpos = __getIndexOfThing(creature);
-	//remove the creature
+	const int32_t oldStackpos = __getIndexOfThing(creature);
+
 	__removeThing(creature, 0);
-	//switch the node ownership
-	if(qt_node != newTile->qt_node)
+
+	if (qt_node != newTile->qt_node)
 	{
 		qt_node->removeCreature(creature);
 		newTile->qt_node->addCreature(creature);
 	}
 
-	//add the creature
 	newTile->__addThing(actor, creature);
-	int32_t newStackpos = newTile->__getIndexOfThing(creature);
-	if(!teleport)
+	const int32_t newStackpos = newTile->__getIndexOfThing(creature);
+
+	if (!teleport)
 	{
-		if(pos.y > newPos.y)
+		if (pos.y > newPos.y)
 			creature->setDirection(NORTH);
-		else if(pos.y < newPos.y)
+		else if (pos.y < newPos.y)
 			creature->setDirection(SOUTH);
-		if(pos.x < newPos.x)
+
+		if (pos.x < newPos.x)
 			creature->setDirection(EAST);
-		else if(pos.x > newPos.x)
+		else if (pos.x > newPos.x)
 			creature->setDirection(WEST);
 	}
 
-	//send to client
-	int32_t i = 0;
-	for(it = list.begin(); it != list.end(); ++it)
+	uint32_t i = 0;
+	for (Creature* spectator : list)
 	{
-		if((tmpPlayer = (*it)->getPlayer()))
-			tmpPlayer->sendCreatureMove(creature, newTile, newPos, this, pos, oldStackposVector[i++], teleport);
+		if (Player* player = spectator->getPlayer())
+		{
+			player->sendCreatureMove(creature, newTile, newPos, this, pos, oldStackposVector[i++], teleport);
+		}
 	}
 
-	//event method
-	for(it = list.begin(); it != list.end(); ++it)
-		(*it)->onCreatureMove(creature, newTile, newPos, this, pos, teleport);
+	for (Creature* spectator : list)
+		spectator->onCreatureMove(creature, newTile, newPos, this, pos, teleport);
 
 	postRemoveNotification(actor, creature, toCylinder, oldStackpos, true);
 	newTile->postAddNotification(actor, creature, this, newStackpos);
 }
 
-ReturnValue Tile::__queryAdd(int32_t, const Thing* thing, uint32_t,
-	uint32_t flags, Creature*) const
+ReturnValue Tile::__queryAdd(int32_t index, const Thing* thing, uint32_t, uint32_t flags, Creature*) const
 {
 	const CreatureVector* creatures = getCreatures();
 	const TileItemVector* items = getItemList();
-	if(const Creature* creature = thing->getCreature())
+
+	if (const Creature* creature = thing->getCreature())
 	{
-		if(hasBitSet(FLAG_NOLIMIT, flags))
+		if (hasBitSet(FLAG_NOLIMIT, flags))
 			return RET_NOERROR;
 
-		if(hasBitSet(FLAG_PATHFINDING, flags))
+		if (hasBitSet(FLAG_PATHFINDING, flags))
 		{
-			if(floorChange() || positionChange())
+			if (floorChange() || positionChange())
 				return RET_NOTPOSSIBLE;
 		}
 
-		if(!ground)
+		if (!ground)
 			return RET_NOTPOSSIBLE;
 
-		if(const Monster* monster = creature->getMonster())
+		if (creature->getPlayer() && creature->getPlayer()->isNpc())
+			return RET_NOTPOSSIBLE;
+
+		if (const Monster* monster = creature->getMonster())
 		{
-			if(hasFlag(TILESTATE_PROTECTIONZONE))
+			if (hasFlag(TILESTATE_PROTECTIONZONE))
 				return RET_NOTPOSSIBLE;
 
-			if(floorChange() || positionChange())
+			if (floorChange() || positionChange())
 				return RET_NOTPOSSIBLE;
 
-			if(monster->canPushCreatures() && !monster->isSummon())
+			if (monster->canPushCreatures() && !monster->isSummon())
 			{
-				if(creatures && !creatures->empty())
+				if (creatures && !creatures->empty())
 				{
-					Creature* tmp = NULL;
-					for(uint32_t i = 0; i < creatures->size(); ++i)
+					for (auto tmp : *creatures)
 					{
-						tmp = creatures->at(i);
-						if(creature->canWalkthrough(tmp))
+						if (creature->canWalkthrough(tmp))
 							continue;
 
-						if(!tmp->getMonster() || !tmp->isPushable() || tmp->isPlayerSummon())
-							return RET_NOTENOUGHROOM; //NOTPOSSIBLE
+						if (!tmp->getMonster() || !tmp->isPushable() || tmp->isPlayerSummon())
+							return RET_NOTENOUGHROOM;
 					}
 				}
 			}
-			else if(creatures && !creatures->empty())
+			else if (creatures && !creatures->empty())
 			{
-				for(CreatureVector::const_iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
+				for (auto cit : *creatures)
 				{
-					if(!creature->canWalkthrough(*cit))
-						return RET_NOTENOUGHROOM; //NOTPOSSIBLE
+					if (!creature->canWalkthrough(cit))
+						return RET_NOTENOUGHROOM;
 				}
 			}
 
-			if(hasFlag(TILESTATE_IMMOVABLEBLOCKSOLID))
+			if (hasFlag(TILESTATE_IMMOVABLEBLOCKSOLID))
 				return RET_NOTPOSSIBLE;
 
-			if(hasBitSet(FLAG_PATHFINDING, flags) && hasFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH))
+			if (hasBitSet(FLAG_PATHFINDING, flags) && hasFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH))
 				return RET_NOTPOSSIBLE;
 
-			if((hasFlag(TILESTATE_BLOCKSOLID) || (hasBitSet(FLAG_PATHFINDING, flags) && hasFlag(TILESTATE_NOFIELDBLOCKPATH)))
-				&& !(monster->canPushItems() || hasBitSet(FLAG_IGNOREBLOCKITEM, flags)))
-				return RET_NOTPOSSIBLE;
-
-			if(!items) // Do not seek for fields if there are no items
-				return RET_NOERROR;
-
-			MagicField* field = getFieldItem();
-			if(!field)
-				return RET_NOERROR;
-
-			if(field->isBlocking(creature))
-				return RET_NOTPOSSIBLE;
-
-			CombatType_t combatType = field->getCombatType();
-			//There is 3 options for a monster to enter a magic field
-			//1) Monster is immune
-			if(monster->isImmune(combatType))
-				return RET_NOERROR;
-
-			//2) Monster are able to walk over field type
-			//3) Being attacked while random stepping ignore field damages
-			if (g_config.getBool(ConfigManager::MONSTER_CAN_WALK_FIELDS))
+			if ((hasFlag(TILESTATE_BLOCKSOLID) || (hasBitSet(FLAG_PATHFINDING, flags) && hasFlag(TILESTATE_NOFIELDBLOCKPATH))) &&
+				!(monster->canPushItems() || hasBitSet(FLAG_IGNOREBLOCKITEM, flags)))
 			{
-				if (hasBitSet(FLAG_IGNOREFIELDDAMAGE, flags))
+				return RET_NOTPOSSIBLE;
+			}
+
+			auto blocksMonster = [&](const MagicField* field)
+			{
+				return !monster->canEnterField(field);
+			};
+			if (hasFieldMatching(std::move(blocksMonster)))
+				return RET_NOTPOSSIBLE;
+		}
+
+		if (const Player* player = creature->getPlayer())
+		{
+			const bool privilegedPlayer = player->getGroup()->getId() >= 3 ||
+				player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) || player->hasFlag(PlayerFlag_CanPassThroughAllCreatures);
+
+			if (!privilegedPlayer && creatures && !creatures->empty() && !hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
+			{
+				for (auto cit : *creatures)
 				{
-					if (!(monster->canWalkOnFieldType(combatType) || monster->isIgnoringFieldDamage()))
-						return RET_NOTPOSSIBLE;
+					// Another player on the tile
+					if (const Player* otherPlayer = cit->getPlayer())
+					{
+						// GOD actor
+						if (player->getGroup()->getId() >= 3 || player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) ||
+							player->hasFlag(PlayerFlag_CanPassThroughAllCreatures))
+							continue;
+
+						// GOD as "Other"
+						if (otherPlayer->getGroup()->getId() >= 3 || otherPlayer->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) ||
+							otherPlayer->hasFlag(PlayerFlag_CanPassThroughAllCreatures))
+							continue;
+
+						if (!player->canWalkthroughEx(otherPlayer))
+							return RET_NOTENOUGHROOM;
+
+						const bool protectedPlayer = player->isProtected() || otherPlayer->isProtected();
+						const bool otherPrivilegedPlayer = player->getGroup()->getId() >= 3 || otherPlayer->getGroup()->getId() >= 3 ||
+							player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) ||
+							otherPlayer->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) ||
+							player->hasFlag(PlayerFlag_CanPassThroughAllCreatures) ||
+							otherPlayer->hasFlag(PlayerFlag_CanPassThroughAllCreatures);
+						if (!protectedPlayer && !otherPrivilegedPlayer && !player->canWalkthrough(otherPlayer))
+							return RET_WALKTHROUGHDELAY;
+					}
+					else
+					{
+						// Monsters / NPCs - delay
+						if (!creature->canWalkthrough(cit))
+							return RET_NOTENOUGHROOM;
+					}
 				}
-				else
+			}
+
+			if (!player->getParent() && hasFlag(TILESTATE_NOLOGOUT))
+				return RET_NOTPOSSIBLE;
+
+			if (player->isPzLocked() && !player->getTile()->hasFlag(TILESTATE_HARDCOREZONE) && hasFlag(TILESTATE_HARDCOREZONE))
+			{
+				return RET_PLAYERISPZLOCKEDENTERPVPZONE;
+			}
+
+			if (player->isPzLocked() && player->getTile()->hasFlag(TILESTATE_HARDCOREZONE) && !hasFlag(TILESTATE_HARDCOREZONE))
+			{
+				return RET_PLAYERISPZLOCKEDLEAVEPVPZONE;
+			}
+
+			if (hasFlag(TILESTATE_OPTIONALZONE) && player->isPzLocked())
+				return RET_PLAYERISPZLOCKED;
+
+			if (hasFlag(TILESTATE_PROTECTIONZONE) && player->isPzLocked())
+				return RET_PLAYERISPZLOCKED;
+
+			if (hasBitSet(FLAG_PATHFINDING, flags))
+			{
+				auto isBlockingOrHarmful = [&](const MagicField* field)
+				{
+					if (field->isBlocking(creature))
+						return true;
+
+					const ConditionDamage* condition = dynamic_cast<const ConditionDamage*>(Item::items[field->getID()].condition);
+					return condition && condition->getTotalDamage() > 0 && !creature->isImmune(field->getCombatType());
+				};
+				if (hasFieldMatching(std::move(isBlockingOrHarmful)))
 					return RET_NOTPOSSIBLE;
 
-				return RET_NOERROR;
+				if (hasBlockingPropertyForCreature(BLOCKPATH, creature))
+					return RET_NOTPOSSIBLE;
 			}
-
-			if(!hasBitSet(FLAG_IGNOREFIELDDAMAGE, flags))
-				return RET_NOTPOSSIBLE;
-
-			return !monster->hasCondition(Combat::DamageToConditionType(combatType), -1, false) &&
-				(!monster->canPushItems() || !monster->hasRecentBattle()) ? RET_NOTPOSSIBLE : RET_NOERROR;
 		}
-
-		if(const Player* player = creature->getPlayer())
+		else if (creatures && !creatures->empty() && !hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
 		{
-			if(creatures && !creatures->empty() && !hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
+			for (auto cit : *creatures)
 			{
-				for(CreatureVector::const_iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
-				{
-					if(!creature->canWalkthrough(*cit))
-						return RET_NOTENOUGHROOM; //NOTPOSSIBLE
-				}
-			}
-
-			if(!player->getParent() && hasFlag(TILESTATE_NOLOGOUT)) //player is trying to login to a "no logout" tile
-				return RET_NOTPOSSIBLE;
-
-			if(player->isPzLocked() && !player->getTile()->hasFlag(TILESTATE_HARDCOREZONE) && hasFlag(TILESTATE_HARDCOREZONE)) //player is trying to enter a pvp zone while being pz-locked
-				return RET_PLAYERISPZLOCKEDENTERPVPZONE;
-
-			if(player->isPzLocked() && player->getTile()->hasFlag(TILESTATE_HARDCOREZONE) && !hasFlag(TILESTATE_HARDCOREZONE)) //player is trying to leave a pvp zone while being pz-locked
-				return RET_PLAYERISPZLOCKEDLEAVEPVPZONE;
-
-			if(hasFlag(TILESTATE_OPTIONALZONE) && player->isPzLocked())
-				return RET_PLAYERISPZLOCKED;
-
-			if(hasFlag(TILESTATE_PROTECTIONZONE) && player->isPzLocked())
-				return RET_PLAYERISPZLOCKED;
-		}
-		else if(creatures && !creatures->empty() && !hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
-		{
-			for(CreatureVector::const_iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
-			{
-				if(!creature->canWalkthrough(*cit))
-					return RET_NOTENOUGHROOM; //NOTPOSSIBLE
+				if (!creature->canWalkthrough(cit))
+					return RET_NOTENOUGHROOM;
 			}
 		}
 
-		if(items)
+		if (items)
 		{
-			MagicField* field = getFieldItem();
-			if(field && field->isBlocking(creature))
+			auto isBlocking = [&](const MagicField* field)
+			{
+				return field->isBlocking(creature);
+			};
+			if (hasFieldMatching(std::move(isBlocking)))
 				return RET_NOTPOSSIBLE;
 
-			if(hasBitSet(FLAG_IGNOREBLOCKITEM, flags)) //if the FLAG_IGNOREBLOCKITEM bit isn't set we dont have to iterate every single item
+			if (hasBitSet(FLAG_IGNOREBLOCKITEM, flags))
 			{
-				//FLAG_IGNOREBLOCKITEM is set
-				if(ground)
+				if (ground)
 				{
 					const ItemType& iType = Item::items[ground->getID()];
-					if(ground->isBlocking(creature) && (!iType.movable || (ground->isLoadedFromMap() &&
-						(ground->getUniqueId() || (ground->getActionId() && ground->getContainer())))))
+					if (ground->isBlocking(nullptr) &&
+						(!iType.movable ||
+							(ground->isLoadedFromMap() && (ground->getUniqueId() || (ground->getActionId() && ground->getContainer())))))
+					{
 						return RET_NOTPOSSIBLE;
+					}
 				}
 
-				if(const TileItemVector* items = getItemList())
+				for (Item* it : *items)
 				{
-					for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
+					const ItemType& iType = Item::items[it->getID()];
+					const MagicField* field = it->getMagicField();
+					if (!(field && field->canPlayerPassThrough(creature)) && it->isBlocking(nullptr) &&
+						(!iType.movable || (it->isLoadedFromMap() && (it->getUniqueId() || (it->getActionId() && it->getContainer())))))
 					{
-						const ItemType& iType = Item::items[(*it)->getID()];
-						if((*it)->isBlocking(creature) && (!iType.movable || ((*it)->isLoadedFromMap() &&
-							((*it)->getUniqueId() || ((*it)->getActionId() && (*it)->getContainer())))))
-							return RET_NOTPOSSIBLE;
+						return RET_NOTPOSSIBLE;
 					}
 				}
 			}
-			else if(hasFlag(TILESTATE_BLOCKSOLID))
+			else if (hasFlag(TILESTATE_BLOCKSOLID) && (!creature->getPlayer() || hasBlockingPropertyForCreature(BLOCKSOLID, creature)))
 				return RET_NOTPOSSIBLE;
 		}
 	}
-	else if(const Item* item = thing->getItem())
+	else if (const Item* item = thing->getItem())
 	{
-#ifdef __DEBUG__
-		if(thing->getParent() == NULL && !hasBitSet(FLAG_NOLIMIT, flags))
-			std::clog << "[Notice - Tile::__queryAdd] thing->getParent() == NULL" << std::endl;
+		const MagicField* newField = item->getMagicField();
+		if (newField)
+		{
+			if (!canReplaceFields(newField))
+				return RET_NOTPOSSIBLE;
+		}
 
-#endif
-		if(hasBitSet(FLAG_NOLIMIT, flags))
+		if (hasBitSet(FLAG_NOLIMIT, flags))
 			return RET_NOERROR;
 
-		if(isFull() && !item->isMagicField())
-			return RET_TILEISFULL;
-		
-		if (item->isMagicField())
+		if (isFull() && !item->isMagicField())
 		{
-			if (hasFlag(TILESTATE_BLOCKSOLID))
+			const Item* destination = items && items->getDownItemCount() ? *items->getBeginDownItem() : nullptr;
+			if ((index == INDEX_WHEREEVER && hasBitSet(FLAG_IGNOREAUTOSTACK, flags)) || !destination || destination == item ||
+				!destination->canStackWith(*item) || destination->getItemCount() >= 100)
 			{
-				return RET_NOTPOSSIBLE;
+				return RET_TILEISFULL;
 			}
 		}
 
-		bool isHangable = item->isHangable();
-		if(!ground && !isHangable)
+		const std::string fieldPlayerGuid = newField && newField->isWall() ? newField->getFieldPlayerGuid() : std::string();
+		if (item->isMagicField() && hasFlag(TILESTATE_BLOCKSOLID) &&
+			(fieldPlayerGuid.empty() || hasPropertyExceptOtherPlayersWalls(BLOCKSOLID, fieldPlayerGuid)))
 			return RET_NOTPOSSIBLE;
 
-		if(creatures && !creatures->empty() && !hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
+		bool isHangable = item->isHangable();
+		if (!ground && !isHangable)
+			return RET_NOTPOSSIBLE;
+
+		if (creatures && !creatures->empty() && !hasBitSet(FLAG_IGNOREBLOCKCREATURE, flags))
 		{
-			for(CreatureVector::const_iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
+			for (auto cit : *creatures)
 			{
-				if(!(*cit)->isGhost() && item->isBlocking(*cit))
-					return RET_NOTENOUGHROOM; //NOTPOSSIBLE
+				if (!cit->isGhost() && item->isBlocking(cit))
+					return RET_NOTENOUGHROOM;
 			}
 		}
 
-		if(ground)
+		if (ground)
 		{
-			if(ground->isBlocking(NULL))
+			const ItemType& iType = Item::items[ground->getID()];
+			if (ground->isBlocking(nullptr))
 			{
-				const ItemType& iType = Item::items[ground->getID()];
-				if(!iType.allowPickupable || item->isBlocking(NULL))
+				if (!iType.allowPickupable || item->isBlocking(nullptr))
 				{
-					if(!item->isPickupable())
+					if (!item->isPickupable())
 						return RET_NOTENOUGHROOM;
 
-					if(!iType.hasHeight || iType.pickupable || iType.isBed())
+					if (!iType.hasHeight || iType.pickupable || iType.isBed())
 						return RET_NOTENOUGHROOM;
 				}
 			}
 		}
 
-		if(items)
+		if (items)
 		{
-			if(isHangable)
+			if (isHangable)
 			{
-				bool hasHangable = false, supportHangable = false;
-				for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
+				bool hasHangable = false;
+				bool supportHangable = false;
+
+				for (Item* it : *items)
 				{
-					const ItemType& iType = Item::items[(*it)->getID()];
-					if((*it)->getCorpseOwner() && !iType.movable)
+					const ItemType& iType = Item::items[it->getID()];
+
+					if (it->getCorpseOwner() && !iType.movable)
 						return RET_NOTPOSSIBLE;
 
-					if(iType.isHangable)
+					if (iType.isHangable)
 						hasHangable = true;
 
-					if(iType.isHorizontal || iType.isVertical)
+					if (iType.isHorizontal || iType.isVertical)
 					{
 						supportHangable = true;
 						continue;
 					}
 
-					if(!(*it)->isBlocking(NULL) || iType.allowPickupable)
+					if (!it->isBlocking(nullptr) || iType.allowPickupable)
 						continue;
 
-					if(!item->isPickupable())
+					if (!item->isPickupable())
 						return RET_NOTPOSSIBLE;
 
-					if(!iType.hasHeight || iType.pickupable || iType.isBed())
+					if (!iType.hasHeight || iType.pickupable || iType.isBed())
 						return RET_NOTPOSSIBLE;
 				}
 
-				if(hasHangable && supportHangable)
+				if (hasHangable && supportHangable)
 					return RET_NEEDEXCHANGE;
 			}
 			else
 			{
-				for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
+				for (Item* it : *items)
 				{
-					const ItemType& iType = Item::items[(*it)->getID()];
-					
+					const ItemType& iType = Item::items[it->getID()];
+					const MagicField* existingField = it->getMagicField();
+					if (newField && existingField && newField->isWall() && newField->canCoexistWith(existingField))
+						continue;
+
 					if (g_config.getBool(ConfigManager::ALLOW_CORPSE_BLOCK))
 					{
-						if ((*it)->getCorpseOwner() && !iType.movable)
+						if (it->getCorpseOwner() && !iType.movable)
 							return RET_NOTPOSSIBLE;
 					}
 
-					if(!(*it)->isBlocking(NULL) || iType.allowPickupable)
+					if (!it->isBlocking(nullptr) || iType.allowPickupable)
 						continue;
 
-					if(!item->isPickupable())
+					if (!item->isPickupable())
 						return RET_NOTPOSSIBLE;
 
-					if(!iType.hasHeight || iType.pickupable || iType.isBed())
+					if (!iType.hasHeight || iType.pickupable || iType.isBed())
 						return RET_NOTPOSSIBLE;
 				}
 			}
@@ -807,158 +966,176 @@ ReturnValue Tile::__queryAdd(int32_t, const Thing* thing, uint32_t,
 	return RET_NOERROR;
 }
 
-ReturnValue Tile::__queryMaxCount(int32_t, const Thing*, uint32_t count, uint32_t& maxQueryCount,
-	uint32_t ) const
+ReturnValue Tile::__queryMaxCount(int32_t index, const Thing* thing, uint32_t count, uint32_t& maxQueryCount, uint32_t flags) const
 {
-	maxQueryCount = std::max((uint32_t)1, count);
+	const Item* item = thing ? thing->getItem() : nullptr;
+	const uint32_t houseLimit = getHouseTile() ? g_config.getNumber(ConfigManager::HOUSE_TILE_LIMIT) : 0;
+	const bool houseFull = houseLimit && getItemCount() >= houseLimit;
+	const bool tileFull = item && !item->isMagicField() && !hasBitSet(FLAG_NOLIMIT, flags) && isFull();
+	if (item && (houseFull || tileFull))
+	{
+		const TileItemVector* items = getItemList();
+		const Item* destination = items && items->getDownItemCount() ? *items->getBeginDownItem() : nullptr;
+		maxQueryCount = !(index == INDEX_WHEREEVER && hasBitSet(FLAG_IGNOREAUTOSTACK, flags)) && destination && destination != item &&
+			destination->canStackWith(*item) && destination->getItemCount() < 100
+			? 100 - destination->getItemCount() : 0;
+		return maxQueryCount >= count ? RET_NOERROR : RET_TILEISFULL;
+	}
+
+	maxQueryCount = std::max<uint32_t>(1, count);
 	return RET_NOERROR;
 }
 
 ReturnValue Tile::__queryRemove(const Thing* thing, uint32_t count, uint32_t flags, Creature*) const
 {
 	int32_t index = __getIndexOfThing(thing);
-	if(index == -1)
+	if (index == -1)
 		return RET_NOTPOSSIBLE;
 
 	const Item* item = thing->getItem();
-	if(!item || !count || (item->isStackable() && count > item->getItemCount())
-		|| (!item->isMovable() && !hasBitSet(FLAG_IGNORENOTMOVABLE, flags)))
+	if (!item || !count || (item->isStackable() && count > item->getItemCount()) ||
+		(!item->isMovable() && !hasBitSet(FLAG_IGNORENOTMOVABLE, flags)))
+	{
 		return RET_NOTPOSSIBLE;
+	}
 
 	return RET_NOERROR;
 }
 
-Cylinder* Tile::__queryDestination(int32_t&, const Thing*, Item** destItem,
-	uint32_t& flags)
+Cylinder* Tile::__queryDestination(int32_t& index, const Thing*, Item** destItem, uint32_t& flags)
 {
-	Tile* destTile = NULL;
+	Tile* destTile = nullptr;
 	Position destPosition = pos;
 
-	*destItem = NULL;
-	if(floorChange(CHANGE_DOWN))
+	*destItem = nullptr;
+
+	if (floorChange(CHANGE_DOWN))
 	{
-		destPosition.z++;
-		for(int32_t i = CHANGE_FIRST_EX; i < CHANGE_LAST; ++i)
+		++destPosition.z;
+
+		for (int32_t i = CHANGE_FIRST_EX; i < CHANGE_LAST; ++i)
 		{
 			Position tmpPosition = destPosition;
-			Tile* tmpTile = NULL;
-			switch(i)
+			Tile* tmpTile = nullptr;
+
+			switch (i)
 			{
 				case CHANGE_NORTH_EX:
-					tmpPosition.y++;
-					if((tmpTile = g_game.getTile(tmpPosition)))
-						tmpPosition.y++;
-
+					++tmpPosition.y;
+					if ((tmpTile = g_game.getTile(tmpPosition)))
+						++tmpPosition.y;
 					break;
+
 				case CHANGE_SOUTH_EX:
-					tmpPosition.y--;
-					if((tmpTile = g_game.getTile(tmpPosition)))
-						tmpPosition.y--;
-
+					--tmpPosition.y;
+					if ((tmpTile = g_game.getTile(tmpPosition)))
+						--tmpPosition.y;
 					break;
+
 				case CHANGE_EAST_EX:
-					tmpPosition.x--;
-					if((tmpTile = g_game.getTile(tmpPosition)))
-						tmpPosition.x--;
-
+					--tmpPosition.x;
+					if ((tmpTile = g_game.getTile(tmpPosition)))
+						--tmpPosition.x;
 					break;
+
 				case CHANGE_WEST_EX:
-					tmpPosition.x++;
-					if((tmpTile = g_game.getTile(tmpPosition)))
-						tmpPosition.x++;
-
+					++tmpPosition.x;
+					if ((tmpTile = g_game.getTile(tmpPosition)))
+						++tmpPosition.x;
 					break;
+
 				default:
 					break;
 			}
 
-			if(!tmpTile || !tmpTile->floorChange((FloorChange_t)i))
+			if (!tmpTile || !tmpTile->floorChange(static_cast<FloorChange_t>(i)))
 				continue;
 
 			destTile = g_game.getTile(tmpPosition);
 			break;
 		}
 
-		if(!destTile)
+		if (!destTile)
 		{
-			if(Tile* downTile = g_game.getTile(destPosition))
+			if (Tile* downTile = g_game.getTile(destPosition))
 			{
-				if(downTile->floorChange(CHANGE_NORTH) || downTile->floorChange(CHANGE_NORTH_EX))
-					destPosition.y++;
+				if (downTile->floorChange(CHANGE_NORTH) || downTile->floorChange(CHANGE_NORTH_EX))
+					++destPosition.y;
 
-				if(downTile->floorChange(CHANGE_SOUTH) || downTile->floorChange(CHANGE_SOUTH_EX))
-					destPosition.y--;
+				if (downTile->floorChange(CHANGE_SOUTH) || downTile->floorChange(CHANGE_SOUTH_EX))
+					--destPosition.y;
 
-				if(downTile->floorChange(CHANGE_EAST) || downTile->floorChange(CHANGE_EAST_EX))
-					destPosition.x--;
+				if (downTile->floorChange(CHANGE_EAST) || downTile->floorChange(CHANGE_EAST_EX))
+					--destPosition.x;
 
-				if(downTile->floorChange(CHANGE_WEST) || downTile->floorChange(CHANGE_WEST_EX))
-					destPosition.x++;
+				if (downTile->floorChange(CHANGE_WEST) || downTile->floorChange(CHANGE_WEST_EX))
+					++destPosition.x;
 
 				destTile = g_game.getTile(destPosition);
 			}
 		}
 	}
-	else if(floorChange())
+	else if (floorChange())
 	{
-		destPosition.z--;
+		--destPosition.z;
 		Position tmpPosition = destPosition;
-		if(floorChange(CHANGE_NORTH_EX))
+
+		if (floorChange(CHANGE_NORTH_EX))
 		{
-			tmpPosition.y--;
-			if((destTile = g_game.getTile(tmpPosition)))
-				tmpPosition.y--;
+			--tmpPosition.y;
+			if ((destTile = g_game.getTile(tmpPosition)))
+				--tmpPosition.y;
 		}
-		else if(floorChange(CHANGE_SOUTH_EX))
+		else if (floorChange(CHANGE_SOUTH_EX))
 		{
-			tmpPosition.y++;
-			if((destTile = g_game.getTile(tmpPosition)))
-				tmpPosition.y++;
+			++tmpPosition.y;
+			if ((destTile = g_game.getTile(tmpPosition)))
+				++tmpPosition.y;
 		}
-		else if(floorChange(CHANGE_EAST_EX))
+		else if (floorChange(CHANGE_EAST_EX))
 		{
-			tmpPosition.x++;
-			if((destTile = g_game.getTile(tmpPosition)))
-				tmpPosition.x++;
+			++tmpPosition.x;
+			if ((destTile = g_game.getTile(tmpPosition)))
+				++tmpPosition.x;
 		}
-		else if(floorChange(CHANGE_WEST_EX))
+		else if (floorChange(CHANGE_WEST_EX))
 		{
-			tmpPosition.x--;
-			if((destTile = g_game.getTile(tmpPosition)))
-				tmpPosition.x--;
+			--tmpPosition.x;
+			if ((destTile = g_game.getTile(tmpPosition)))
+				--tmpPosition.x;
 		}
 
-		if(!destTile)
+		if (!destTile)
 		{
-			if(floorChange(CHANGE_NORTH))
-				destPosition.y--;
+			if (floorChange(CHANGE_NORTH))
+				--destPosition.y;
 
-			if(floorChange(CHANGE_SOUTH))
-				destPosition.y++;
+			if (floorChange(CHANGE_SOUTH))
+				++destPosition.y;
 
-			if(floorChange(CHANGE_EAST))
-				destPosition.x++;
+			if (floorChange(CHANGE_EAST))
+				++destPosition.x;
 
-			if(floorChange(CHANGE_WEST))
-				destPosition.x--;
+			if (floorChange(CHANGE_WEST))
+				--destPosition.x;
 
 			destTile = g_game.getTile(destPosition);
 		}
-		else if(destTile->floorChange(CHANGE_DOWN))
+		else if (destTile->floorChange(CHANGE_DOWN))
 		{
-			if(Tile* tmpTile = g_game.getTile(tmpPosition))
+			if (Tile* tmpTile = g_game.getTile(tmpPosition))
 				destTile = tmpTile;
 		}
 	}
 
-	if(!destTile)
+	if (!destTile)
 		destTile = this;
 	else
-		flags |= FLAG_NOLIMIT; //will ignore that there is blocking items/creatures
+		flags |= FLAG_NOLIMIT;
 
-	if(destTile)
+	if (destTile && !(index == INDEX_WHEREEVER && hasBitSet(FLAG_IGNOREAUTOSTACK, flags)))
 	{
-		if(Item* item = destTile->getTopDownItem())
+		if (Item* item = destTile->getTopDownItem())
 			*destItem = item;
 	}
 
@@ -967,7 +1144,7 @@ Cylinder* Tile::__queryDestination(int32_t&, const Thing*, Item** destItem,
 
 void Tile::__addThing(Creature* actor, int32_t, Thing* thing)
 {
-	if(Creature* creature = thing->getCreature())
+	if (Creature* creature = thing->getCreature())
 	{
 		g_game.clearSpectatorCache();
 		creature->setParent(this);
@@ -980,28 +1157,30 @@ void Tile::__addThing(Creature* actor, int32_t, Thing* thing)
 	}
 
 	Item* item = thing->getItem();
-	if(!item)
-	{
-#ifdef __DEBUG_MOVESYS__
-		std::clog << "[Failure - Tile::__addThing] item == NULL" << std::endl;
-#endif
-		return/* RET_NOTPOSSIBLE*/;
-	}
+	if (!item)
+		return;
 
 	TileItemVector* items = getItemList();
-	if(items && items->size() >= 0xFFFF)
-		return/* RET_NOTPOSSIBLE*/;
+	if (items && items->size() >= 0xFFFF)
+		return;
 
-	if(g_config.getBool(ConfigManager::STORE_TRASH) && !hasFlag(TILESTATE_TRASHED))
+	if (MagicField* newField = item->getMagicField())
+	{
+		if (replaceFields(actor, newField) != RET_NOERROR)
+			return;
+	}
+
+	item->setParent(this);
+
+	if (g_config.getBool(ConfigManager::STORE_TRASH) && !hasFlag(TILESTATE_TRASHED))
 	{
 		g_game.addTrash(pos);
 		setFlag(TILESTATE_TRASHED);
 	}
 
-	item->setParent(this);
-	if(item->isGroundTile())
+	if (item->isGroundTile())
 	{
-		if(ground)
+		if (ground)
 		{
 			int32_t oldGroundIndex = __getIndexOfThing(ground);
 			Item* oldGround = ground;
@@ -1010,27 +1189,10 @@ void Tile::__addThing(Creature* actor, int32_t, Thing* thing)
 			updateTileFlags(item, false);
 			ground = item;
 
-#ifdef __GROUND_CACHE__
-			std::map<Item*, int32_t>::iterator it = g_game.grounds.find(oldGround);
-			bool erase = it == g_game.grounds.end();
-			if(!erase)
-			{
-				it->second--;
-				erase = it->second < 1;
-				if(erase)
-					g_game.grounds.erase(it);
-			}
+			oldGround->setParent(nullptr);
+			g_game.freeThing(oldGround);
 
-			if(erase)
-			{
-#endif
-				oldGround->setParent(NULL);
-				g_game.freeThing(oldGround);
-#ifdef __GROUND_CACHE__
-			}
-#endif
-
-			postRemoveNotification(actor, oldGround, NULL, oldGroundIndex, true);
+			postRemoveNotification(actor, oldGround, nullptr, oldGroundIndex, true);
 			onUpdateTile();
 		}
 		else
@@ -1039,126 +1201,83 @@ void Tile::__addThing(Creature* actor, int32_t, Thing* thing)
 			++thingCount;
 			onAddTileItem(item);
 		}
+
+		return;
 	}
-	else if(item->isAlwaysOnTop())
+
+	if (item->isAlwaysOnTop())
 	{
-		if(item->isSplash())
+		if (item->isSplash() && items)
 		{
-			//remove old splash if exists
-			if(items)
+			for (auto it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
 			{
-				for(ItemVector::iterator it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
-				{
-					if(!(*it)->isSplash())
-						continue;
-
-					int32_t oldSplashIndex = __getIndexOfThing(*it);
-					Item* oldSplash = *it;
-
-					__removeThing(oldSplash, 1);
-					oldSplash->setParent(NULL);
-					g_game.freeThing(oldSplash);
-
-					postRemoveNotification(actor, oldSplash, NULL, oldSplashIndex, true);
-					break;
-				}
-			}
-		}
-
-		bool isInserted = false;
-		if(items)
-		{
-			for(ItemVector::iterator it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
-			{
-				//Note: this is different from internalAddThing
-				if(Item::items[item->getID()].alwaysOnTopOrder > Item::items[(*it)->getID()].alwaysOnTopOrder)
+				if (!(*it)->isSplash())
 					continue;
 
-				items->insert(it, item);
-				++thingCount;
+				int32_t oldSplashIndex = __getIndexOfThing(*it);
+				Item* oldSplash = *it;
 
-				isInserted = true;
+				__removeThing(oldSplash, 1);
+				oldSplash->setParent(nullptr);
+				g_game.freeThing(oldSplash);
+
+				postRemoveNotification(actor, oldSplash, nullptr, oldSplashIndex, true);
 				break;
 			}
 		}
-		else
+
+		bool inserted = false;
+		const ItemType& newType = Item::items[item->getID()];
+
+		if (!items)
 			items = makeItemList();
 
-		if(!isInserted)
+		for (auto it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
+		{
+			const ItemType& curType = Item::items[(*it)->getID()];
+			if (newType.alwaysOnTopOrder > curType.alwaysOnTopOrder)
+				continue;
+
+			items->insert(it, item);
+			++thingCount;
+			inserted = true;
+			break;
+		}
+
+		if (!inserted)
 		{
 			items->push_back(item);
 			++thingCount;
 		}
 
 		onAddTileItem(item);
+		return;
 	}
-	else
-	{
-		if(item->isMagicField())
-		{
-			//remove old field item if exists
-			if(items)
-			{
-				MagicField* oldField = NULL;
-				for(ItemVector::iterator it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
-				{
-					if(!(oldField = (*it)->getMagicField()))
-						continue;
 
-					if(oldField->isReplacable())
-					{
-						int32_t oldFieldIndex = __getIndexOfThing(*it);
-						__removeThing(oldField, 1);
+	if (item->getID() == ITEM_WATERBALL_SPLASH && !hasFlag(TILESTATE_TRASHHOLDER))
+		item->setID(ITEM_WATERBALL);
 
-						oldField->setParent(NULL);
-						g_game.freeThing(oldField);
-
-						postRemoveNotification(actor, oldField, NULL, oldFieldIndex, true);
-						break;
-					}
-
-					//This magic field cannot be replaced.
-					item->setParent(NULL);
-					g_game.freeThing(item);
-					return;
-				}
-			}
-		}
-
-		if(item->getID() == ITEM_WATERBALL_SPLASH && !hasFlag(TILESTATE_TRASHHOLDER))
-			item->setID(ITEM_WATERBALL);
-
+	if (!items)
 		items = makeItemList();
-		items->insert(items->getBeginDownItem(), item);
 
-		++items->downItemCount;
-		++thingCount;
-		onAddTileItem(item);
-	}
+	items->insert(items->getBeginDownItem(), item);
+	++items->downItemCount;
+	++thingCount;
+
+	onAddTileItem(item);
 }
 
 void Tile::__updateThing(Thing* thing, uint16_t itemId, uint32_t count)
 {
 	int32_t index = __getIndexOfThing(thing);
-	if(index == -1)
-	{
-#ifdef __DEBUG_MOVESYS__
-		std::clog << "[Failure - Tile::__updateThing] index == -1" << std::endl;
-#endif
-		return/* RET_NOTPOSSIBLE*/;
-	}
+	if (index == -1)
+		return;
 
 	Item* item = thing->getItem();
-	if(!item)
-	{
-#ifdef __DEBUG_MOVESYS__
-		std::clog << "[Failure - Tile::__updateThing] item == NULL" << std::endl;
-#endif
-		return/* RET_NOTPOSSIBLE*/;
-	}
+	if (!item)
+		return;
 
-	//Need to update it here too since the old and new item is the same
-	uint16_t oldId = item->getID();
+	const uint16_t oldId = item->getID();
 	updateTileFlags(item, true);
 
 	item->setID(itemId);
@@ -1168,305 +1287,246 @@ void Tile::__updateThing(Thing* thing, uint16_t itemId, uint32_t count)
 	onUpdateTileItem(item, Item::items[oldId], item, Item::items[itemId]);
 }
 
+void Tile::__updateStackCount(Thing* thing, uint32_t count)
+{
+	if (!thing)
+	{
+		std::clog << "[Error - Tile::__updateStackCount] Missing item." << std::endl;
+		return;
+	}
+	const int32_t index = __getIndexOfThing(thing);
+	Item* item = thing->getItem();
+	if (index == -1 || !item || !item->isStackable() || count == 0 || count > 100)
+	{
+		std::clog << "[Error - Tile::__updateStackCount] Invalid item or count." << std::endl;
+		return;
+	}
+
+	const ItemType& type = Item::items[item->getID()];
+	item->setItemCount(static_cast<uint16_t>(count));
+	onUpdateTileItem(item, type, item, type);
+}
+
 void Tile::__replaceThing(uint32_t index, Thing* thing)
 {
 	Item* item = thing->getItem();
-	if(!item)
-	{
-#ifdef __DEBUG_MOVESYS__
-		std::clog << "[Failure - Tile::__replaceThing] item == NULL" << std::endl;
-#endif
-		return/* RET_NOTPOSSIBLE*/;
-	}
+	if (!item)
+		return;
 
-	int32_t pos = index;
-	Item* oldItem = NULL;
-	if(ground)
+	int32_t itemPosition = static_cast<int32_t>(index);
+	Item* oldItem = nullptr;
+
+	if (ground)
 	{
-		if(!pos)
+		if (itemPosition == 0)
 		{
 			oldItem = ground;
 			ground = item;
 		}
-
-		--pos;
+		--itemPosition;
 	}
 
-	TileItemVector* items = NULL;
-	if(!oldItem)
-		items = getItemList();
-
-	if(items)
+	TileItemVector* items = (!oldItem ? getItemList() : nullptr);
+	if (!oldItem && items)
 	{
-		int32_t topItemSize = getTopItemCount();
-		if(pos < topItemSize)
+		const int32_t topCount = getTopItemCount();
+		if (itemPosition < topCount)
 		{
-			ItemVector::iterator it = items->getBeginTopItem();
-			it += pos;
+			auto it = items->getBeginTopItem() + itemPosition;
+			oldItem = *it;
 
-			oldItem = (*it);
 			it = items->erase(it);
 			items->insert(it, item);
 		}
-
-		pos -= topItemSize;
+		itemPosition -= topCount;
 	}
 
-	if(!oldItem)
+	if (!oldItem)
 	{
-		if(CreatureVector* creatures = getCreatures())
+		if (CreatureVector* creatures = getCreatures())
 		{
-			if(pos < (int32_t)creatures->size())
+			const int32_t creatureCount = static_cast<int32_t>(creatures->size());
+			if (itemPosition < creatureCount)
 			{
-#ifdef __DEBUG_MOVESYS__
-				std::clog << "[Failure - Tile::__replaceThing] Update object is a creature" << std::endl;
-#endif
-				return/* RET_NOTPOSSIBLE*/;
+				return;
 			}
-
-			pos -= (uint32_t)creatures->size();
+			itemPosition -= creatureCount;
 		}
 	}
 
-	if(!oldItem && items)
+	if (!oldItem && items)
 	{
-		int32_t downItemSize = getDownItemCount();
-		if(pos < downItemSize)
+		const int32_t downCount = getDownItemCount();
+		if (itemPosition < downCount)
 		{
-			ItemVector::iterator it = items->begin();
-			it += pos;
-			pos = 0;
+			auto it = items->begin() + itemPosition;
+			oldItem = *it;
 
-			oldItem = (*it);
 			it = items->erase(it);
 			items->insert(it, item);
 		}
 	}
 
-	if(oldItem)
-	{
-		item->setParent(this);
-		updateTileFlags(oldItem, true);
-		updateTileFlags(item, false);
+	if (!oldItem)
+		return;
 
-		onUpdateTileItem(oldItem, Item::items[oldItem->getID()], item, Item::items[item->getID()]);
-#ifdef __GROUND_CACHE__
+	item->setParent(this);
 
-		std::map<Item*, int32_t>::iterator it = g_game.grounds.find(oldItem);
-		bool erase = it == g_game.grounds.end();
-		if(!erase)
-		{
-			it->second--;
-			erase = it->second < 1;
-			if(erase)
-				g_game.grounds.erase(it);
-		}
+	updateTileFlags(oldItem, true);
+	updateTileFlags(item, false);
 
-		if(erase)
-		{
-#endif
-			oldItem->setParent(NULL);
-			g_game.freeThing(oldItem);
-#ifdef __GROUND_CACHE__
-		}
-#endif
+	onUpdateTileItem(oldItem, Item::items[oldItem->getID()], item, Item::items[item->getID()]);
 
-		return/* RET_NOERROR*/;
-	}
-#ifdef __DEBUG_MOVESYS__
-
-	std::clog << "[Failure - Tile::__replaceThing] Update object not found" << std::endl;
-#endif
+	oldItem->setParent(nullptr);
 }
 
 void Tile::__removeThing(Thing* thing, uint32_t count)
 {
-	Creature* creature = thing->getCreature();
-	if(creature)
+	if (Creature* creature = thing->getCreature())
 	{
-		if(CreatureVector* creatures = getCreatures())
+		if (CreatureVector* creatures = getCreatures())
 		{
-			CreatureVector::iterator it = std::find(creatures->begin(), creatures->end(), thing);
-			if(it == creatures->end())
-			{
-#ifdef __DEBUG_MOVESYS__
-				std::clog << "[Failure - Tile::__removeThing] creature not found" << std::endl;
-#endif
-				return/* RET_NOTPOSSIBLE*/;
-			}
+			auto it = std::find(creatures->begin(), creatures->end(), creature);
+			if (it == creatures->end())
+				return;
 
 			g_game.clearSpectatorCache();
 			creatures->erase(it);
 			--thingCount;
 		}
-#ifdef __DEBUG_MOVESYS__
-		else
-			std::clog << "[Failure - Tile::__removeThing] creature not found" << std::endl;
-#endif
-
 		return;
 	}
 
 	Item* item = thing->getItem();
-	if(!item)
-	{
-#ifdef __DEBUG_MOVESYS__
-		std::clog << "[Failure - Tile::__removeThing] item == NULL" << std::endl;
-#endif
-		return/* RET_NOTPOSSIBLE*/;
-	}
+	if (!item)
+		return;
 
 	int32_t index = __getIndexOfThing(item);
-	if(index == -1)
-	{
-#ifdef __DEBUG_MOVESYS__
-		std::clog << "[Failure - Tile::__removeThing] index == -1" << std::endl;
-#endif
-		return/* RET_NOTPOSSIBLE*/;
-	}
+	if (index == -1)
+		return;
 
-	if(item == ground)
+	if (item == ground)
 	{
 		const SpectatorVec& list = g_game.getSpectators(pos);
 		std::vector<int32_t> oldStackposVector;
 
-		Player* tmpPlayer = NULL;
-		for(SpectatorVec::const_iterator it = list.begin(); it != list.end(); ++it)
+		for (Creature* spectator : list)
 		{
-			if((tmpPlayer = (*it)->getPlayer()))
+			if (Player* tmpPlayer = spectator->getPlayer())
 				oldStackposVector.push_back(getClientIndexOfThing(tmpPlayer, ground));
 		}
 
-#ifdef __GROUND_CACHE__
-		std::map<Item*, int32_t>::iterator it = g_game.grounds.find(ground);
-		bool erase = it == g_game.grounds.end();
-		if(!erase)
-		{
-			it->second--;
-			erase = it->second < 1;
-			if(erase)
-				g_game.grounds.erase(it);
-		}
-
-		if(erase)
-		{
-#endif
-			ground->setParent(NULL);
-			g_game.freeThing(ground);
-#ifdef __GROUND_CACHE__
-		}
-#endif
-
-		ground = NULL;
+		ground->setParent(nullptr);
+		g_game.freeThing(ground);
+		ground = nullptr;
 		--thingCount;
 
 		onRemoveTileItem(list, oldStackposVector, item);
-		return/* RET_NOERROR*/;
+		return;
 	}
 
 	TileItemVector* items = getItemList();
-	if(!items)
+	if (!items)
 		return;
 
-	if(item->isAlwaysOnTop())
+	// REMOVE ALWAYS ON TOP
+	if (item->isAlwaysOnTop())
 	{
-		ItemVector::iterator it = std::find(items->getBeginTopItem(), items->getEndTopItem(), item);
-		if(it != items->end())
+		auto it = std::find(items->getBeginTopItem(), items->getEndTopItem(), item);
+		if (it != items->end())
 		{
 			const SpectatorVec& list = g_game.getSpectators(pos);
 			std::vector<int32_t> oldStackposVector;
 
-			Player* tmpPlayer = NULL;
-			for(SpectatorVec::const_iterator iit = list.begin(); iit != list.end(); ++iit)
+			for (Creature* spectator : list)
 			{
-				if((tmpPlayer = (*iit)->getPlayer()))
+				if (Player* tmpPlayer = spectator->getPlayer())
 					oldStackposVector.push_back(getClientIndexOfThing(tmpPlayer, item));
 			}
 
-			item->setParent(NULL);
+			item->setParent(nullptr);
 			items->erase(it);
 
 			--thingCount;
 			onRemoveTileItem(list, oldStackposVector, item);
-			return/* RET_NOERROR*/;
+			return;
 		}
 	}
-	else
-	{
-		ItemVector::iterator it = std::find(items->getBeginDownItem(), items->getEndDownItem(), item);
-		if(it != items->end())
-		{
-			if(item->isStackable() && count != item->getItemCount())
-			{
-				uint8_t newCount = (uint8_t)std::max((int32_t)0, (int32_t)(item->getItemCount() - count));
-				updateTileFlags(item, true);
 
+	// REMOVE DOWN ITEMS
+	{
+		auto it = std::find(items->getBeginDownItem(), items->getEndDownItem(), item);
+		if (it != items->end())
+		{
+			if (item->isStackable() && count != item->getItemCount())
+			{
+				uint8_t newCount = static_cast<uint8_t>(std::max<int32_t>(0, item->getItemCount() - count));
+
+				updateTileFlags(item, true);
 				item->setItemCount(newCount);
 				updateTileFlags(item, false);
 
-				const ItemType& it = Item::items[item->getID()];
-				onUpdateTileItem(item, it, item, it);
+				const ItemType& iType = Item::items[item->getID()];
+				onUpdateTileItem(item, iType, item, iType);
+				return;
 			}
-			else
+
+			const SpectatorVec& list = g_game.getSpectators(pos);
+			std::vector<int32_t> oldStackposVector;
+
+			for (Creature* spectator : list)
 			{
-				const SpectatorVec& list = g_game.getSpectators(pos);
-				std::vector<int32_t> oldStackposVector;
-
-				Player* tmpPlayer = NULL;
-				for(SpectatorVec::const_iterator iit = list.begin(); iit != list.end(); ++iit)
-				{
-					if((tmpPlayer = (*iit)->getPlayer()))
-						oldStackposVector.push_back(getClientIndexOfThing(tmpPlayer, item));
-				}
-
-				item->setParent(NULL);
-				items->erase(it);
-
-				--items->downItemCount;
-				--thingCount;
-				onRemoveTileItem(list, oldStackposVector, item);
+				if (Player* tmpPlayer = spectator->getPlayer())
+					oldStackposVector.push_back(getClientIndexOfThing(tmpPlayer, item));
 			}
 
-			return/* RET_NOERROR*/;
+			updateTileFlags(item, true);
+
+			item->setParent(nullptr);
+			items->erase(it);
+			items->removeDownItem();
+
+			--thingCount;
+
+			onRemoveTileItem(list, oldStackposVector, item);
+			return;
 		}
 	}
-#ifdef __DEBUG_MOVESYS__
-
-	std::clog << "[Failure - Tile::__removeThing] thing not found" << std::endl;
-#endif
 }
 
 int32_t Tile::getClientIndexOfThing(const Player* player, const Thing* thing) const
 {
-	if(ground && ground == thing)
+	if (ground && ground == thing)
 		return 0;
 
 	int32_t n = 0;
-	if(!ground)
-		n--;
+	if (!ground)
+		--n;
 
 	const TileItemVector* items = getItemList();
-	if(items)
+	if (items)
 	{
-		if(thing && thing->getItem())
+		if (thing && thing->getItem())
 		{
-			for(ItemVector::const_iterator it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
+			for (auto it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
 			{
 				++n;
-				if((*it) == thing)
+				if (*it == thing)
 					return n;
 			}
 		}
 		else
+		{
 			n += items->getTopItemCount();
+		}
 	}
 
-	if(const CreatureVector* creatures = getCreatures())
+	if (const CreatureVector* creatures = getCreatures())
 	{
 		int32_t visible = 0;
-		for(CreatureVector::const_iterator it = creatures->begin(); it != creatures->end(); ++it)
+		for (auto it : *creatures)
 		{
-			if(player->canSeeCreature(*it))
+			if (player->canSeeCreature(it))
 				++visible;
 		}
 
@@ -1474,18 +1534,18 @@ int32_t Tile::getClientIndexOfThing(const Player* player, const Thing* thing) co
 		int32_t slotsForCreatures = std::max<int32_t>(0, 9 - n - downItemSlot);
 		int32_t skip = std::max<int32_t>(0, visible - slotsForCreatures);
 
-		for(CreatureVector::const_reverse_iterator cit = creatures->rbegin(); cit != creatures->rend(); ++cit)
+		for (auto cit = creatures->rbegin(); cit != creatures->rend(); ++cit)
 		{
-			if((*cit) == thing)
+			if (*cit == thing)
 			{
-				if(skip > 0 && player->canSeeCreature(*cit))
+				if (skip > 0 && player->canSeeCreature(*cit))
 					return -1;
 				return ++n;
 			}
 
-			if(player->canSeeCreature(*cit))
+			if (player->canSeeCreature(*cit))
 			{
-				if(skip > 0)
+				if (skip > 0)
 					--skip;
 				else
 					++n;
@@ -1493,19 +1553,21 @@ int32_t Tile::getClientIndexOfThing(const Player* player, const Thing* thing) co
 		}
 	}
 
-	if(items)
+	if (items)
 	{
-		if(thing && thing->getItem())
+		if (thing && thing->getItem())
 		{
-			for(ItemVector::const_iterator it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
+			for (auto it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
 			{
 				++n;
-				if((*it) == thing)
+				if (*it == thing)
 					return n;
 			}
 		}
 		else
+		{
 			n += items->getDownItemCount();
+		}
 	}
 
 	return -1;
@@ -1513,73 +1575,80 @@ int32_t Tile::getClientIndexOfThing(const Player* player, const Thing* thing) co
 
 int32_t Tile::__getIndexOfThing(const Thing* thing) const
 {
-	if(ground && ground == thing)
+	if (ground && ground == thing)
 		return 0;
 
 	int32_t n = 0;
-	if(!ground)
-		n--;
+	if (!ground)
+		--n;
 
 	const TileItemVector* items = getItemList();
-	if(items)
+	if (items)
 	{
-		if(thing && thing->getItem())
+		if (thing && thing->getItem())
 		{
-			for(ItemVector::const_iterator it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
+			for (auto it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
 			{
 				++n;
-				if((*it) == thing)
+				if (*it == thing)
 					return n;
 			}
 		}
 		else
+		{
 			n += items->getTopItemCount();
+		}
 	}
 
-	if(const CreatureVector* creatures = getCreatures())
+	if (const CreatureVector* creatures = getCreatures())
 	{
-		if(thing && thing->getCreature())
+		if (thing && thing->getCreature())
 		{
-			for(CreatureVector::const_iterator cit = creatures->begin(); cit != creatures->end(); ++cit)
+			for (auto cit : *creatures)
 			{
 				++n;
-				if((*cit) == thing)
+				if (cit == thing)
 					return n;
 			}
 		}
 		else
-			n += creatures->size();
+		{
+			n += static_cast<int32_t>(creatures->size());
+		}
 	}
 
-	if(items)
+	if (items)
 	{
-		if(thing && thing->getItem())
+		if (thing && thing->getItem())
 		{
-			for(ItemVector::const_iterator it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
+			for (auto it = items->getBeginDownItem(); it != items->getEndDownItem(); ++it)
 			{
 				++n;
-				if((*it) == thing)
+				if (*it == thing)
 					return n;
 			}
 		}
 		else
+		{
 			n += items->getDownItemCount();
+		}
 	}
 
 	return -1;
 }
 
-uint32_t Tile::__getItemTypeCount(uint16_t itemId, int32_t subType /*= -1*/) const
+uint32_t Tile::__getItemTypeCount(uint16_t itemId, int32_t subType) const
 {
 	const TileItemVector* items = getItemList();
-	if(!items)
+	if (!items)
 		return 0;
 
 	uint32_t count = 0;
-	for(ItemVector::const_iterator it = items->begin(); it != items->end(); ++it)
+
+	for (Item* it : *items)
 	{
-		if((*it)->getID() == itemId)
-			count += Item::countByType(*it, subType);
+		if (it->getID() == itemId)
+			count += Item::countByType(it, subType);
 	}
 
 	return count;
@@ -1587,109 +1656,103 @@ uint32_t Tile::__getItemTypeCount(uint16_t itemId, int32_t subType /*= -1*/) con
 
 Thing* Tile::__getThing(uint32_t index) const
 {
-	if(ground)
+	if (ground)
 	{
-		if(!index)
+		if (index == 0)
 			return ground;
 
 		--index;
 	}
 
 	const TileItemVector* items = getItemList();
-	if(items)
+
+	if (items)
 	{
-		uint32_t topItemSize = items->getTopItemCount();
-		if(index < topItemSize)
+		const uint32_t topCount = items->getTopItemCount();
+
+		if (index < topCount)
 			return items->at(items->downItemCount + index);
 
-		index -= topItemSize;
+		index -= topCount;
 	}
 
-	if(const CreatureVector* creatures = getCreatures())
+	if (const CreatureVector* creatures = getCreatures())
 	{
-		if(index < (uint32_t)creatures->size())
+		if (index < creatures->size())
 			return creatures->at(index);
 
-		index -= (uint32_t)creatures->size();
+		index -= creatures->size();
 	}
 
-	if(items && index < items->getDownItemCount())
+	if (items && index < items->getDownItemCount())
 		return items->at(index);
 
-	return NULL;
+	return nullptr;
 }
 
-void Tile::postAddNotification(Creature* actor, Thing* thing, const Cylinder* oldParent,
-	int32_t index, CylinderLink_t link/* = LINK_OWNER*/)
+void Tile::postAddNotification(
+	Creature* actor, Thing* thing, const Cylinder* oldParent, int32_t index, CylinderLink_t link /* = LINK_OWNER*/)
 {
-
 	SpectatorVec list;
 	g_game.getSpectators(list, pos, true, true);
-	for (Creature* spectator : list) {
-		spectator->getPlayer()->postAddNotification(actor, thing, oldParent, index, LINK_NEAR);
+
+	for (Creature* spectator : list)
+	{
+		if (Player* player = spectator->getPlayer())
+			player->postAddNotification(actor, thing, oldParent, index, LINK_NEAR);
 	}
 
-	//add a reference to this item, it may be deleted after being added (mailbox for example)
 	thing->addRef();
-	if(link == LINK_OWNER)
-	{
-		//calling movement scripts
-		if(Creature* creature = thing->getCreature())
-		{
-			const Tile* fromTile = NULL;
-			if(oldParent)
-				fromTile = oldParent->getTile();
 
+	if (link == LINK_OWNER)
+	{
+		if (Creature* creature = thing->getCreature())
+		{
+			const Tile* fromTile = oldParent ? oldParent->getTile() : nullptr;
 			g_moveEvents->onCreatureMove(actor, creature, fromTile, this, true);
 		}
-		else if(Item* item = thing->getItem())
+		else if (Item* item = thing->getItem())
 		{
 			g_moveEvents->onAddTileItem(this, item);
 			g_moveEvents->onItemMove(actor, item, this, true);
 		}
 
-		if(hasFlag(TILESTATE_TELEPORT))
+		if (hasFlag(TILESTATE_TELEPORT))
 		{
-			if(Teleport* teleport = getTeleportItem())
-				teleport->__addThing(actor, thing);
+			if (Teleport* tp = getTeleportItem())
+				tp->__addThing(actor, thing);
 		}
-		else if(hasFlag(TILESTATE_TRASHHOLDER))
+		else if (hasFlag(TILESTATE_TRASHHOLDER))
 		{
-			if(TrashHolder* trashHolder = getTrashHolder())
-				trashHolder->__addThing(actor, thing);
-		}
-		else if(hasFlag(TILESTATE_MAILBOX))
-		{
-			if(Mailbox* mailbox = getMailbox())
-				mailbox->__addThing(actor, thing);
+			if (TrashHolder* th = getTrashHolder())
+				th->__addThing(actor, thing);
 		}
 	}
 
-	//release the reference to this item onces we are finished
 	g_game.freeThing(thing);
 }
 
-void Tile::postRemoveNotification(Creature* actor, Thing* thing, const Cylinder* newParent,
-	int32_t index, bool isCompleteRemoval, CylinderLink_t/* link = LINK_OWNER*/)
+void Tile::postRemoveNotification(
+	Creature* actor, Thing* thing, const Cylinder* newParent, int32_t index, bool isCompleteRemoval, CylinderLink_t /* link = LINK_OWNER*/)
 {
 	SpectatorVec list;
 	g_game.getSpectators(list, pos, true, true);
-	if (/*isCompleteRemoval && */thingCount > 8)
+
+	if (thingCount > 8)
 		onUpdateTile();
 
-	for (Creature* spectator : list) {
-		spectator->getPlayer()->postRemoveNotification(actor, thing, newParent, index, isCompleteRemoval, LINK_NEAR);
-	}
-	//calling movement scripts
-	if(Creature* creature = thing->getCreature())
+	for (Creature* spectator : list)
 	{
-		const Tile* toTile = NULL;
-		if(newParent)
-			toTile = newParent->getTile();
+		if (Player* player = spectator->getPlayer())
+			player->postRemoveNotification(actor, thing, newParent, index, isCompleteRemoval, LINK_NEAR);
+	}
 
+	if (Creature* creature = thing->getCreature())
+	{
+		const Tile* toTile = newParent ? newParent->getTile() : nullptr;
 		g_moveEvents->onCreatureMove(actor, creature, this, toTile, false);
 	}
-	else if(Item* item = thing->getItem())
+	else if (Item* item = thing->getItem())
 	{
 		g_moveEvents->onRemoveTileItem(this, item);
 		g_moveEvents->onItemMove(actor, item, this, false);
@@ -1699,7 +1762,8 @@ void Tile::postRemoveNotification(Creature* actor, Thing* thing, const Cylinder*
 void Tile::__internalAddThing(uint32_t, Thing* thing)
 {
 	thing->setParent(this);
-	if(Creature* creature = thing->getCreature())
+
+	if (Creature* creature = thing->getCreature())
 	{
 		g_game.clearSpectatorCache();
 		CreatureVector* creatures = makeCreatures();
@@ -1710,37 +1774,39 @@ void Tile::__internalAddThing(uint32_t, Thing* thing)
 	}
 
 	Item* item = thing->getItem();
-	if(!item)
+	if (!item)
 		return;
 
 	TileItemVector* items = makeItemList();
-	if(items && items->size() >= 0xFFFF)
-		return/* RET_NOTPOSSIBLE*/;
+	if (items && items->size() >= 0xFFFF)
+		return;
 
-	if(item->isGroundTile())
+	if (item->isGroundTile())
 	{
-		if(!ground)
+		if (!ground)
 		{
 			ground = item;
 			++thingCount;
 		}
 	}
-	else if(item->isAlwaysOnTop())
+	else if (item->isAlwaysOnTop())
 	{
-		bool isInserted = false;
-		for(ItemVector::iterator it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
+		bool inserted = false;
+		const ItemType& newType = Item::items[item->getID()];
+
+		for (auto it = items->getBeginTopItem(); it != items->getEndTopItem(); ++it)
 		{
-			if(Item::items[(*it)->getID()].alwaysOnTopOrder <= Item::items[item->getID()].alwaysOnTopOrder)
-				continue;
-
-			items->insert(it, item);
-			++thingCount;
-
-			isInserted = true;
-			break;
+			const ItemType& curType = Item::items[(*it)->getID()];
+			if (curType.alwaysOnTopOrder > newType.alwaysOnTopOrder)
+			{
+				items->insert(it, item);
+				++thingCount;
+				inserted = true;
+				break;
+			}
 		}
 
-		if(!isInserted)
+		if (!inserted)
 		{
 			items->push_back(item);
 			++thingCount;
@@ -1758,188 +1824,192 @@ void Tile::__internalAddThing(uint32_t, Thing* thing)
 
 void Tile::updateTileFlags(Item* item, bool remove)
 {
-	if(!remove)
+	if (!remove)
 	{
-		if(!hasFlag(TILESTATE_FLOORCHANGE))
+		if (!hasFlag(TILESTATE_FLOORCHANGE))
 		{
-			if(item->floorChange(CHANGE_DOWN))
+			if (item->floorChange(CHANGE_DOWN))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_DOWN);
 			}
-
-			if(item->floorChange(CHANGE_NORTH))
+			if (item->floorChange(CHANGE_NORTH))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_NORTH);
 			}
-
-			if(item->floorChange(CHANGE_SOUTH))
+			if (item->floorChange(CHANGE_SOUTH))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_SOUTH);
 			}
-
-			if(item->floorChange(CHANGE_EAST))
+			if (item->floorChange(CHANGE_EAST))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_EAST);
 			}
-
-			if(item->floorChange(CHANGE_WEST))
+			if (item->floorChange(CHANGE_WEST))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_WEST);
 			}
-
-			if(item->floorChange(CHANGE_NORTH_EX))
+			if (item->floorChange(CHANGE_NORTH_EX))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_NORTH_EX);
 			}
-
-			if(item->floorChange(CHANGE_SOUTH_EX))
+			if (item->floorChange(CHANGE_SOUTH_EX))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_SOUTH_EX);
 			}
-
-			if(item->floorChange(CHANGE_EAST_EX))
+			if (item->floorChange(CHANGE_EAST_EX))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_EAST_EX);
 			}
-
-			if(item->floorChange(CHANGE_WEST_EX))
+			if (item->floorChange(CHANGE_WEST_EX))
 			{
 				setFlag(TILESTATE_FLOORCHANGE);
 				setFlag(TILESTATE_FLOORCHANGE_WEST_EX);
 			}
 		}
 
-		if(item->getTeleport())
+		if (item->getTeleport())
 			setFlag(TILESTATE_TELEPORT);
-
-		if(item->getMagicField())
+		if (item->getMagicField())
 			setFlag(TILESTATE_MAGICFIELD);
-
-		if(item->getMailbox())
+		if (item->getMailbox())
 			setFlag(TILESTATE_MAILBOX);
-
-		if(item->getTrashHolder())
+		if (item->getTrashHolder())
 			setFlag(TILESTATE_TRASHHOLDER);
-
-		if(item->getBed())
+		if (item->getBed())
 			setFlag(TILESTATE_BED);
-
-		if(item->getContainer() && item->getContainer()->getDepot())
+		if (item->getContainer() && item->getContainer()->getDepot())
 			setFlag(TILESTATE_DEPOT);
 
-		if(item->hasProperty(BLOCKSOLID))
+		if (item->hasProperty(BLOCKSOLID))
 			setFlag(TILESTATE_BLOCKSOLID);
-
-		if(item->hasProperty(IMMOVABLEBLOCKSOLID))
+		if (item->hasProperty(IMMOVABLEBLOCKSOLID))
 			setFlag(TILESTATE_IMMOVABLEBLOCKSOLID);
-
-		if(item->hasProperty(BLOCKPATH))
+		if (item->hasProperty(BLOCKPATH))
 			setFlag(TILESTATE_BLOCKPATH);
-
-		if(item->hasProperty(NOFIELDBLOCKPATH))
+		if (item->hasProperty(NOFIELDBLOCKPATH))
 			setFlag(TILESTATE_NOFIELDBLOCKPATH);
-
-		if(item->hasProperty(IMMOVABLENOFIELDBLOCKPATH))
+		if (item->hasProperty(IMMOVABLENOFIELDBLOCKPATH))
 			setFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH);
 	}
 	else
 	{
-		if(item->floorChange(CHANGE_DOWN))
+		if (item->floorChange(CHANGE_DOWN))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_DOWN);
 		}
-
-		if(item->floorChange(CHANGE_NORTH))
+		if (item->floorChange(CHANGE_NORTH))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_NORTH);
 		}
-
-		if(item->floorChange(CHANGE_SOUTH))
+		if (item->floorChange(CHANGE_SOUTH))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_SOUTH);
 		}
-
-		if(item->floorChange(CHANGE_EAST))
+		if (item->floorChange(CHANGE_EAST))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_EAST);
 		}
-
-		if(item->floorChange(CHANGE_WEST))
+		if (item->floorChange(CHANGE_WEST))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_WEST);
 		}
-
-		if(item->floorChange(CHANGE_NORTH_EX))
+		if (item->floorChange(CHANGE_NORTH_EX))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_NORTH_EX);
 		}
-
-		if(item->floorChange(CHANGE_SOUTH_EX))
+		if (item->floorChange(CHANGE_SOUTH_EX))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_SOUTH_EX);
 		}
-
-		if(item->floorChange(CHANGE_EAST_EX))
+		if (item->floorChange(CHANGE_EAST_EX))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_EAST_EX);
 		}
-
-		if(item->floorChange(CHANGE_WEST_EX))
+		if (item->floorChange(CHANGE_WEST_EX))
 		{
 			resetFlag(TILESTATE_FLOORCHANGE);
 			resetFlag(TILESTATE_FLOORCHANGE_WEST_EX);
 		}
 
-		if(item->getTeleport())
+		if (item->getTeleport())
 			resetFlag(TILESTATE_TELEPORT);
+		if (item->getMagicField())
+		{
+			bool hasMagicField = ground && ground != item && ground->getMagicField();
+			const TileItemVector* tileItems = getItemList();
+			if (!hasMagicField && tileItems)
+			{
+				for (Item* tileItem : *tileItems)
+				{
+					if (tileItem != item && tileItem->getMagicField())
+					{
+						hasMagicField = true;
+						break;
+					}
+				}
+			}
 
-		if(item->getMagicField())
-			resetFlag(TILESTATE_MAGICFIELD);
-
-		if(item->getMailbox())
+			if (!hasMagicField)
+				resetFlag(TILESTATE_MAGICFIELD);
+		}
+		if (item->getMailbox())
 			resetFlag(TILESTATE_MAILBOX);
+		if (item->getTrashHolder())
+		{
+			bool hasTrashHolder = ground && ground != item && ground->getTrashHolder();
+			const TileItemVector* tileItems = getItemList();
+			if (!hasTrashHolder && tileItems)
+			{
+				for (Item* tileItem : *tileItems)
+				{
+					if (tileItem != item && tileItem->getTrashHolder())
+					{
+						hasTrashHolder = true;
+						break;
+					}
+				}
+			}
 
-		if(item->getTrashHolder())
-			resetFlag(TILESTATE_TRASHHOLDER);
-
-		if(item->getBed())
+			if (!hasTrashHolder)
+				resetFlag(TILESTATE_TRASHHOLDER);
+		}
+		if (item->getBed())
 			resetFlag(TILESTATE_BED);
-
-		if(item->getContainer() && item->getContainer()->getDepot())
+		if (item->getContainer() && item->getContainer()->getDepot())
 			resetFlag(TILESTATE_DEPOT);
 
-		if(item->hasProperty(BLOCKSOLID) && !hasProperty(item, BLOCKSOLID))
+		if (item->hasProperty(BLOCKSOLID) && !hasProperty(item, BLOCKSOLID))
 			resetFlag(TILESTATE_BLOCKSOLID);
 
-		if(item->hasProperty(IMMOVABLEBLOCKSOLID) && !hasProperty(item, IMMOVABLEBLOCKSOLID))
+		if (item->hasProperty(IMMOVABLEBLOCKSOLID) && !hasProperty(item, IMMOVABLEBLOCKSOLID))
 			resetFlag(TILESTATE_IMMOVABLEBLOCKSOLID);
 
-		if(item->hasProperty(BLOCKPATH) && !hasProperty(item, BLOCKPATH))
+		if (item->hasProperty(BLOCKPATH) && !hasProperty(item, BLOCKPATH))
 			resetFlag(TILESTATE_BLOCKPATH);
 
-		if(item->hasProperty(NOFIELDBLOCKPATH) && !hasProperty(item, NOFIELDBLOCKPATH))
+		if (item->hasProperty(NOFIELDBLOCKPATH) && !hasProperty(item, NOFIELDBLOCKPATH))
 			resetFlag(TILESTATE_NOFIELDBLOCKPATH);
 
-		if(item->hasProperty(IMMOVABLEBLOCKPATH) && !hasProperty(item, IMMOVABLEBLOCKPATH))
+		if (item->hasProperty(IMMOVABLEBLOCKPATH) && !hasProperty(item, IMMOVABLEBLOCKPATH))
 			resetFlag(TILESTATE_IMMOVABLEBLOCKPATH);
 
-		if(item->hasProperty(IMMOVABLENOFIELDBLOCKPATH) && !hasProperty(item, IMMOVABLENOFIELDBLOCKPATH))
+		if (item->hasProperty(IMMOVABLENOFIELDBLOCKPATH) && !hasProperty(item, IMMOVABLENOFIELDBLOCKPATH))
 			resetFlag(TILESTATE_IMMOVABLENOFIELDBLOCKPATH);
 	}
 }

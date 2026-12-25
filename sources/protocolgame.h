@@ -1,24 +1,20 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ProtocolGame: Handles gameplay communication such as movement, combat,
+ * inventory, containers, map description, creature updates, and logout/login.
+ */
 
-#ifndef __PROTOCOLGAME__
-#define __PROTOCOLGAME__
+#ifndef OTX_PROTOCOLGAME_H
+#define OTX_PROTOCOLGAME_H
 
 #include <unordered_set>
+#include <memory>
+#include <list>
+#include <string>
 
 #include "otsystem.h"
 #include "enums.h"
@@ -40,21 +36,28 @@ class Spectators;
 
 extern Game g_game;
 
-typedef std::list<std::pair<uint16_t, std::string> > ChannelsList;
+using ChannelsList = std::list<std::pair<uint16_t, std::string>>;
 
 class ProtocolGame;
-typedef std::shared_ptr<ProtocolGame> ProtocolGame_ptr;
+using ProtocolGame_ptr = std::shared_ptr<ProtocolGame>;
 
 class ProtocolGame : public Protocol
 {
 	public:
-		// static protocol information
-		enum {server_sends_first = true};
-		enum {protocol_identifier = 0}; // Not required as we send first
-		enum {use_checksum = true};
-		static const char* protocol_name() {
-			return "gameworld protocol";
-		}
+		enum
+		{
+			server_sends_first = true
+		};
+		enum
+		{
+			protocol_identifier = 0
+		};
+		enum
+		{
+			use_checksum = true
+		};
+
+		static const char* protocol_name() { return "gameworld protocol"; }
 
 		time_t lastCastMsg;
 
@@ -62,55 +65,68 @@ class ProtocolGame : public Protocol
 		static uint32_t protocolGameCount;
 #endif
 
-		ProtocolGame(Connection_ptr connection): Protocol(connection)
+		explicit ProtocolGame(Connection_ptr protocolConnection)
+			: Protocol(std::move(protocolConnection)), lastCastMsg(0), player(nullptr), eventConnect(0), m_packetCount(0), m_packetTime(0),
+			naviexhaust(0), m_debugAssertSent(false), acceptPackets(false), m_spectator(false)
 		{
-			lastCastMsg = 0;
 #ifdef __ENABLE_SERVER_DIAGNOSTIC__
-			protocolGameCount++;
+			++protocolGameCount;
 #endif
-			player = NULL;
-			eventConnect = m_packetCount = m_packetTime = naviexhaust = 0;
-			m_debugAssertSent = acceptPackets = m_spectator = false;
 		}
+
 		virtual ~ProtocolGame()
 		{
 #ifdef __ENABLE_SERVER_DIAGNOSTIC__
-			protocolGameCount--;
+			--protocolGameCount;
 #endif
 		}
 
 		std::string generateRandomName(int length);
 
 		void spectate(const std::string& name, const std::string& password);
-		void login(const std::string& name, uint32_t id, const std::string& password,
-			OperatingSystem_t operatingSystem, uint16_t version, bool gamemaster);
+		void login(const std::string& name, uint32_t id, const std::string& password, OperatingSystem_t operatingSystem, uint16_t version,
+			bool gamemaster);
 		bool logout(bool displayEffect, bool forceLogout);
 		void chat(uint16_t channelId);
 
 		void setPlayer(Player* p);
-		Player* getPlayer() const {return player;}
+		Player* getPlayer() const { return player; }
 
 		void sendSpectatorAppear(Player* p);
 		void castNavigation(uint16_t direction);
 		bool canWatch(Player* foundPlayer) const;
 
-		// Telescope/spy
 		void telescopeGo(std::string playername, uint16_t guid);
 		void telescopeBack(bool lostConnection);
 		void sendCastList();
 
 	private:
-		ProtocolGame_ptr getThis() {
-			return std::static_pointer_cast<ProtocolGame>(shared_from_this());
+		ProtocolGame_ptr getThis() { return std::static_pointer_cast<ProtocolGame>(shared_from_this()); }
+
+		void addProtocolTask(std::function<void(ProtocolGame&)> task)
+		{
+			std::weak_ptr<ProtocolGame> weak = getThis();
+			auto runProtocolTask = [weak, task = std::move(task)]()
+			{
+				if (auto protocol = weak.lock())
+				{
+					if (!protocol->released)
+						task(*protocol);
+				}
+			};
+			g_dispatcher.addTask(createTask(std::move(runProtocolTask)));
 		}
 
 		template <typename Callable, typename... Args>
-		void addNewGameTask(Callable function, const std::string& function_str, const std::string& extra_info, Args&&... args) {
+		void addNewGameTask(Callable function, const std::string& function_str, const std::string& extra_info, Args&&... args)
+		{
 			g_dispatcher.addTask(createNewTask(std::bind(function, &g_game, std::forward<Args>(args)...), function_str, extra_info));
 		}
 
 		template <typename Callable, typename... Args>
-		void addNewGameTaskTimed(uint32_t delay, Callable function, const std::string& function_str, const std::string& extra_info, Args&&... args) {
+		void addNewGameTaskTimed(uint32_t delay, Callable function, const std::string& function_str, const std::string& extra_info,
+			Args&&... args)
+		{
 			g_dispatcher.addTask(createNewTask(delay, std::bind(function, &g_game, std::forward<Args>(args)...), function_str, extra_info));
 		}
 
@@ -127,12 +143,11 @@ class ProtocolGame : public Protocol
 		bool canSee(const Creature*) const;
 		bool canSee(const Position& pos) const;
 
-		virtual void onConnect();
-		virtual void onRecvFirstMessage(NetworkMessage& msg);
+		void onConnect() override;
+		void onRecvFirstMessage(NetworkMessage& msg) override;
 
-		virtual void parsePacket(NetworkMessage& msg);
+		void parsePacket(NetworkMessage& msg) override;
 
-		//Parse methods
 		void parseTelescopeBack(bool lostConnection);
 		void parseLogout(NetworkMessage& msg);
 		void parseCancelWalk(NetworkMessage& msg);
@@ -182,19 +197,16 @@ class ProtocolGame : public Protocol
 		void parseLeaveParty(NetworkMessage& msg);
 		void parseSharePartyExperience(NetworkMessage& msg);
 
-		//trade methods
 		void parseRequestTrade(NetworkMessage& msg);
 		void parseLookInTrade(NetworkMessage& msg);
 		void parseAcceptTrade(NetworkMessage& msg);
 		void parseCloseTrade();
 
-		//VIP methods
 		void parseAddVip(NetworkMessage& msg);
 		void parseRemoveVip(NetworkMessage& msg);
 
 		void parseRotateItem(NetworkMessage& msg);
 
-		//Channel tabs
 		void parseCreatePrivateChannel(NetworkMessage& msg);
 		void parseChannelInvite(NetworkMessage& msg);
 		void parseChannelExclude(NetworkMessage& msg);
@@ -204,13 +216,11 @@ class ProtocolGame : public Protocol
 		void parseCloseChannel(NetworkMessage& msg);
 		void parseCloseNpc(NetworkMessage& msg);
 
-		//rule violation
 		void parseViolationReport(NetworkMessage& msg);
 		void parseProcessRuleViolation(NetworkMessage& msg);
 		void parseCloseRuleViolation(NetworkMessage& msg);
 		void parseCancelRuleViolation(NetworkMessage& msg);
 
-		//Send functions
 		void sendChannelMessage(std::string author, std::string text, MessageClasses type, uint16_t channel);
 		void sendClosePrivate(uint16_t channelId);
 		void sendCreatePrivateChannel(uint16_t channelId, const std::string& channelName);
@@ -235,28 +245,26 @@ class ProtocolGame : public Protocol
 #else
 		void sendMagicEffect(const Position& pos, uint8_t type);
 #endif
-
 		void sendAnimatedText(const Position& pos, uint8_t color, std::string text);
 		void sendCreatureHealth(const Creature* creature);
 		void sendSkills();
 		void sendPing();
 		void sendCreatureTurn(const Creature* creature, int16_t stackpos);
 		void sendCreatureSay(const Creature* creature, MessageClasses type, const std::string& text, Position* pos, uint32_t statementId);
-		void sendCreatureChannelSay(const Creature* creature, MessageClasses type, const std::string& text, uint16_t channelId, uint32_t statementId);
+		void sendCreatureChannelSay(const Creature* creature, MessageClasses type, const std::string& text, uint16_t channelId,
+			uint32_t statementId);
 
 		void sendCancel(const std::string& message);
 		void sendCancelWalk();
 		void sendChangeSpeed(const Creature* creature, uint32_t speed);
 
-		//SendProgressbar OTCv8 features
 		void sendProgressbar(const Creature* creature, uint32_t duration, bool ltr = true);
 
 		void sendCancelTarget();
 		void sendCreatureOutfit(const Creature* creature, const Outfit_t& outfit);
 		void sendStats();
 		void sendTextMessage(MessageClasses mclass, const std::string& message);
-		void sendStatsMessage(MessageClasses mclass, const std::string& message,
-			Position pos, MessageDetails* details = NULL);
+		void sendStatsMessage(MessageClasses mclass, const std::string& message, Position pos, MessageDetails* details = nullptr);
 		void sendReLoginWindow();
 
 		void sendTutorial(uint8_t tutorialId);
@@ -264,7 +272,7 @@ class ProtocolGame : public Protocol
 
 		void sendCreatureSkull(const Creature* creature);
 		void sendCreatureShield(const Creature* creature);
-		void sendCreatureEmblem(const Creature* creature) {reloadCreature(creature);}
+		void sendCreatureEmblem(const Creature* creature) { reloadCreature(creature); }
 		void sendCreatureWalkthrough(const Creature* creature, bool walkthrough);
 
 		void sendShop(Npc* npc, const ShopInfoList& shop);
@@ -289,18 +297,17 @@ class ProtocolGame : public Protocol
 
 		void sendCreatureSquare(const Creature* creature, uint8_t color);
 
-		//tiles
 		void sendAddTileItem(const Tile* tile, const Position& pos, uint32_t stackpos, const Item* item);
 		void sendUpdateTileItem(const Tile* tile, const Position& pos, uint32_t stackpos, const Item* item);
 		void sendRemoveTileItem(const Tile* tile, const Position& pos, uint32_t stackpos);
 		void sendUpdateTile(const Tile* tile, const Position& pos);
 
+		void synchronizeDynamicChannels();
 		void sendAddCreature(const Creature* creature, const Position& pos, uint32_t stackpos);
 		void sendRemoveCreature(const Creature* creature, const Position& pos, uint32_t stackpos);
 		void sendMoveCreature(const Creature* creature, const Tile* newTile, const Position& newPos, uint32_t newStackPos,
 			const Tile* oldTile, const Position& oldPos, uint32_t oldStackpos, bool teleport);
 
-		//containers
 		void sendAddContainerItem(uint8_t cid, const Item* item);
 		void sendUpdateContainerItem(uint8_t cid, uint8_t slot, const Item* item);
 		void sendRemoveContainerItem(uint8_t cid, uint8_t slot);
@@ -308,33 +315,24 @@ class ProtocolGame : public Protocol
 		void sendContainer(uint32_t cid, const Container* container, bool hasParent);
 		void sendCloseContainer(uint32_t cid);
 
-		//inventory
 		void sendAddInventoryItem(slots_t slot, const Item* item);
 		void sendUpdateInventoryItem(slots_t slot, const Item* item);
 		void sendRemoveInventoryItem(slots_t slot);
 
-		//rule violation window
 		void parseViolationWindow(NetworkMessage& msg);
 
-		// help functions
 		void reloadCreature(const Creature* creature);
 
-		//translate a tile to clientreadable format
 		void GetTileDescription(const Tile* tile, OutputMessage_ptr msg);
 
-		//translate a floor to clientreadable format
-		void GetFloorDescription(OutputMessage_ptr msg, int32_t x, int32_t y, int32_t z,
-			int32_t width, int32_t height, int32_t offset, int32_t& skip);
+		void GetFloorDescription(OutputMessage_ptr msg, int32_t x, int32_t y, int32_t z, int32_t width, int32_t height, int32_t offset,
+			int32_t& skip);
 
-		//translate a map area to clientreadable format
-		void GetMapDescription(int32_t x, int32_t y, int32_t z,
-			int32_t width, int32_t height, OutputMessage_ptr msg);
+		void GetMapDescription(int32_t x, int32_t y, int32_t z, int32_t width, int32_t height, OutputMessage_ptr msg);
 
 		void AddMapDescription(OutputMessage_ptr msg, const Position& pos);
-		void AddTextMessage(MessageClasses mclass, const std::string& message,
-			Position* pos = NULL, MessageDetails* details = NULL);
-		void AddAnimatedText(OutputMessage_ptr msg, const Position& pos,
-			uint8_t color, const std::string& text);
+		void AddTextMessage(MessageClasses mclass, const std::string& message, Position* pos = nullptr, MessageDetails* details = nullptr);
+		void AddAnimatedText(OutputMessage_ptr msg, const Position& pos, uint8_t color, const std::string& text);
 
 #ifdef __EXTENDED_MAGIC_EFFECTS__
 		void AddMagicEffect(OutputMessage_ptr msg, const Position& pos, uint16_t type);
@@ -350,37 +348,31 @@ class ProtocolGame : public Protocol
 
 		void AddCreature(OutputMessage_ptr msg, const Creature* creature, bool known, uint32_t remove);
 		void AddPlayerStats(OutputMessage_ptr msg);
-		void AddPlayerStatsNew(OutputMessage_ptr msg);	//make by feetads
-		void AddCreatureSpeak(OutputMessage_ptr msg, const Creature* creature, MessageClasses type,
-			const std::string& text, const uint16_t& channelId, Position* pos, const uint32_t& statementId);
+		void AddPlayerStatsNew(OutputMessage_ptr msg);
+		void AddCreatureSpeak(OutputMessage_ptr msg, const Creature* creature, MessageClasses type, const std::string& text,
+			const uint16_t& channelId, Position* pos, const uint32_t& statementId);
 		void AddCreatureHealth(OutputMessage_ptr msg, const Creature* creature);
 		void AddCreatureOutfit(OutputMessage_ptr msg, const Creature* creature, const Outfit_t& outfit, bool outfitWindow = false);
 		void AddPlayerSkills(OutputMessage_ptr msg);
 		void AddWorldLight(OutputMessage_ptr msg, const LightInfo& lightInfo);
 		void AddCreatureLight(OutputMessage_ptr msg, const Creature* creature);
 
-		//tiles
 		void AddTileItem(OutputMessage_ptr msg, const Position& pos, uint32_t stackpos, const Item* item);
 		void AddTileCreature(OutputMessage_ptr msg, const Position& pos, uint32_t stackpos, const Creature* creature);
 		void UpdateTileItem(OutputMessage_ptr msg, const Position& pos, uint32_t stackpos, const Item* item);
 		void RemoveTileItem(OutputMessage_ptr msg, const Position& pos, uint32_t stackpos);
 
-		void MoveUpCreature(const Creature* creature,
-			const Position& newPos, const Position& oldPos, uint32_t oldStackpos);
-		void MoveDownCreature(const Creature* creature,
-			const Position& newPos, const Position& oldPos, uint32_t oldStackpos);
+		void MoveUpCreature(const Creature* creature, const Position& newPos, const Position& oldPos, uint32_t oldStackpos);
+		void MoveDownCreature(const Creature* creature, const Position& newPos, const Position& oldPos, uint32_t oldStackpos);
 
-		//container
 		void AddContainerItem(OutputMessage_ptr msg, uint8_t cid, const Item* item);
 		void UpdateContainerItem(OutputMessage_ptr msg, uint8_t cid, uint8_t slot, const Item* item);
 		void RemoveContainerItem(OutputMessage_ptr msg, uint8_t cid, uint8_t slot);
 
-		//inventory
 		void AddInventoryItem(OutputMessage_ptr msg, slots_t slot, const Item* item);
 		void UpdateInventoryItem(OutputMessage_ptr msg, slots_t slot, const Item* item);
 		void RemoveInventoryItem(OutputMessage_ptr msg, slots_t slot);
 
-		//shop
 		void AddShopItem(OutputMessage_ptr msg, const ShopInfo& item);
 
 		void parseExtendedOpcode(NetworkMessage& msg);
@@ -388,6 +380,7 @@ class ProtocolGame : public Protocol
 
 		friend class Player;
 		friend class Spectators;
+
 		Player* player;
 
 		uint32_t eventConnect, m_maxSizeCount, m_packetCount, m_packetTime;
@@ -396,5 +389,6 @@ class ProtocolGame : public Protocol
 		std::string twatchername;
 		bool castlistopen = false;
 		bool spy = false;
+		bool released = false;
 };
-#endif
+#endif // OTX_PROTOCOLGAME_H

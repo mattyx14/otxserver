@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Kreebosh the Exile" nameDescription="kreebosh the exile" race="blood" experience="350" speed="270" manacost="0">
-	<health now="880" max="880"/>
+<monster name="Kreebosh the Exile" nameDescription="kreebosh the exile" race="blood" experience="350" speed="334" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="speed"; attacks #4 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #5 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #6 name="drunk"; attacks #7 name="outfit" -->
+	<health now="705" max="705"/>
 	<look type="103" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -12,9 +12,16 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="50"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100"/>
 		<attack name="fire" interval="6000" chance="80" radius="3" min="0" max="-120">
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
@@ -47,7 +54,8 @@
 	<summons maxSummons="2">
 		<summon name="Green Djinn" interval="5000" chance="20"/>
 	</summons>
-	<voices interval="5000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="I bet you wish you weren't here."/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

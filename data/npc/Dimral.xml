@@ -4,7 +4,7 @@
 	<look type="129" head="114" body="119" legs="114" feet="114" corpse="2212"/>
 	<parameters>
 		<parameter key="module_travel" value="1"/>
-		<parameter key="message_greet" value="Hello |PLAYERNAME|. If you don't know where to flow, say {travel}."/>
+		<parameter key="message_greet" value="Hello |PLAYERNAME|. Ask for {travel} to see my destinations and choose a passage."/>
 		<parameter key="travel_destinations" value="varak,331,509,10,50;jorvik,420,256,6,50;"/>
 	</parameters>
 </npc>

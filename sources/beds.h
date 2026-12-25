@@ -1,22 +1,15 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Beds system: player rest mechanics, house integration, and regeneration logic.
+ */
 
-#ifndef __BEDS__
-#define __BEDS__
+#ifndef OTX_BEDS_H
+#define OTX_BEDS_H
+
 #include "item.h"
 
 class House;
@@ -25,22 +18,23 @@ class Player;
 class BedItem : public Item
 {
 	public:
-		BedItem(uint16_t _type): Item(_type), house(NULL) {internalRemoveSleeper();}
+		BedItem(uint16_t _type) : Item(_type), house(nullptr) { internalRemoveSleeper(); }
 		virtual ~BedItem() {}
 
-		virtual BedItem* getBed() {return this;}
-		virtual const BedItem* getBed() const {return this;}
+		virtual BedItem* getBed() { return this; }
+		virtual const BedItem* getBed() const { return this; }
 
 		virtual Attr_ReadValue readAttr(AttrTypes_t attr, PropStream& propStream);
 		virtual bool serializeAttr(PropWriteStream& propWriteStream) const;
+		void onRemoved() override;
 
-		virtual bool canRemove() const {return house != NULL;}
+		virtual bool canRemove() const { return house != nullptr; }
 
-		uint32_t getSleeper() const {return sleeper;}
-		void setSleeper(uint32_t guid) {sleeper = guid;}
+		uint32_t getSleeper() const { return sleeper; }
+		void setSleeper(uint32_t guid) { sleeper = guid; }
 
-		House* getHouse() const {return house;}
-		void setHouse(House* h) {house = h;}
+		House* getHouse() const { return house; }
+		void setHouse(House* h) { house = h; }
 
 		bool canUse(Player* player);
 
@@ -52,7 +46,6 @@ class BedItem : public Item
 	protected:
 		void updateAppearance(const Player* player);
 		void regeneratePlayer(Player* player) const;
-
 		void internalSetSleeper(const Player* player);
 		void internalRemoveSleeper();
 
@@ -71,10 +64,18 @@ class Beds
 		}
 
 		BedItem* getBedBySleeper(uint32_t guid);
-		void setBedSleeper(BedItem* bed, uint32_t guid) {BedSleepersMap[guid] = bed;}
+
+		void setBedSleeper(BedItem* bed, uint32_t guid)
+		{
+			if (guid == 0 || bed == nullptr)
+				BedSleepersMap.erase(guid);
+			else
+				BedSleepersMap[guid] = bed;
+		}
 
 	protected:
-		Beds() {BedSleepersMap.clear();}
+		Beds() { BedSleepersMap.clear(); }
 		std::map<uint32_t, BedItem*> BedSleepersMap;
 };
-#endif
+
+#endif // OTX_BEDS_H

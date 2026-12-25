@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Countess Sorrow" nameDescription="a countess sorrow" race="undead" experience="5150" speed="250" manacost="0">
-	<health now="7200" max="7200"/>
+<monster name="Countess Sorrow" nameDescription="a countess sorrow" race="undead" experience="13000" speed="464" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_MANADRAIN"; attacks #4 name="phantasm drown"; attacks #5 name="drunk"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible"; defenses #3 name="speed" -->
+	<health now="6500" max="6500"/>
 	<look type="241" head="20" corpse="6344"/>
 	<targetchange interval="60000" chance="0"/>
 	<strategy attack="100" defense="0"/>
@@ -8,14 +8,18 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="540"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="70" attack="90" poison="50"/>
@@ -48,4 +52,12 @@
 	<loot>
 		<item id="6536" chance="100000"/><!-- countess sorrow's frozen tear -->
 	</loot>
+	<voices interval="5000" chance="10">
+		<voice sentence="I'm so sorry ... for youuu!"/>
+		<voice sentence="You won't rest in peace! Never ever!"/>
+		<voice sentence="Sleep ... for eternity!"/>
+		<voice sentence="Dreams can come true. As my dream of killing you."/>
+		<voice sentence="You are lost pathetic mortal."/>
+	</voices>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 6536, 6499, 3031, 3035, 5944, 3567, 3312, 3557, 3084, 3049, 3123; existing OTX loot retained where not matched. -->
 </monster>

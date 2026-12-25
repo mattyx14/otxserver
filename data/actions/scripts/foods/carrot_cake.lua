@@ -4,11 +4,11 @@ setConditionParam(condition, CONDITION_PARAM_SKILL_DISTANCE, 10)
 
 function onUse(cid, item, fromPosition, itemEx, toPosition)
 	local food = SPECIAL_FOODS[item.itemid]
-	if(food == nil) then
+	if food == nil then
 		return false
 	end
 
-	if(not doAddCondition(cid, condition)) then
+	if not doAddCondition(cid, condition) then
 		return true
 	end
 

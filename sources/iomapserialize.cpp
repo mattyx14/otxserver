@@ -1,152 +1,213 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * IOMapSerialize system: database-backed persistence for houses and tiles.
+ */
+
 #include "otpch.h"
 #include "iomapserialize.h"
-
 #include "house.h"
 #include "iologindata.h"
-
 #include "configmanager.h"
 #include "game.h"
+
+#include "utils.h"
 
 extern ConfigManager g_config;
 extern Game g_game;
 
+static inline std::string getSerial(Item* item)
+{
+	ItemAttribute::Value value = item->getAttribute("serial");
+	if (auto serial = otx::get<std::string>(&value))
+	{
+		if (!serial->empty())
+			return *serial;
+	}
+
+	item->generateSerial();
+	value = item->getAttribute("serial");
+	if (auto serial = otx::get<std::string>(&value))
+	{
+		if (!serial->empty())
+			return *serial;
+	}
+	std::clog << "[Error - IOMapSerialize::getSerial] Could not generate an item serial." << std::endl;
+	return "";
+}
+
+static void applyStoredSerial(Item* item, const std::string& serial)
+{
+	if (serial.empty())
+		return;
+	bool found = false;
+	const std::string previous = item->getStringAttribute("serial", found);
+	if (found && !previous.empty() && previous != serial)
+		std::clog << "[Warning - IOMapSerialize] Item serial in attributes differs from database column ["
+			<< serial << "]; using the column." << std::endl;
+	item->setAttribute("serial", serial);
+}
+
 bool IOMapSerialize::loadMap(Map* map)
 {
-	std::string config = asLowerCaseString(g_config.getString(ConfigManager::HOUSE_STORAGE));
-	bool result = false;
-	if(config == "binary-tilebased")
-		result = loadMapBinaryTileBased(map);
-	else if(config == "binary")
-		result = loadMapBinary(map);
-	else
-		result = loadMapRelational(map);
-
-	if(!result)
-		return false;
-
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin();
-		it != Houses::getInstance()->getHouseEnd(); ++it)
+	bool result = loadMapRelational(map);
+	if (!result)
 	{
-		if(!it->second->hasSyncFlag(House::HOUSE_SYNC_UPDATE))
+		std::clog << "[Error - IOMapSerialize::loadMap] Failed to load relational map data." << std::endl;
+		return false;
+	}
+
+	for (auto it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	{
+		if (!it->second->hasSyncFlag(House::HOUSE_SYNC_UPDATE))
 			continue;
 
 		it->second->resetSyncFlag(House::HOUSE_SYNC_UPDATE);
 		it->second->updateDoorDescription();
 	}
+
 	return true;
 }
 
 bool IOMapSerialize::saveMap(Map* map)
 {
-	std::string config = asLowerCaseString(g_config.getString(ConfigManager::HOUSE_STORAGE));
-	if(config == "binary-tilebased")
-		return saveMapBinaryTileBased(map);
-	else if(config == "binary")
-		return saveMapBinary(map);
-
 	return saveMapRelational(map);
 }
 
 bool IOMapSerialize::updateAuctions()
 {
 	Database* db = Database::getInstance();
+	DBTransaction trans(db);
+	if (!trans.begin())
+	{
+		std::clog << "[Error - IOMapSerialize::updateAuctions] Failed to start transaction." << std::endl;
+		return false;
+	}
+
 	std::ostringstream query;
+	time_t now = time(nullptr);
+	const uint32_t worldId = static_cast<uint32_t>(g_config.getNumber(ConfigManager::WORLD_ID));
+	query << "SELECT COUNT(*) AS `conflicts` FROM `house_auctions` AS a JOIN `house_sale_offers` AS s "
+		<< "ON s.`world_id` = a.`world_id` AND s.`house_id` = a.`house_id` WHERE a.`world_id` = " << worldId << " AND a.`endtime` < "
+		<< now;
+	DBResult* conflict = db->storeQuery(query.str());
+	if (!conflict)
+	{
+		std::clog << "[Error - IOMapSerialize::updateAuctions] Cannot check pending sale conflicts." << std::endl;
+		return false;
+	}
 
-	time_t now = time(NULL);
-	query << "SELECT `house_id`, `player_id`, `bid` FROM `house_auctions` WHERE `endtime` < " << now;
+	const bool hasConflict = conflict->getDataLong("conflicts") != 0;
+	conflict->free();
 
-	DBResult* result;
-	if(!(result = db->storeQuery(query.str())))
+	if (hasConflict)
+	{
+		std::clog << "[Error - IOMapSerialize::updateAuctions] Auction conflicts with a pending house sale." << std::endl;
+		return false;
+	}
+
+	query.str("");
+	query.clear();
+	query << "SELECT `house_id`, `player_id`, `bid` FROM `house_auctions` WHERE `world_id` = " << worldId << " AND `endtime` < " << now;
+
+	DBResult* result = db->storeQuery(query.str());
+	if (!result)
+	{
 		return true;
+	}
 
 	bool success = true;
-	House* house = NULL;
 	do
 	{
-		query.str("");
-		query << "DELETE FROM `house_auctions` WHERE `house_id` = " << result->getDataInt("house_id");
-		if(!(house = Houses::getInstance()->getHouse(result->getDataInt(
-			"house_id"))) || !db->query(query.str()))
+		const uint32_t houseId = result->getDataInt("house_id");
+		const uint32_t playerId = result->getDataInt("player_id");
+		const uint32_t bid = result->getDataInt("bid");
+
+		House* house = Houses::getInstance()->getHouse(houseId);
+		if (!house)
 		{
+			std::clog << "[Error - IOMapSerialize::updateAuctions] House not found: " << houseId << std::endl;
 			success = false;
 			continue;
 		}
 
-		house->setOwner(result->getDataInt("player_id"));
-		Houses::getInstance()->payHouse(house, now, result->getDataInt("bid"));
-	}
-	while(result->next());
+		query.str("");
+		query << "DELETE FROM `house_auctions` WHERE `house_id` = " << houseId << " AND `world_id` = " << worldId;
+		if (!db->query(query.str()))
+		{
+			std::clog << "[Error - IOMapSerialize::updateAuctions] Failed to delete auction for house " << houseId << std::endl;
+			success = false;
+			continue;
+		}
+
+		house->setOwner(playerId);
+		Houses::getInstance()->payHouse(house, now, bid);
+	} while (result->next());
+
 	result->free();
-	return success;
+
+	if (!success)
+	{
+		return false;
+	}
+
+	return trans.commit();
 }
 
 bool IOMapSerialize::loadHouses()
 {
 	Database* db = Database::getInstance();
 	std::ostringstream query;
-
 	query << "SELECT * FROM `houses` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	DBResult* result;
-	if(!(result = db->storeQuery(query.str())))
-		return false;
 
-	House* house = NULL;
+	DBResult* result = db->storeQuery(query.str());
+	if (!result)
+	{
+		std::clog << "[Error - IOMapSerialize::loadHouses] No houses found for world_id." << std::endl;
+		return false;
+	}
+
 	do
 	{
-		if(!(house = Houses::getInstance()->getHouse(result->getDataInt("id"))))
+		House* house = Houses::getInstance()->getHouse(result->getDataInt("id"));
+		if (!house)
 			continue;
 
 		house->setRentWarnings(result->getDataInt("warnings"));
 		house->setLastWarning(result->getDataInt("lastwarning"));
-
 		house->setPaidUntil(result->getDataInt("paid"));
-
-		// Protect House
-		if(result->getDataInt("isprotected") == 1)
-			house->setProtected(true);
-		else
-			house->setProtected(false);
-
-		if(result->getDataInt("clear") == 1)
+		house->setProtected(result->getDataInt("isprotected") == 1);
+		if (result->getDataInt("clear") == 1)
 			house->setPendingTransfer(true);
 
 		house->setOwner(result->getDataInt("owner"));
-		if(house->getOwner() && house->hasSyncFlag(House::HOUSE_SYNC_UPDATE))
+		if (house->getOwner() && house->hasSyncFlag(House::HOUSE_SYNC_UPDATE))
 			house->resetSyncFlag(House::HOUSE_SYNC_UPDATE);
-	}
-	while(result->next());
+	} while (result->next());
 	result->free();
 
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	for (auto it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
 	{
-		if(!(house = it->second) || !house->getId() || !house->getOwner())
+		House* house = it->second;
+		if (!house || !house->getId() || !house->getOwner())
 			continue;
 
 		query.str("");
-		query << "SELECT `listid`, `list` FROM `house_lists` WHERE `house_id` = " << house->getId();
-		query << " AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-		if(!(result = db->storeQuery(query.str())))
+		query << "SELECT `listid`, `list` FROM `house_lists` WHERE `house_id` = " << house->getId()
+			<< " AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
+		result = db->storeQuery(query.str());
+		if (!result)
 			continue;
 
 		do
-			house->setAccessList(result->getDataInt("listid"), result->getDataString("list"));
-		while(result->next());
+		{
+			const uint32_t listId = result->getDataInt("listid");
+			if (!house->setAccessList(listId, result->getDataString("list")))
+				std::clog << "[Warning - IOMapSerialize::loadHouses] Invalid access list " << listId << " for house " << house->getId() << "." << std::endl;
+		} while (result->next());
 		result->free();
 	}
 
@@ -156,279 +217,515 @@ bool IOMapSerialize::loadHouses()
 bool IOMapSerialize::updateHouses()
 {
 	Database* db = Database::getInstance();
-	std::ostringstream query;
-
-	House* house = NULL;
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	DBTransaction trans(db);
+	if (!trans.begin())
 	{
-		if(!(house = it->second))
-			continue;
-
-		query << "SELECT `price` FROM `houses` WHERE `id` = " << house->getId() << " AND `world_id` = "
-			<< g_config.getNumber(ConfigManager::WORLD_ID) << " LIMIT 1";
-		if(DBResult* result = db->storeQuery(query.str()))
-		{
-			if((uint32_t)result->getDataInt("price") != house->getPrice())
-				house->setSyncFlag(House::HOUSE_SYNC_UPDATE);
-
-			result->free();
-			query.str("");
-
-			query << "UPDATE `houses` SET ";
-			if(house->hasSyncFlag(House::HOUSE_SYNC_NAME))
-				query << "`name` = " << db->escapeString(house->getName()) << ", ";
-
-			if(house->hasSyncFlag(House::HOUSE_SYNC_TOWN))
-				query << "`town` = " << house->getTownId() << ", ";
-
-			if(house->hasSyncFlag(House::HOUSE_SYNC_SIZE))
-				query << "`size` = " << house->getSize() << ", ";
-
-			if(house->hasSyncFlag(House::HOUSE_SYNC_PRICE))
-				query << "`price` = " << house->getPrice() << ", ";
-
-			if(house->hasSyncFlag(House::HOUSE_SYNC_RENT))
-				query << "`rent` = " << house->getRent() << ", ";
-
-			query << "`doors` = " << house->getDoorsCount() << ", `beds` = "
-				<< house->getBedsCount() << ", `tiles` = " << house->getTilesCount();
-			if(house->hasSyncFlag(House::HOUSE_SYNC_GUILD))
-				query << ", `guild` = " << house->isGuild();
-
-			query << " WHERE `id` = " << house->getId() << " AND `world_id` = "
-				<< g_config.getNumber(ConfigManager::WORLD_ID) << db->getUpdateLimiter();
-		}
-		else
-		{
-			query.str("");
-			query << "INSERT INTO `houses` (`id`, `world_id`, `owner`, `name`, `town`, `size`, `price`, `rent`, `doors`, `beds`, `tiles`, `guild`) VALUES ("
-				<< house->getId() << ", " << g_config.getNumber(ConfigManager::WORLD_ID) << ", 0, "
-				//we need owner for compatibility reasons (field doesn't have a default value)
-				<< db->escapeString(house->getName()) << ", " << house->getTownId() << ", "
-				<< house->getSize() << ", " << house->getPrice() << ", " << house->getRent() << ", "
-				<< house->getDoorsCount() << ", " << house->getBedsCount() << ", "
-				<< house->getTilesCount() << ", " << house->isGuild() << ")";
-		}
-
-		if(!db->query(query.str()))
-			return false;
-
-		query.str("");
+		std::clog << "[Error - IOMapSerialize::updateHouses] Failed to start transaction." << std::endl;
+		return false;
 	}
 
-	return true;
+	const uint32_t worldId = g_config.getNumber(ConfigManager::WORLD_ID);
+	std::ostringstream query;
+
+	for (auto it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	{
+		House* house = it->second;
+		if (!house || house->getId() == 0)
+		{
+			std::clog << "[Warn - IOMapSerialize::updateHouses] Skipping invalid house id" << std::endl;
+			continue;
+		}
+
+		query.str("");
+		query << "INSERT INTO `houses` (`id`, `world_id`, `owner`, `name`, `town`, `size`, `price`, `rent`, "
+			<< "`doors`, `beds`, `tiles`, `guild`) VALUES (" << house->getId() << ", " << worldId << ", " << 0 << ", "
+			<< db->escapeString(house->getName()) << ", " << house->getTownId() << ", " << house->getSize() << ", " << house->getPrice()
+			<< ", " << house->getRent() << ", " << house->getDoorsCount() << ", " << house->getBedsCount() << ", "
+			<< house->getTilesCount() << ", " << house->isGuild() << ") "
+			<< "ON DUPLICATE KEY UPDATE ";
+
+		bool first = true;
+		auto addSet = [&](const std::string& expr)
+		{
+			if (!first)
+				query << ", ";
+
+			query << expr;
+			first = false;
+		};
+
+		if (house->hasSyncFlag(House::HOUSE_SYNC_NAME))
+			addSet("`name` = VALUES(`name`)");
+
+		if (house->hasSyncFlag(House::HOUSE_SYNC_TOWN))
+			addSet("`town` = VALUES(`town`)");
+
+		if (house->hasSyncFlag(House::HOUSE_SYNC_SIZE))
+			addSet("`size` = VALUES(`size`)");
+
+		if (house->hasSyncFlag(House::HOUSE_SYNC_PRICE))
+			addSet("`price` = VALUES(`price`)");
+
+		if (house->hasSyncFlag(House::HOUSE_SYNC_RENT))
+			addSet("`rent` = VALUES(`rent`)");
+
+		addSet("`doors` = VALUES(`doors`)");
+		addSet("`beds` = VALUES(`beds`)");
+		addSet("`tiles` = VALUES(`tiles`)");
+		if (house->hasSyncFlag(House::HOUSE_SYNC_GUILD))
+			addSet("`guild` = VALUES(`guild`)");
+
+		if (!db->query(query.str()))
+		{
+			std::clog << "[Error - IOMapSerialize::updateHouses] Failed upsert for house " << house->getId() << " world " << worldId
+				<< std::endl;
+			return false;
+		}
+	}
+
+	return trans.commit();
 }
 
 bool IOMapSerialize::saveHouses()
 {
 	Database* db = Database::getInstance();
 	DBTransaction trans(db);
-	if(!trans.begin())
+	if (!trans.begin())
+	{
+		std::clog << "[Error - IOMapSerialize::saveHouses] Failed to start transaction." << std::endl;
 		return false;
+	}
 
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
-		saveHouse(db, it->second);
+	for (auto it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	{
+		if (!saveHouse(db, it->second))
+		{
+			std::clog << "[Error - IOMapSerialize::saveHouses] Failed to save house " << (it->second ? it->second->getId() : 0)
+				<< std::endl;
+			return false;
+		}
+	}
 
 	return trans.commit();
 }
 
 bool IOMapSerialize::saveHouse(Database* db, House* house)
 {
+	const uint32_t worldId = g_config.getNumber(ConfigManager::WORLD_ID);
+	if (!house || house->getId() == 0)
+	{
+		return true;
+	}
+
 	std::ostringstream query;
-	query << "UPDATE `houses` SET `owner` = " << house->getOwner() << ", `paid` = "
-		<< house->getPaidUntil() << ", `isprotected` = " << house->isProtected() << ", `warnings` = " << house->getRentWarnings() << ", `lastwarning` = "
-		<< house->getLastWarning() << ", `clear` = 0 WHERE `id` = " << house->getId() << " AND `world_id` = "
-		<< g_config.getNumber(ConfigManager::WORLD_ID) << db->getUpdateLimiter();
-	if(!db->query(query.str()))
+	query << "UPDATE `houses` SET `owner` = " << house->getOwner() << ", `paid` = " << house->getPaidUntil()
+		<< ", `isprotected` = " << house->isProtected() << ", `warnings` = " << house->getRentWarnings()
+		<< ", `lastwarning` = " << house->getLastWarning() << ", `clear` = 0 WHERE `id` = " << house->getId()
+		<< " AND `world_id` = " << worldId << db->getUpdateLimiter();
+	if (!db->query(query.str()))
+	{
 		return false;
+	}
 
 	query.str("");
-	query << "DELETE FROM `house_lists` WHERE `house_id` = " << house->getId() << " AND `world_id` = "
-		<< g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
+	query << "DELETE FROM `house_lists` WHERE `house_id` = " << house->getId() << " AND `world_id` = " << worldId;
+	if (!db->query(query.str()))
+	{
 		return false;
+	}
 
 	DBInsert queryInsert(db);
 	queryInsert.setQuery("INSERT INTO `house_lists` (`house_id`, `world_id`, `listid`, `list`) VALUES ");
 
 	std::string listText;
-	if(house->getAccessList(GUEST_LIST, listText) && !listText.empty())
+	if (house->getAccessList(GUEST_LIST, listText))
 	{
-		query.str("");
-		query << house->getId() << ", " << g_config.getNumber(ConfigManager::WORLD_ID) << ", "
-			<< GUEST_LIST << ", " << db->escapeString(listText);
-		if(!queryInsert.addRow(query.str()))
-			return false;
+		trimString(listText);
+		if (!listText.empty())
+		{
+			query.str("");
+			query << house->getId() << ", " << worldId << ", " << GUEST_LIST << ", " << db->escapeString(listText);
+			if (!queryInsert.addRow(query.str()))
+				return false;
+		}
+
+		listText.clear();
 	}
 
-	if(house->getAccessList(SUBOWNER_LIST, listText) && !listText.empty())
+	if (house->getAccessList(SUBOWNER_LIST, listText))
 	{
-		query.str("");
-		query << house->getId() << ", " << g_config.getNumber(ConfigManager::WORLD_ID) << ", "
-			<< SUBOWNER_LIST << ", " << db->escapeString(listText);
-		if(!queryInsert.addRow(query.str()))
-			return false;
+		trimString(listText);
+		if (!listText.empty())
+		{
+			query.str("");
+			query << house->getId() << ", " << worldId << ", " << SUBOWNER_LIST << ", " << db->escapeString(listText);
+			if (!queryInsert.addRow(query.str()))
+				return false;
+		}
+
+		listText.clear();
 	}
 
-	const Door* door;
-	for(HouseDoorList::iterator it = house->getHouseDoorBegin(); it != house->getHouseDoorEnd(); ++it)
+	for (auto it = house->getHouseDoorBegin(); it != house->getHouseDoorEnd(); ++it)
 	{
-		if(!(door = *it) || !door->getAccessList(listText) || listText.empty())
+		const Door* door = *it;
+		if (!door || !door->getAccessList(listText))
 			continue;
 
-		query.str("");
-		query << house->getId() << ", " << g_config.getNumber(ConfigManager::WORLD_ID)
-			<< ", " << (int32_t)door->getDoorId() << ", " << db->escapeString(listText);
-		if(!queryInsert.addRow(query.str()))
-			return false;
+		trimString(listText);
+
+		if (!listText.empty())
+		{
+			query.str("");
+			query << house->getId() << ", " << worldId << ", " << static_cast<int32_t>(door->getDoorId()) << ", "
+				<< db->escapeString(listText);
+
+			if (!queryInsert.addRow(query.str()))
+			{
+				return false;
+			}
+		}
+
+		listText.clear();
 	}
 
-	return query.str().empty() || queryInsert.execute();
+	if (!queryInsert.execute())
+	{
+		return false;
+	}
+
+	return true;
 }
 
-bool IOMapSerialize::saveHouseItems(Database* db, House* house)
+bool IOMapSerialize::saveHouseItems(Database* db, House* house, const HouseSaleItemPlan* salePlan)
 {
-	std::string config = asLowerCaseString(g_config.getString(ConfigManager::HOUSE_STORAGE));
-	if(config == "binary-tilebased")
+	const uint32_t worldId = g_config.getNumber(ConfigManager::WORLD_ID);
+	if (!db || !house || house->getId() == 0)
 	{
-		std::ostringstream query;
-		query << "DELETE FROM `tile_store` WHERE `house_id` = " << house->getId()
-			<< " AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-		if(!db->query(query.str()))
-			return false;
-
-		DBInsert stmt(db);
-		stmt.setQuery("INSERT INTO `tile_store` (`house_id`, `world_id`, `data`) VALUES ");
-		return saveHouseBinaryTileBased(db, stmt, house) && stmt.execute();
+		std::clog << "[Error - IOMapSerialize::saveHouseItems] Invalid database or house" << std::endl;
+		return false;
 	}
-	else if(config == "binary")
-	{
-		std::ostringstream query;
-		query << "DELETE FROM `house_data` WHERE `house_id` = "<< house->getId()
-			<< " AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-		if(!db->query(query.str()))
-			return false;
 
-		DBInsert stmt(db);
-		stmt.setQuery("INSERT INTO `house_data` (`house_id`, `world_id`, `data`) VALUES ");
-		return saveHouseBinary(db, stmt, house) && stmt.execute();
+	std::unordered_set<Item*> excluded;
+	if (salePlan)
+	{
+		if (!salePlan->blocked.empty())
+		{
+			std::clog << "[Error - IOMapSerialize::saveHouseItems] Protected items block house " << house->getId() << std::endl;
+			return false;
+		}
+
+		const HouseSaleItemPlan current = house->getSaleItemPlan();
+		if (!current.blocked.empty() || current.deliveries != salePlan->deliveries || current.removals != salePlan->removals)
+		{
+			std::clog << "[Error - IOMapSerialize::saveHouseItems] Sale items changed for house " << house->getId() << std::endl;
+			return false;
+		}
+
+		for (Item* item : salePlan->deliveries)
+		{
+			if (!item || !item->getParent() || !excluded.insert(item).second)
+			{
+				std::clog << "[Error - IOMapSerialize::saveHouseItems] Invalid delivery for house " << house->getId() << std::endl;
+				return false;
+			}
+		}
+
+		for (Item* item : salePlan->removals)
+		{
+			if (!item || !item->getParent() || !excluded.insert(item).second)
+			{
+				std::clog << "[Error - IOMapSerialize::saveHouseItems] Invalid removal for house " << house->getId() << std::endl;
+				return false;
+			}
+		}
+	}
+
+	if (!house->getTilesCount())
+	{
+		std::clog << "[Error - IOMapSerialize::saveHouseItems] House " << house->getId() << " has no map tiles" << std::endl;
+		return false;
 	}
 
 	std::ostringstream query;
-	query << "DELETE FROM `tile_items` WHERE `tile_id` IN (SELECT `id` FROM `tiles` WHERE `house_id` = "
-		<< house->getId() << " AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID)
-		<< ") AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
+	query << "DELETE FROM `tiles` WHERE `world_id` = " << worldId << " AND `house_id` = " << house->getId();
+	if (!db->query(query.str()))
+	{
+		std::clog << "[Error - IOMapSerialize::saveHouseItems] Failed to replace tiles for house " << house->getId() << std::endl;
 		return false;
+	}
 
 	query.str("");
-	query << "DELETE FROM `tiles` WHERE `house_id` = " << house->getId()
-		<< " AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
+	query.clear();
+	query << "SELECT COALESCE(MAX(`id`), 0) AS `maxid` FROM `tiles` WHERE `world_id` = " << worldId;
+	DBResult* result = db->storeQuery(query.str());
+	if (!result)
+	{
+		std::clog << "[Error - IOMapSerialize::saveHouseItems] Failed to find a tile ID for house " << house->getId() << std::endl;
 		return false;
+	}
 
-	query.str("");
-	query << "SELECT `id` FROM `tiles` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID) << " ORDER BY `id` DESC LIMIT 1;";
-
-	DBResult* result;
-	if(!(result = db->storeQuery(query.str())))
-		return false;
-
-	uint32_t tileId = result->getDataInt("id") + 1;
+	const int64_t maxId = result->getDataLong("maxid");
 	result->free();
-	return saveHouseRelational(db, house, tileId);
+	if (maxId < 0 || static_cast<uint64_t>(maxId) + house->getTilesCount() > std::numeric_limits<uint32_t>::max())
+	{
+		std::clog << "[Error - IOMapSerialize::saveHouseItems] Tile IDs exhausted for house " << house->getId() << std::endl;
+		return false;
+	}
+
+	uint32_t tileId = static_cast<uint32_t>(maxId) + 1;
+
+	return saveHouseRelational(db, house, tileId, salePlan ? &excluded : nullptr);
+}
+
+void IOMapSerialize::loadItemRow(DBResult* result, Tile* tile, bool)
+{
+	int32_t pid = result->getDataInt("pid");
+	int32_t id = result->getDataInt("itemtype");
+	int32_t count = result->getDataInt("count");
+
+	std::string serial;
+	try
+	{
+		serial = result->getDataString("serial");
+	}
+	catch (...)
+	{
+		serial.clear();
+	}
+
+	uint64_t attrSize = 0;
+	const char* attr = result->getDataStream("attributes", attrSize);
+	PropStream propStream;
+	propStream.init(attr, attrSize);
+
+	const ItemType& iType = Item::items[id];
+	Item* item = nullptr;
+
+	if (iType.movable || iType.forceSerialize || pid)
+	{
+		item = Item::CreateItem(id, count);
+		if (item)
+			item->clearGeneratedAttributesForLoad();
+
+		if (item && item->unserializeAttr(propStream))
+		{
+			if (item->getContainer())
+			{
+				if (!this->loadContainer(propStream, item->getContainer()))
+				{
+					delete item;
+					return;
+				}
+			}
+
+			if (!pid)
+			{
+				tile->__internalAddThing(item);
+				g_game.startDecay(item);
+			}
+		}
+	}
+	else
+	{
+		if (TileItemVector* items = tile->getItemList())
+		{
+			for (auto it = items->begin(); it != items->end(); ++it)
+			{
+				if ((*it)->getID() == id || (iType.isBed() && (*it)->getBed()) || (iType.isDoor() && (*it)->getDoor()))
+				{
+					item = *it;
+					break;
+				}
+			}
+		}
+	}
+
+	if (item)
+	{
+		if (item->unserializeAttr(propStream))
+		{
+			if (item->getContainer())
+			{
+				if (!this->loadContainer(propStream, item->getContainer()))
+					return;
+			}
+
+			if (!item->getDoor() || item->getID() == iType.transformUseTo)
+			{
+				item = g_game.transformItem(item, id);
+			}
+
+			applyStoredSerial(item, serial);
+		}
+	}
 }
 
 bool IOMapSerialize::loadMapRelational(Map* map)
 {
 	Database* db = Database::getInstance();
-	std::ostringstream query; //lock mutex!
+	std::ostringstream query;
 
-	House* house = NULL;
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	for (auto it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
 	{
-		if(!(house = it->second))
+		House* house = it->second;
+		if (!house || house->getId() == 0)
+		{
 			continue;
+		}
 
 		query.str("");
-		query << "SELECT * FROM `tiles` WHERE `house_id` = " << house->getId() <<
-			" AND `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-		if(DBResult* result = db->storeQuery(query.str()))
-		{
-			do
-			{
-				query.str("");
-				query << "SELECT * FROM `tile_items` WHERE `tile_id` = " << result->getDataInt("id") << " AND `world_id` = "
-					<< g_config.getNumber(ConfigManager::WORLD_ID) << " ORDER BY `sid` DESC";
-				if(DBResult* itemsResult = db->storeQuery(query.str()))
-				{
-					if(house->hasPendingTransfer())
-					{
-						if(Player* player = g_game.getPlayerByGuidEx(house->getOwner()))
-						{
-							Depot* depot = player->getDepot(house->getTownId(), true);
-							loadItems(itemsResult, depot, true);
-							if(player->isVirtual())
-							{
-								IOLoginData::getInstance()->savePlayer(player);
-								delete player;
-							}
-						}
-					}
-					else
-					{
-						Position pos(result->getDataInt("x"), result->getDataInt("y"), result->getDataInt("z"));
-						if(Tile* tile = map->getTile(pos))
-							loadItems(itemsResult, tile, false);
-						else
-							std::clog << "[Error - IOMapSerialize::loadMapRelational] Unserialization"
-								<< " of invalid tile at position "<< pos << std::endl;
-					}
+		query << "SELECT t.id AS tile_id, t.x, t.y, t.z, "
+			<< "i.sid, i.pid, i.itemtype, i.count, i.attributes, i.serial "
+			<< "FROM tiles t "
+			<< "LEFT JOIN tile_items i ON t.id = i.tile_id AND t.world_id = i.world_id "
+			<< "WHERE t.house_id = " << house->getId() << " AND t.world_id = " << g_config.getNumber(ConfigManager::WORLD_ID)
+			<< " ORDER BY t.id, i.sid";
 
-					itemsResult->free();
+		DBResult* result = db->storeQuery(query.str());
+		if (!result)
+		{
+			continue;
+		}
+
+		uint32_t lastTileId = 0;
+		Tile* currentTile = nullptr;
+		ItemMap itemMap;
+
+		auto finalizeTile = [&]()
+		{
+			for (auto itemIt = itemMap.begin(); itemIt != itemMap.end(); ++itemIt)
+			{
+				Item* item = itemIt->second.first;
+				if (!item)
+					continue;
+
+				int32_t pid = itemIt->second.second;
+				auto pit = itemMap.find(pid);
+				if (pit == itemMap.end())
+					continue;
+
+				if (Container* container = pit->second.first->getContainer())
+				{
+					container->__internalAddThing(item);
+					g_game.startDecay(item);
 				}
 			}
-			while(result->next());
-			result->free();
-		}
-		else //backward compatibility
-		{
-			for(HouseTileList::iterator it = house->getHouseTileBegin(); it != house->getHouseTileEnd(); ++it)
-			{
-				query.str("");
-				query << "SELECT `id` FROM `tiles` WHERE `x` = " << (*it)->getPosition().x << " AND `y` = "
-					<< (*it)->getPosition().y << " AND `z` = " << (*it)->getPosition().z << " AND `world_id` = "
-					<< g_config.getNumber(ConfigManager::WORLD_ID) << " LIMIT 1";
-				if(DBResult* result = db->storeQuery(query.str()))
-				{
-					query.str("");
-					query << "SELECT * FROM `tile_items` WHERE `tile_id` = " << result->getDataInt("id") << " AND `world_id` = "
-						<< g_config.getNumber(ConfigManager::WORLD_ID) << " ORDER BY `sid` DESC";
-					if(DBResult* itemsResult = db->storeQuery(query.str()))
-					{
-						if(house->hasPendingTransfer())
-						{
-							if(Player* player = g_game.getPlayerByGuidEx(house->getOwner()))
-							{
-								Depot* depot = player->getDepot(house->getTownId(), true);
-								loadItems(itemsResult, depot, true);
-								if(player->isVirtual())
-								{
-									IOLoginData::getInstance()->savePlayer(player);
-									delete player;
-								}
-							}
-						}
-						else
-							loadItems(itemsResult, (*it), false);
 
-						itemsResult->free();
+			itemMap.clear();
+		};
+
+		do
+		{
+			uint32_t tileId = result->getDataInt("tile_id");
+			if (tileId != lastTileId)
+			{
+				if (lastTileId != 0)
+				{
+					finalizeTile();
+				}
+
+				Position pos(result->getDataInt("x"), result->getDataInt("y"), result->getDataInt("z"));
+				currentTile = map->getTile(pos);
+				lastTileId = tileId;
+			}
+
+			if (!currentTile)
+			{
+				continue;
+			}
+
+			int32_t sid = result->getDataInt("sid");
+			if (sid <= 0)
+			{
+				continue;
+			}
+
+			int32_t pid = result->getDataInt("pid");
+			int32_t id = result->getDataInt("itemtype");
+			int32_t count = result->getDataInt("count");
+
+			std::string serial;
+			try
+			{
+				serial = result->getDataString("serial");
+			}
+			catch (...)
+			{
+				serial.clear();
+			}
+
+			uint64_t attrSize = 0;
+			const char* attr = result->getDataStream("attributes", attrSize);
+			PropStream propStream;
+			propStream.init(attr, attrSize);
+
+			const ItemType& iType = Item::items[id];
+			Item* item = nullptr;
+
+			if (iType.movable || iType.forceSerialize || pid)
+			{
+				item = Item::CreateItem(id, count);
+				if (item)
+					item->clearGeneratedAttributesForLoad();
+
+				if (item && item->unserializeAttr(propStream))
+				{
+					if (Container* container = item->getContainer())
+					{
+						if (!loadContainer(propStream, container))
+						{
+							delete item;
+							continue;
+						}
 					}
 
-					result->free();
+					if (!pid)
+					{
+						currentTile->__internalAddThing(item);
+						g_game.startDecay(item);
+					}
 				}
 			}
-		}
+			else
+			{
+				if (TileItemVector* items = currentTile->getItemList())
+				{
+					for (auto it2 = items->begin(); it2 != items->end(); ++it2)
+					{
+						if ((*it2)->getID() == id || (iType.isBed() && (*it2)->getBed()) || (iType.isDoor() && (*it2)->getDoor()))
+						{
+							item = *it2;
+							break;
+						}
+					}
+				}
+			}
+
+			if (item)
+			{
+				if (item->unserializeAttr(propStream))
+				{
+					if (Container* container = item->getContainer())
+					{
+						if (!loadContainer(propStream, container))
+							continue;
+					}
+
+					if (!item->getDoor() || item->getID() == iType.transformUseTo)
+					{
+						item = g_game.transformItem(item, id);
+					}
+
+					applyStoredSerial(item, serial);
+
+					itemMap[sid] = std::make_pair(item, pid);
+				}
+			}
+		} while (result->next());
+
+		finalizeTile();
+		result->free();
 	}
 
 	return true;
@@ -437,276 +734,86 @@ bool IOMapSerialize::loadMapRelational(Map* map)
 bool IOMapSerialize::saveMapRelational(Map*)
 {
 	Database* db = Database::getInstance();
-	//Start the transaction
 	DBTransaction trans(db);
-	if(!trans.begin())
+	if (!trans.begin())
+	{
+		std::clog << "[Error - IOMapSerialize::saveMapRelational] Failed to start transaction." << std::endl;
 		return false;
+	}
 
-	//clear old tile data
+	const uint32_t worldId = g_config.getNumber(ConfigManager::WORLD_ID);
 	std::ostringstream query;
-	query << "DELETE FROM `tile_items` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
-		return false;
 
 	query.str("");
-	query << "DELETE FROM `tiles` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
+	query << "DELETE FROM `tile_items` WHERE `world_id` = " << worldId;
+	if (!db->query(query.str()))
+	{
 		return false;
+	}
 
-	uint32_t tileId = 0;
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
-		saveHouseRelational(db, it->second, tileId);
+	query.str("");
+	query << "DELETE FROM `tiles` WHERE `world_id` = " << worldId;
+	if (!db->query(query.str()))
+	{
+		return false;
+	}
 
-	//End the transaction
+	uint32_t tileId = 1;
+
+	// Real optimization: MAX(id)
+	DBResult* r = db->storeQuery("SELECT MAX(`id`) AS `maxid` FROM `tiles` WHERE `world_id` = " + std::to_string(worldId));
+	if (r)
+	{
+		tileId = r->getDataInt("maxid") + 1;
+		r->free();
+	}
+
+	for (auto it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
+	{
+		House* house = it->second;
+		if (!house)
+		{
+			continue;
+		}
+
+		if (!saveHouseRelational(db, house, tileId))
+		{
+			std::clog << "[Error - IOMapSerialize::saveMapRelational] Failed to save house " << (house ? house->getId() : 0) << std::endl;
+			return false;
+		}
+	}
+
 	return trans.commit();
 }
 
-bool IOMapSerialize::loadMapBinary(Map* map)
+bool IOMapSerialize::saveHouseRelational(Database* db, House* house, uint32_t& tileId, const std::unordered_set<Item*>* excluded)
 {
-	Database* db = Database::getInstance();
-	DBResult* result;
-
-	std::ostringstream query;
-	query << "SELECT `house_id`, `data` FROM `house_data` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!(result = db->storeQuery(query.str())))
-		return false;
-
-	House* house = NULL;
-	do
+	if (!house || house->getId() == 0)
 	{
-		int32_t houseId = result->getDataInt("house_id");
-		house = Houses::getInstance()->getHouse(houseId);
-
-		uint64_t attrSize = 0;
-		const char* attr = result->getDataStream("data", attrSize);
-
-		PropStream propStream;
-		propStream.init(attr, attrSize);
-		while(propStream.size())
-		{
-			uint16_t x = 0, y = 0;
-			uint8_t z = 0;
-
-			propStream.getShort(x);
-			propStream.getShort(y);
-			propStream.getByte(z);
-
-			uint32_t itemCount = 0;
-			propStream.getLong(itemCount);
-
-			Position pos(x, y, (int16_t)z);
-			if(house && house->hasPendingTransfer())
-			{
-				if(Player* player = g_game.getPlayerByGuidEx(house->getOwner()))
-				{
-					Depot* depot = player->getDepot(player->getTown(), true);
-					while(itemCount--)
-						loadItem(propStream, depot, true);
-
-					if(player->isVirtual())
-					{
-						IOLoginData::getInstance()->savePlayer(player);
-						delete player;
-					}
-				}
-			}
-			else if(Tile* tile = map->getTile(pos))
-			{
-				while(itemCount--)
-					loadItem(propStream, tile, false);
-			}
-			else
-			{
-				std::clog << "[Error - IOMapSerialize::loadMapBinary] Unserialization of invalid tile"
-					<< " at position " << pos << std::endl;
-				break;
-			}
-		}
-	}
-	while(result->next());
-	result->free();
-	return true;
-}
-
-bool IOMapSerialize::saveMapBinary(Map*)
-{
-	Database* db = Database::getInstance();
-	//Start the transaction
-	DBTransaction transaction(db);
-	if(!transaction.begin())
-		return false;
-
-	std::ostringstream query;
-	query << "DELETE FROM `house_data` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
-		return false;
-
-	DBInsert stmt(db);
-	stmt.setQuery("INSERT INTO `house_data` (`house_id`, `world_id`, `data`) VALUES ");
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
-		saveHouseBinary(db, stmt, it->second);
-
-	query.str("");
-	if(!stmt.execute())
-		return false;
-
-	//End the transaction
-	return transaction.commit();
-}
-
-bool IOMapSerialize::loadMapBinaryTileBased(Map* map)
-{
-	Database* db = Database::getInstance();
-	DBResult* result;
-
-	std::ostringstream query;
-	query << "SELECT `house_id`, `data` FROM `tile_store` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!(result = db->storeQuery(query.str())))
-		return false;
-
-	House* house = NULL;
-	do
-	{
-		int32_t houseId = result->getDataInt("house_id");
-		house = Houses::getInstance()->getHouse(houseId);
-
-		uint64_t attrSize = 0;
-		const char* attr = result->getDataStream("data", attrSize);
-
-		PropStream propStream;
-		propStream.init(attr, attrSize);
-		while(propStream.size())
-		{
-			uint16_t x = 0, y = 0;
-			uint8_t z = 0;
-
-			propStream.getShort(x);
-			propStream.getShort(y);
-			propStream.getByte(z);
-
-			uint32_t itemCount = 0;
-			propStream.getLong(itemCount);
-
-			Position pos(x, y, (int16_t)z);
-			if(house && house->hasPendingTransfer())
-			{
-				if(Player* player = g_game.getPlayerByGuidEx(house->getOwner()))
-				{
-					Depot* depot = player->getDepot(player->getTown(), true);
-					while(itemCount--)
-						loadItem(propStream, depot, true);
-
-					if(player->isVirtual())
-					{
-						IOLoginData::getInstance()->savePlayer(player);
-						delete player;
-					}
-				}
-			}
-			else if(Tile* tile = map->getTile(pos))
-			{
-				while(itemCount--)
-					loadItem(propStream, tile, false);
-			}
-			else
-			{
-				std::clog << "[Error - IOMapSerialize::loadMapBinary] Unserialization of invalid tile"
-					<< " at position " << pos << std::endl;
-				break;
-			}
-		}
-	}
-	while(result->next());
-	result->free();
-	return true;
-}
-
-bool IOMapSerialize::saveMapBinaryTileBased(Map*)
-{
-	Database* db = Database::getInstance();
-	//Start the transaction
-	DBTransaction transaction(db);
-	if(!transaction.begin())
-		return false;
-
-	std::ostringstream query;
-	query << "DELETE FROM `tile_store` WHERE `world_id` = " << g_config.getNumber(ConfigManager::WORLD_ID);
-	if(!db->query(query.str()))
-		return false;
-
-	DBInsert stmt(db);
-	stmt.setQuery("INSERT INTO `tile_store` (`house_id`, `world_id`, `data`) VALUES ");
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
-		saveHouseBinaryTileBased(db, stmt, it->second);
-
-	query.str("");
-	if(!stmt.execute())
-		return false;
-
-	//End the transaction
-	return transaction.commit();
-}
-
-bool IOMapSerialize::saveHouseRelational(Database* db, House* house, uint32_t& tileId)
-{
-	for(HouseTileList::iterator tit = house->getHouseTileBegin(); tit != house->getHouseTileEnd(); ++tit)
-		saveItems(db, tileId, house->getId(), (*tit));
-
-	return true;
-}
-
-bool IOMapSerialize::saveHouseBinary(Database* db, DBInsert& stmt, House* house)
-{
-	PropWriteStream stream;
-	for(HouseTileList::iterator tit = house->getHouseTileBegin(); tit != house->getHouseTileEnd(); ++tit)
-	{
-		if(!saveTile(stream, *tit))
-			continue;
-	}
-
-	uint32_t attributesSize = 0;
-	const char* attributes = stream.getStream(attributesSize);
-	if(!attributesSize)
+		std::clog << "[Warn - IOMapSerialize::saveHouseRelational] Invalid house id" << std::endl;
 		return true;
+	}
 
-	std::ostringstream query;
-	query << house->getId() << ", " << g_config.getNumber(ConfigManager::WORLD_ID)
-		<< ", " << db->escapeBlob(attributes, attributesSize);
-	return stmt.addRow(query);
-}
-
-bool IOMapSerialize::saveHouseBinaryTileBased(Database* db, DBInsert& stmt, House* house)
-{
-	for(HouseTileList::iterator tit = house->getHouseTileBegin(); tit != house->getHouseTileEnd(); ++tit)
+	for (auto tit = house->getHouseTileBegin(); tit != house->getHouseTileEnd(); ++tit)
 	{
-		PropWriteStream stream;
-		if(!saveTile(stream, *tit))
-			continue;
-
-		uint32_t attributesSize = 0;
-		const char* attributes = stream.getStream(attributesSize);
-		if(!attributesSize)
-			continue;
-
-		std::ostringstream query;
-		query << house->getId() << ", " << g_config.getNumber(ConfigManager::WORLD_ID)
-			<< ", " << db->escapeBlob(attributes, attributesSize);
-		if(!stmt.addRow(query))
+		if (!saveItems(db, tileId, house->getId(), (*tit), excluded))
+		{
+			std::clog << "[Error - IOMapSerialize::saveHouseRelational] Failed to save items for house " << house->getId() << std::endl;
 			return false;
+		}
 	}
 
 	return true;
 }
 
-bool IOMapSerialize::loadItems(DBResult* result, Cylinder* parent, bool depotTransfer/* = false*/)
+bool IOMapSerialize::loadItems(DBResult* result, Cylinder* parent, bool)
 {
 	ItemMap itemMap;
-	Tile* tile = NULL;
-	if(!parent->getItem())
-		tile = parent->getTile();
+	Tile* tile = (!parent->getItem()) ? parent->getTile() : nullptr;
 
-	Item* item = NULL;
+	Item* item = nullptr;
 	int32_t sid, pid, id, count;
+
 	do
 	{
 		sid = result->getDataInt("sid");
@@ -714,207 +821,278 @@ bool IOMapSerialize::loadItems(DBResult* result, Cylinder* parent, bool depotTra
 		id = result->getDataInt("itemtype");
 		count = result->getDataInt("count");
 
-		item = NULL;
+		std::string serial;
+		try
+		{
+			serial = result->getDataString("serial");
+		}
+		catch (...)
+		{
+			serial.clear();
+		}
+
 		uint64_t attrSize = 0;
 		const char* attr = result->getDataStream("attributes", attrSize);
-
 		PropStream propStream;
 		propStream.init(attr, attrSize);
 
 		const ItemType& iType = Item::items[id];
-		if(iType.movable || iType.forceSerialize || pid)
-		{
-			if(!(item = Item::CreateItem(id, count)))
-				continue;
+		item = nullptr;
 
-			if(item->unserializeAttr(propStream))
+		if (iType.movable || iType.forceSerialize || pid)
+		{
+			item = Item::CreateItem(id, count);
+			if (item)
 			{
-				if(!pid)
+				item->clearGeneratedAttributesForLoad();
+				itemMap[sid] = std::make_pair(item, pid);
+
+				if (item->unserializeAttr(propStream))
 				{
-					parent->__internalAddThing(item);
-					item->__startDecaying();
+					if (Container* container = item->getContainer())
+					{
+						if (!loadContainer(propStream, container))
+						{
+							delete item;
+							return false;
+						}
+					}
+
+					if (!pid)
+					{
+						parent->__internalAddThing(item);
+
+						if (item->getAttribute("decay_started").empty())
+						{
+							item->setAttribute("decay_started", 1);
+							g_game.startDecay(item);
+						}
+					}
+
+					if (!item->getDoor() || item->getID() == iType.transformUseTo)
+					{
+						item = g_game.transformItem(item, id);
+					}
+
+					applyStoredSerial(item, serial);
 				}
 			}
-			else
-				std::clog << "[Warning - IOMapSerialize::loadItems] Unserialization error [0] for item type " << id << std::endl;
 		}
-		else if(tile)
+		else if (tile)
 		{
-			//find this type in the tile
-			if(TileItemVector* items = tile->getItemList())
+			if (TileItemVector* items = tile->getItemList())
 			{
-				for(ItemVector::iterator it = items->begin(); it != items->end(); ++it)
+				for (auto it2 = items->begin(); it2 != items->end(); ++it2)
 				{
-					if((*it)->getID() == id)
+					if ((*it2)->getID() == id || (iType.isDoor() && (*it2)->getDoor()) || (iType.isBed() && (*it2)->getBed()))
 					{
-						item = *it;
-						break;
-					}
-
-					if(iType.isBed() && (*it)->getBed())
-					{
-						item = *it;
-						break;
-					}
-
-					if(iType.isDoor() && (*it)->getDoor())
-					{
-						item = *it;
+						item = *it2;
+						itemMap[sid] = std::make_pair(item, pid);
 						break;
 					}
 				}
 			}
-		}
 
-		if(item)
-		{
-			if(item->unserializeAttr(propStream))
+			if (item)
 			{
-				if(!item->getDoor() || item->getID() == iType.transformUseTo)
-					item = g_game.transformItem(item, id);
+				if (item->unserializeAttr(propStream))
+				{
+					if (Container* container = item->getContainer())
+					{
+						if (!loadContainer(propStream, container))
+							return false;
+					}
 
-				if(item)
-					itemMap[sid] = std::make_pair(item, pid);
+					if (!item->getDoor() || item->getID() == iType.transformUseTo)
+					{
+						item = g_game.transformItem(item, id);
+					}
+
+					applyStoredSerial(item, serial);
+				}
 			}
-			else
-				std::clog << "[Warning - IOMapSerialize::loadItems] Unserialization error [1] for item type " << id << std::endl;
 		}
-		else if((item = Item::CreateItem(id)))
-		{
-			item->unserializeAttr(propStream);
-			if(!depotTransfer)
-				std::clog << "[Warning - IOMapSerialize::loadItems] NULL item at "
-				<< tile->getPosition() << " (type = " << id << ", sid = "
-				<< sid << ", pid = " << pid << ")" << std::endl;
-			else
-				itemMap[sid] = std::make_pair(parent->getItem(), pid);
+	} while (result->next());
 
-			delete item;
-			item = NULL;
-		}
-	}
-	while(result->next());
-
-	ItemMap::iterator it;
-	for(ItemMap::reverse_iterator rit = itemMap.rbegin(); rit != itemMap.rend(); ++rit)
+	for (auto it = itemMap.begin(); it != itemMap.end(); ++it)
 	{
-		if(!(item = rit->second.first))
+		item = it->second.first;
+		if (!item)
 			continue;
 
-		int32_t pid = rit->second.second;
-		it = itemMap.find(pid);
-		if(it == itemMap.end())
+		int32_t parentId = it->second.second;
+		auto pit = itemMap.find(parentId);
+		if (pit == itemMap.end())
 			continue;
 
-		if(Container* container = it->second.first->getContainer())
+		if (Container* container = pit->second.first->getContainer())
 		{
 			container->__internalAddThing(item);
-			g_game.startDecay(item);
+
+			if (item->getAttribute("decay_started").empty())
+			{
+				item->setAttribute("decay_started", 1);
+				g_game.startDecay(item);
+			}
 		}
 	}
 
 	return true;
 }
 
-bool IOMapSerialize::saveItems(Database* db, uint32_t& tileId, uint32_t houseId, const Tile* tile)
+bool IOMapSerialize::saveItems(
+	Database* db, uint32_t& tileId, uint32_t houseId, const Tile* tile, const std::unordered_set<Item*>* excluded)
 {
+	const int64_t worldId = g_config.getNumber(ConfigManager::WORLD_ID);
 	int32_t thingCount = tile->getThingCount();
-	if(!thingCount)
+	if (!thingCount)
+	{
 		return true;
+	}
 
-	Item* item = NULL;
-	int32_t runningId = 0, parentId = 0;
+	int32_t runningId = 0;
 	ContainerStackList containerStackList;
-
 	bool stored = false;
-	DBInsert stmt(db);
-	stmt.setQuery("INSERT INTO `tile_items` (`tile_id`, `world_id`, `sid`, `pid`, `itemtype`, `count`, `attributes`, `serial`) VALUES ");
+
+	DBInsert stmtItems(db);
+	stmtItems.setQuery(
+		"INSERT INTO `tile_items` (`tile_id`, `world_id`, `sid`, `pid`, `itemtype`, `count`, `attributes`, `serial`) VALUES ");
+
+	DBInsert stmtTiles(db);
+	stmtTiles.setQuery("INSERT INTO `tiles` (`id`, `world_id`, `house_id`, `x`, `y`, `z`) VALUES ");
 
 	std::ostringstream query;
-	for(int32_t i = 0; i < thingCount; ++i)
+
+	auto flushBatch = [&](DBInsert& stmt)
 	{
-		if(!(item = tile->__getThing(i)->getItem()) || (!item->isMovable() && !item->forceSerialize()))
+		return stmt.execute();
+	};
+
+	const int64_t BATCH_LIMIT = std::max<int64_t>(1, g_config.getNumber(ConfigManager::BATCH_INSERT_LIMIT));
+
+	for (int32_t i = thingCount; i > 0; --i)
+	{
+		Item* item = tile->__getThing(i - 1)->getItem();
+		if (item && excluded && excluded->count(item))
 			continue;
 
-		if(!stored)
+		if (!item || (!item->isMovable() && !item->forceSerialize() && !item->getDoor() && !item->getBed()))
 		{
-			Position tilePosition = tile->getPosition();
-			query << "INSERT INTO `tiles` (`id`, `world_id`, `house_id`, `x`, `y`, `z`) VALUES ("
-				<< tileId << ", " << g_config.getNumber(ConfigManager::WORLD_ID) << ", " << houseId << ", "
-				<< tilePosition.x << ", " << tilePosition.y << ", " << tilePosition.z << ")";
-			if(!db->query(query.str()))
-				return false;
+			continue;
+		}
 
+		if (!stored)
+		{
+			const Position pos = tile->getPosition();
+			query.str("");
+			query << tileId << ", " << worldId << ", " << houseId << ", " << pos.x << ", " << pos.y << ", " << pos.z;
+
+			stmtTiles.addRow(query.str());
 			stored = true;
 			query.str("");
 		}
 
+		const std::string serial = getSerial(item);
+		if (serial.empty())
+			return false;
 		PropWriteStream propWriteStream;
 		item->serializeAttr(propWriteStream);
-
-		std::string key = "serial";
-		boost::any value = item->getAttribute(key.c_str());
-		if(value.empty())
-		{
-			item->generateSerial();
-			value = item->getAttribute(key.c_str());
-		}
-
-		item->eraseAttribute(key.c_str());
-
 		uint32_t attributesSize = 0;
 		const char* attributes = propWriteStream.getStream(attributesSize);
 
-		query << tileId << ", " << g_config.getNumber(ConfigManager::WORLD_ID) << ", " << ++runningId << ", " << parentId << ", "
-			<< item->getID() << ", " << (int32_t)item->getSubType() << ", " << db->escapeBlob(attributes, attributesSize) << ", " << db->escapeString(boost::any_cast<std::string>(value).c_str());
-		if(!stmt.addRow(query.str()))
+		const int32_t sid = ++runningId;
+
+		query << tileId << ", " << worldId << ", " << sid << ", " << 0 << ", " << item->getID() << ", "
+			<< static_cast<int32_t>(item->getPersistenceCount()) << ", " << db->escapeBlob(attributes, attributesSize) << ", "
+			<< db->escapeString(serial);
+
+		if (!stmtItems.addRow(query.str()))
+		{
 			return false;
+		}
 
 		query.str("");
-		if(item->getContainer())
-			containerStackList.push_back(std::make_pair(item->getContainer(), runningId));
-	}
 
-	Container* container = NULL;
-	for(ContainerStackList::iterator cit = containerStackList.begin(); cit != containerStackList.end(); ++cit)
-	{
-		container = cit->first;
-		parentId = cit->second;
-		for(ItemList::const_iterator it = container->getItems(); it != container->getEnd(); ++it)
+		if (item->getContainer())
 		{
-			if(!(item = *it))
-				continue;
+			containerStackList.push_back(std::make_pair(item->getContainer(), sid));
+		}
 
-			PropWriteStream propWriteStream;
-			item->serializeAttr(propWriteStream);
-
-			uint32_t attributesSize = 0;
-			const char* attributes = propWriteStream.getStream(attributesSize);
-
-			query << tileId << ", " << g_config.getNumber(ConfigManager::WORLD_ID) << ", " << ++runningId << ", " << parentId << ", "
-				<< item->getID() << ", " << (int32_t)item->getSubType() << ", " << db->escapeBlob(attributes, attributesSize);
-			if(!stmt.addRow(query.str()))
+		if (runningId % BATCH_LIMIT == 0)
+		{
+			if (!flushBatch(stmtItems))
+			{
 				return false;
-
-			query.str("");
-			if(item->getContainer())
-				containerStackList.push_back(std::make_pair(item->getContainer(), runningId));
+			}
 		}
 	}
 
-	if(stored)
-		++tileId;
+	for (auto cit = containerStackList.begin(); cit != containerStackList.end(); ++cit)
+	{
+		Container* container = cit->first;
+		int32_t parentId = cit->second;
 
-	return stmt.execute();
+		for (auto it = container->getItems(); it != container->getEnd(); ++it)
+		{
+			Item* item = *it;
+			if (!item)
+				continue;
+
+			if (excluded && excluded->count(item))
+				continue;
+
+			const std::string serial = getSerial(item);
+			if (serial.empty())
+				return false;
+			PropWriteStream propWriteStream;
+			item->serializeAttr(propWriteStream);
+			uint32_t attributesSize = 0;
+			const char* attributes = propWriteStream.getStream(attributesSize);
+
+			const int32_t sid = ++runningId;
+
+			query << tileId << ", " << worldId << ", " << sid << ", " << parentId << ", " << item->getID() << ", "
+				<< static_cast<int32_t>(item->getPersistenceCount()) << ", " << db->escapeBlob(attributes, attributesSize) << ", "
+				<< db->escapeString(serial);
+
+			if (!stmtItems.addRow(query.str()))
+			{
+				return false;
+			}
+
+			query.str("");
+
+			if (item->getContainer())
+			{
+				containerStackList.push_back(std::make_pair(item->getContainer(), sid));
+			}
+
+			if (runningId % BATCH_LIMIT == 0)
+			{
+				if (!flushBatch(stmtItems))
+				{
+					return false;
+				}
+			}
+		}
+	}
+
+	if (stored)
+	{
+		++tileId;
+	}
+
+	return flushBatch(stmtTiles) && flushBatch(stmtItems);
 }
 
 bool IOMapSerialize::loadContainer(PropStream& propStream, Container* container)
 {
-	while(container->serializationCount > 0)
+	while (container->serializationCount > 0)
 	{
-		if(!loadItem(propStream, container, false))
+		if (!loadItem(propStream, container, false))
 		{
-			std::clog << "[Warning - IOMapSerialize::loadContainer] Unserialization error [0] for item in container " << container->getID() << std::endl;
+			std::clog << "[Warning - IOMapSerialize::loadContainer] Unserialization error [0] for item in container " << container->getID()
+				<< std::endl;
 			return false;
 		}
 
@@ -923,76 +1101,65 @@ bool IOMapSerialize::loadContainer(PropStream& propStream, Container* container)
 
 	uint8_t endAttr = ATTR_END;
 	propStream.getByte(endAttr);
-	if(endAttr == ATTR_END)
+	if (endAttr == ATTR_END)
+	{
 		return true;
+	}
 
-	std::clog << "[Warning - IOMapSerialize::loadContainer] Unserialization error [1] for item in container " << container->getID() << std::endl;
+	std::clog << "[Warning - IOMapSerialize::loadContainer] Unserialization error [1] for item in container " << container->getID()
+		<< std::endl;
 	return false;
 }
 
-bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent, bool depotTransfer/* = false*/)
+bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent, bool depotTransfer)
 {
-	Tile* tile = NULL;
-	if(!parent->getItem())
+	Tile* tile = nullptr;
+	if (!parent->getItem())
+	{
 		tile = parent->getTile();
+	}
 
 	uint16_t id = 0;
 	propStream.getShort(id);
-	Item* item = NULL;
-
+	Item* item = nullptr;
 	const ItemType& iType = Item::items[id];
-	if(iType.movable || iType.forceSerialize || (!depotTransfer && !tile))
+
+	if (iType.movable || iType.forceSerialize || (!depotTransfer && !tile))
 	{
-		if(!(item = Item::CreateItem(id)))
+		item = Item::CreateItem(id);
+		if (!item)
 			return true;
 
-		if(!item->unserializeAttr(propStream))
+		item->clearGeneratedAttributesForLoad();
+
+		if (!item->unserializeAttr(propStream))
 		{
-			std::clog << "[Warning - IOMapSerialize::loadItem] Unserialization error [0] for item type " << id << std::endl;
+			std::clog << "[Warning - IOMapSerialize::loadItem] Unserialization error for item type " << id << std::endl;
 			delete item;
 			return false;
 		}
 
-		if(Container* container = item->getContainer())
+		if (Container* container = item->getContainer())
 		{
-			if(!loadContainer(propStream, container))
+			if (!loadContainer(propStream, container))
 			{
 				delete item;
 				return false;
 			}
 		}
 
-		if(parent)
-		{
-			parent->__internalAddThing(item);
-			item->__startDecaying();
-		}
-		else
-			delete item;
-
+		parent->__internalAddThing(item);
+		g_game.startDecay(item);
 		return true;
 	}
 
-	if(tile)
+	if (tile)
 	{
-		//Stationary items
-		if(TileItemVector* items = tile->getItemList())
+		if (TileItemVector* items = tile->getItemList())
 		{
-			for(ItemVector::iterator it = items->begin(); it != items->end(); ++it)
+			for (auto it = items->begin(); it != items->end(); ++it)
 			{
-				if((*it)->getID() == id)
-				{
-					item = *it;
-					break;
-				}
-
-				if(iType.isBed() && (*it)->getBed())
-				{
-					item = *it;
-					break;
-				}
-
-				if(iType.isDoor() && (*it)->getDoor())
+				if ((*it)->getID() == id || (iType.isDoor() && (*it)->getDoor()) || (iType.isBed() && (*it)->getBed()))
 				{
 					item = *it;
 					break;
@@ -1001,40 +1168,48 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent, bool dep
 		}
 	}
 
-	if(item)
+	if (item)
 	{
-		if(item->unserializeAttr(propStream))
+		if (item->unserializeAttr(propStream))
 		{
-			Container* container = item->getContainer();
-			if(container && !loadContainer(propStream, container))
-				return false;
+			if (Container* container = item->getContainer())
+			{
+				if (!loadContainer(propStream, container))
+					return false;
+			}
 
-			if(!item->getDoor() || item->getID() == iType.transformUseTo)
+			if (!item->getDoor() || item->getID() == iType.transformUseTo)
+			{
 				item = g_game.transformItem(item, id);
+			}
 		}
 		else
+		{
 			std::clog << "[Warning - IOMapSerialize::loadItem] Unserialization error [1] for item type " << id << std::endl;
+		}
 
 		return true;
 	}
 
-	//The map changed since the last save, just read the attributes
-	if(!(item = Item::CreateItem(id)))
+	item = Item::CreateItem(id);
+	if (!item)
 		return true;
 
+	item->clearGeneratedAttributesForLoad();
+
 	item->unserializeAttr(propStream);
-	if(Container* container = item->getContainer())
+	if (Container* container = item->getContainer())
 	{
-		if(!loadContainer(propStream, container))
+		if (!loadContainer(propStream, container))
 		{
 			delete item;
 			return false;
 		}
 
-		if(depotTransfer)
+		if (depotTransfer)
 		{
-			for(ItemList::const_iterator it = container->getItems(); it != container->getEnd(); ++it)
-				parent->__addThing(NULL, (*it));
+			for (auto it = container->getItems(); it != container->getEnd(); ++it)
+				parent->__addThing(nullptr, (*it));
 
 			container->itemlist.clear();
 		}
@@ -1047,28 +1222,27 @@ bool IOMapSerialize::loadItem(PropStream& propStream, Cylinder* parent, bool dep
 bool IOMapSerialize::saveTile(PropWriteStream& stream, const Tile* tile)
 {
 	int32_t tileCount = tile->getThingCount();
-	if(!tileCount)
+	if (!tileCount)
 		return true;
 
 	std::vector<Item*> items;
-	Item* item = NULL;
-	for(; tileCount > 0; --tileCount)
+	for (int32_t i = tileCount; i > 0; --i)
 	{
-		if((item = tile->__getThing(tileCount - 1)->getItem()) && // CHECKME: wouldn't it be better to use TileItemVector in here?
-			(item->isMovable() || item->forceSerialize()))
+		Item* item = tile->__getThing(i - 1)->getItem();
+		if (item && (item->isMovable() || item->forceSerialize()))
 			items.push_back(item);
 	}
 
-	tileCount = items.size(); //lame, but at least we don't need a new variable
-	if(tileCount > 0)
+	tileCount = static_cast<int32_t>(items.size());
+	if (tileCount > 0)
 	{
-		stream.addShort(tile->getPosition().x);
-		stream.addShort(tile->getPosition().y);
-		stream.addByte(tile->getPosition().z);
-
+		const Position& pos = tile->getPosition();
+		stream.addShort(pos.x);
+		stream.addShort(pos.y);
+		stream.addByte(pos.z);
 		stream.addLong(tileCount);
-		for(std::vector<Item*>::iterator it = items.begin(); it != items.end(); ++it)
-			saveItem(stream, (*it));
+		for (auto it = items.begin(); it != items.end(); ++it)
+			saveItem(stream, *it);
 	}
 
 	return true;
@@ -1078,12 +1252,13 @@ bool IOMapSerialize::saveItem(PropWriteStream& stream, const Item* item)
 {
 	stream.addShort(item->getID());
 	item->serializeAttr(stream);
-	if(const Container* container = item->getContainer())
+
+	if (const Container* container = item->getContainer())
 	{
 		stream.addByte(ATTR_CONTAINER_ITEMS);
 		stream.addLong(container->size());
-		for(ItemList::const_reverse_iterator rit = container->getReversedItems(); rit != container->getReversedEnd(); ++rit)
-			saveItem(stream, (*rit));
+		for (auto rit = container->getReversedItems(); rit != container->getReversedEnd(); ++rit)
+			saveItem(stream, *rit);
 	}
 
 	stream.addByte(ATTR_END);

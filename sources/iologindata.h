@@ -1,29 +1,33 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * IOLoginData system: database-backed account and character management.
+ * Provides queries and operations for accounts, players, and login validation.
+ * Supports creation, loading, updating, and removal of account/character data,
+ * ensuring persistence, security, and consistency across the server.
+ */
 
-#ifndef __IOLOGINDATA__
-#define __IOLOGINDATA__
+#ifndef OTX_IOLOGINDATA_H
+#define OTX_IOLOGINDATA_H
+
 #include "otsystem.h"
 #include "database.h"
-
 #include "creature.h"
 #include "player.h"
 #include "account.h"
 #include "group.h"
+
+#ifndef __OTPCH__
+#include <map>
+#include <list>
+#include <string>
+#include <vector>
+#include <utility>
+#include <ctime>
+#endif
 
 enum DeleteCharacter_t
 {
@@ -41,15 +45,17 @@ class IOLoginData
 {
 	public:
 		virtual ~IOLoginData() {}
+
 		static IOLoginData* getInstance()
 		{
 			static IOLoginData instance;
 			return &instance;
 		}
 
+		// Accounts
 		Account loadAccount(uint32_t accountId, bool preLoad = false);
 		bool loadAccount(Account& account, const std::string& name);
-		bool saveAccount(Account account);
+		bool saveAccount(const Account& account);
 
 		bool getAccountId(const std::string& name, uint32_t& number);
 		bool getAccountName(uint32_t number, std::string& name);
@@ -63,25 +69,32 @@ class IOLoginData
 		bool accountNameExists(const std::string& name);
 
 		bool getPassword(uint32_t accountId, std::string& password, std::string& salt, std::string name = "");
-		bool setPassword(uint32_t accountId, std::string newPassword);
-		bool validRecoveryKey(uint32_t accountId, std::string recoveryKey);
-		bool setRecoveryKey(uint32_t accountId, std::string newRecoveryKey);
+		bool setPassword(uint32_t accountId, const std::string& newPassword);
+		bool validRecoveryKey(uint32_t accountId, const std::string& recoveryKey);
+		bool setRecoveryKey(uint32_t accountId, const std::string& newRecoveryKey);
 
-		uint64_t createAccount(std::string name, std::string password);
+		uint64_t createAccount(const std::string& name, const std::string& password);
 		void removePremium(Account& account);
 
 		const Group* getPlayerGroupByAccount(uint32_t accountId);
 
+		// Players
 		bool deletePlayer(Player* player);
-		bool setName(Player* player, std::string newName);
+		bool setName(Player* player, const std::string& newName);
 
-		bool loadPlayer(Player* player, const std::string& name, bool preLoad = false);
+		bool loadPlayer(Player* player, const std::string& name, bool preLoad = false, bool requireCompleteDepot = false);
 		bool savePlayer(Player* player, bool preSave = true, bool shallow = false);
+		// The caller owns the database transaction and must commit or roll it back.
+		bool savePlayerInTransaction(Player* player, bool shallow = false);
+		bool saveOnlinePlayerInTransaction(Player* player);
 		bool savePlayerItems(Player* player);
+		// The caller owns the transaction, loads the offline player with requireCompleteDepot
+		// within that transaction, and discards the player after commit.
+		bool saveHouseDeliveryDepotInTransaction(Player* player, const ItemList& deliveries);
 
 		bool playerStatement(Player* _player, uint16_t channelId, const std::string& text, uint32_t& statementId);
 		bool playerDeath(Player* _player, const DeathList& dl);
-		bool playerMail(Creature* actor, std::string name, uint32_t townId, Item* item);
+		bool playerMail(Creature* actor, const std::string& name, Item* item);
 
 		bool hasFlag(const std::string& name, PlayerFlags value);
 		bool hasCustomFlag(const std::string& name, PlayerCustomFlags value);
@@ -96,8 +109,8 @@ class IOLoginData
 		bool getGuidByName(uint32_t& guid, std::string& name, bool multiworld = false);
 		bool getGuidByNameEx(uint32_t& guid, bool& specialVip, std::string& name);
 
-		bool changeName(uint32_t guid, std::string newName, std::string oldName);
-		bool createCharacter(uint32_t accountId, std::string characterName, int32_t vocationId, uint16_t sex);
+		bool changeName(uint32_t guid, const std::string& newName, const std::string& oldName);
+		bool createCharacter(uint32_t accountId, const std::string& characterName, int32_t vocationId, uint16_t sex, uint32_t worldId);
 		DeleteCharacter_t deleteCharacter(uint32_t accountId, const std::string& characterName);
 
 		uint32_t getLevel(uint32_t guid) const;
@@ -111,16 +124,49 @@ class IOLoginData
 
 		bool updatePremiumDays();
 		bool updateOnlineStatus(uint32_t guid, bool login);
-		bool resetGuildInformation(uint32_t guid);
+		bool beginXLogSession(uint32_t guid, uint64_t& sessionId, bool& recovery);
+		bool endXLogSession(uint64_t sessionId, bool unexpected);
 
 		void increaseBankBalance(uint32_t guid, uint64_t bankBalance);
 
 	protected:
 		IOLoginData() {}
 
+		// Player loading helpers
+		void loadPlayerBasics(Player* player, DBResult* result, Group* group);
+		void loadPlayerConditions(Player* player, DBResult* result);
+		bool loadPlayerOutfit(Player* player, DBResult* result, Group* group);
+		void loadPlayerGuild(Player* player, const Account& account, DBResult* result);
+		bool loadPlayerSkills(Player* player);
+		void loadPlayerSpells(Player* player);
+		void loadPlayerItems(Player* player);
+		bool loadPlayerDepot(Player* player, const std::string& name, bool requireComplete = false);
+		void loadPlayerStorage(Player* player);
+		void loadPlayerAutoloot(Player* player);
+		void loadPlayerVIP(Player* player, const Account& account);
+		void loadRecentUnjustifiedKillsWindow(Player* player);
+
+		// Saving helpers
+		void handlePreSaveDeath(Player* player);
+		bool savePlayerBasics(Player* player);
+		bool savePlayerConditions(Player* player);
+		bool savePlayerSkills(Player* player);
+		bool savePlayerSpells(Player* player);
+		bool savePlayerInventory(Player* player);
+		bool savePlayerDepot(Player* player);
+		bool writePlayerDepot(Player* player, const ItemList& deliveries);
+		bool savePlayerStorage(Player* player);
+		bool savePlayerGuildInvites(Player* player);
+		bool savePlayerVIP(Player* player);
+		bool savePlayerAutoloot(Player* player);
+
+		// Cache maps
 		struct StringCompareCase
 		{
-			bool operator()(const std::string& l, const std::string& r) const {return asLowerCaseString(l).compare(asLowerCaseString(r)) < 0;}
+			bool operator()(const std::string& l, const std::string& r) const
+			{
+				return asLowerCaseString(l).compare(asLowerCaseString(r)) < 0;
+			}
 		};
 
 		typedef std::map<std::string, uint32_t, StringCompareCase> GuidCacheMap;
@@ -129,12 +175,14 @@ class IOLoginData
 		typedef std::map<uint32_t, std::string> NameCacheMap;
 		NameCacheMap nameCacheMap;
 
-		typedef std::map<int32_t, std::pair<Item*, int32_t> > ItemMap;
+		// Item map
+		typedef std::map<int32_t, std::pair<Item*, int32_t>> ItemMap;
 
 		bool saveItems(const Player* player, const ItemBlockList& itemList, DBInsert& query_insert);
-		void loadItems(ItemMap& itemMap, DBResult* result);
+		bool loadItems(ItemMap& itemMap, DBResult* result);
 
 		void loadCharacters(Account& account);
 		bool storeNameByGuid(uint32_t guid);
 };
-#endif
+
+#endif // OTX_IOLOGINDATA_H

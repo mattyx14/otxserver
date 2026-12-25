@@ -4,7 +4,7 @@ setCombatParam(combat, COMBAT_PARAM_EFFECT, CONST_ME_MAGIC_BLUE)
 setCombatParam(combat, COMBAT_PARAM_AGGRESSIVE, false)
 setCombatParam(combat, COMBAT_PARAM_TARGETPLAYERSORSUMMONS, true)
 setCombatParam(combat, COMBAT_PARAM_DISPEL, CONDITION_PARALYZE)
-setHealingFormula(combat, COMBAT_FORMULA_LEVELMAGIC, 5, 5, 10, 12)
+setCombatFormula(combat, COMBAT_FORMULA_LEVELMAGIC, 1, 26, 1, 62, 5, 5, 5.7, 10.43)
 
 local area = createCombatArea(AREA_CIRCLE3X3)
 setCombatArea(combat, area)

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Vampire Bride" nameDescription="a vampire bride" race="blood" experience="1050" speed="220" manacost="0">
+<monster name="Vampire Bride" nameDescription="a vampire bride" race="blood" experience="1050" speed="255" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #4 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #5 name="combat" type="COMBAT_ENERGYDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1200" max="1200"/>
 	<look type="312" corpse="9660"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -14,19 +14,28 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="80"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
+	<!-- Canary attack values adapted; scheduling, damage distributions and effect ordering differ. Defense remains pending. -->
 	<attacks>
-		<attack name="melee" interval="2000" skill="70" attack="50"/>
-		<attack name="lifedrain" interval="2000" chance="20" range="1" min="-0" max="-150">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-190"/>
+		<attack name="lifedrain" interval="3000" chance="15" range="1" min="-60" max="-130">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
-		<attack name="physical" interval="2000" chance="8" range="7" min="-0" max="-150">
+		<attack name="death" interval="2000" chance="10" range="7" min="-60" max="-150">
 			<attribute key="shootEffect" value="suddendeath"/>
 			<attribute key="areaEffect" value="mortarea"/>
 		</attack>
-		<attack name="physical" interval="1000" chance="35" range="7" min="-0" max="-170">
+		<attack name="death" interval="4000" chance="5" range="7" min="-60" max="-150">
+			<attribute key="shootEffect" value="suddendeath"/>
+			<attribute key="areaEffect" value="hearts"/>
+		</attack>
+		<attack name="energy" interval="2000" chance="15" range="7" min="-60" max="-150">
 			<attribute key="shootEffect" value="energy"/>
 		</attack>
 	</attacks>
@@ -42,25 +51,30 @@
 		<immunity death="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="4000" chance="100">
+	<voices interval="5000" chance="10">
 		<voice sentence="Kneel before your Mistress!"/>
 		<voice sentence="Dead is the new alive."/>
 		<voice sentence="Come, let me kiss you, darling. Oh wait, I meant kill."/>
 		<voice sentence="Enjoy the pain - I know you love it."/>
+		<voice sentence="Are you suffering nicely enough?"/>
+		<voice sentence="You won't regret you came to me, sweetheart."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="80" chance="41000"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="41000"/><!-- gold coin -->
-		<item id="2195" chance="200"/><!-- boots of haste -->
-		<item id="2127" chance="900"/><!-- emerald bangle -->
-		<item id="8873" chance="1250"/><!-- hibiscus dress -->
-		<item id="2186" chance="4900"/><!-- moonlight rod -->
+		<!-- Canary flower bouquet 649 stacks, unlike OTX 7733; its equivalence and leather whip remain pending. Other unmatched OTX loot retained. -->
+		<item id="2148" countmax="149" chance="90000"/><!-- gold coin -->
+		<item id="2195" chance="220"/><!-- boots of haste -->
+		<item id="2127" chance="1100"/><!-- emerald bangle -->
+		<item id="8873" chance="1030"/><!-- hibiscus dress -->
+		<item id="2186" chance="5500"/><!-- moonlight rod -->
 		<item id="5670" chance="110"/><!-- mysterious voodo skull -->
-		<item id="2152" countmax="4" chance="2500"/><!-- platinum coin -->
-		<item id="9809" chance="950"/><!-- rusty armor -->
-		<item id="2145" countmax="2" chance="1000"/><!-- small diamond -->
-		<item id="7589" chance="9750"/><!-- strong mana potion -->
-		<item id="7588" chance="4800"/><!-- strong health potion -->
-		<item id="9837" chance="925"/><!-- velvet tapestry -->
+		<item id="2152" chance="9910"/><!-- platinum coin -->
+		<item id="9809" chance="1010"/><!-- rusted armor -->
+		<item id="2145" countmax="2" chance="1020"/><!-- small diamond -->
+		<item id="7589" chance="10210"/><!-- strong mana potion -->
+		<item id="7588" chance="5000"/><!-- strong health potion -->
+		<item id="9837" chance="970"/><!-- velvet tapestry -->
+		<item id="9447" chance="60"/><!-- blood goblet -->
+		<item id="10602" chance="10000"/><!-- vampire teeth -->
+		<item id="12405" chance="4950"/><!-- blood preservation -->
 	</loot>
 </monster>

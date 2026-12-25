@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="The Masked Marauder" nameDescription="the masked marauder" race="blood" experience="3500" speed="250" manacost="0">
-	<health now="6800" max="6800"/>
+<monster name="The Masked Marauder" nameDescription="the masked marauder" race="blood" experience="3500" speed="312" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="7320" max="7320"/>
 	<look type="234" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -12,9 +12,16 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="70" attack="160"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-640"/>
 		<attack name="physical" interval="2000" chance="40" min="-38" max="-150">
 			<attribute key="shootEffect" value="throwingknife"/>
 		</attack>
@@ -32,5 +39,8 @@
 	<voices interval="5000" chance="10">
 		<voice sentence="Didn't you leave your house door open?"/>
 		<voice sentence="Oops, your shoelaces are open!"/>
+		<voice sentence="Look! It's Ferumbras behind you!"/>
+		<voice sentence="Stop! I give up!"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

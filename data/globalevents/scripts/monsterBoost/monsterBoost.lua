@@ -1,111 +1,85 @@
--- position of the "monster", in the monster room
-local monsterPosition = {x=90, y=128, z=7}
--- position of the phrase "boost", in the showcase room
-local lootBoostPosition = {x=89, y=128, z=7}
--- position of the phrase "Exp", in the showcase room
-local expBoostPosition = {x=91, y=128, z=7}
+local NUMBER_OF_BOOSTED_MONSTERS = getConfigValue("monsterBoostDailyCount")
+local MAX_BOOSTED_MONSTERS = getConfigValue("monsterBoostMaxBoosted")
 
-local BOOST_SYSTEM_MONSTER_NAME_STORAGE = 12380
-local BOOST_SYSTEM_LOOT_BONUS_STORAGE = 12381
-local BOOST_SYSTEM_EXP_BONUS_STORAGE = 12382
+local BOOST_MONSTER_STORAGE_BASE = GLOBAL_SYSTEM_STORAGE.BOOST_MONSTERS_BASE
+local BOOST_LOOT_BONUS_STORAGE = GLOBAL_SYSTEM_STORAGE.BOOST_LOOT
+local BOOST_EXP_BONUS_STORAGE = GLOBAL_SYSTEM_STORAGE.BOOST_EXPERIENCE
+local BOOST_COUNT_STORAGE = GLOBAL_SYSTEM_STORAGE.BOOST_COUNT
 
-string.upperAllFirst = string.upperAllFirst or function (str)
-	return string.gsub(' ' .. str, '%W%l', string.upper):sub(2)
+local function loadMonsterList()
+	local monsters = getMonsterList() or {}
+	for index, name in ipairs(monsters) do
+		monsters[index] = name:lower()
+	end
+	return monsters
 end
 
--- list of monsters that will be boosted and days
-local days = {
-	["Sunday"]    = {"rat", "rotworm", "demon"},
-	["Monday"]    = {"rat", "rotworm", "demon"},
-	["Tuesday"]   = {"rat", "rotworm", "demon"},
-	["Wednesday"] = {"rat", "rotworm", "demon"},
-	["Thursday"]  = {"rat", "rotworm", "demon"},
-	["Friday"]    = {"rat", "rotworm", "demon"},
-	["Saturday"]  = {"rat", "rotworm", "demon"},
-}
+local function clearBoostSlots()
+	for i = 0, MAX_BOOSTED_MONSTERS - 1 do
+		doSetStorage(BOOST_MONSTER_STORAGE_BASE + i, "")
+	end
+end
+
+local function setDailyBoost()
+	local capacity = GLOBAL_SYSTEM_STORAGE.BOOST_MONSTERS_LAST - BOOST_MONSTER_STORAGE_BASE + 1
+	if MAX_BOOSTED_MONSTERS < 1 or MAX_BOOSTED_MONSTERS > capacity or
+		NUMBER_OF_BOOSTED_MONSTERS < 1 or NUMBER_OF_BOOSTED_MONSTERS > MAX_BOOSTED_MONSTERS then
+		print("[MonsterBoost] ERROR: Invalid boosted monster count or storage range")
+		return false
+	end
+	math.randomseed(os.time() + math.floor(os.clock() * 100000))
+
+	local monsterList = loadMonsterList()
+	if #monsterList < NUMBER_OF_BOOSTED_MONSTERS then
+		print("[MonsterBoost] ERROR: Not enough loaded monsters")
+		return false
+	end
+
+	clearBoostSlots()
+
+	local selected = {}
+
+	while #selected < NUMBER_OF_BOOSTED_MONSTERS do
+		local m = monsterList[math.random(1, #monsterList)]
+		local exists = false
+
+		for _, v in ipairs(selected) do
+			if v == m then
+				exists = true
+				break
+			end
+		end
+
+		if not exists then
+			table.insert(selected, m)
+		end
+	end
+
+	local lootBonus = math.random(10, 50)
+	local expBonus  = math.random(20, 48)
+
+	for i, monsterName in ipairs(selected) do
+		doSetStorage(BOOST_MONSTER_STORAGE_BASE + i - 1, monsterName)
+	end
+
+	doSetStorage(BOOST_LOOT_BONUS_STORAGE, lootBonus)
+	doSetStorage(BOOST_EXP_BONUS_STORAGE, expBonus)
+	doSetStorage(BOOST_COUNT_STORAGE, #selected)
+
+	print("[Monster Boost]: Today's boosted monsters are: >> "
+		.. table.concat(selected, ", ") .. " <<")
+
+	return true
+end
 
 function onStartup()
-	local monster = days[os.date("%A")]
-	if not monster then
-		return true 
-	end
-
-	local monsterToday = monster[math.random(1, #monster)]
-	local func = db.query or db.executeQuery
-	doSetStorage(BOOST_SYSTEM_MONSTER_NAME_STORAGE, monsterToday:lower())
-	doSetStorage(BOOST_SYSTEM_LOOT_BONUS_STORAGE, math.random(10, 50))
-	doSetStorage(BOOST_SYSTEM_EXP_BONUS_STORAGE, math.random(20, 48))
-	local getMonster = doCreateMonster(monsterToday, monsterPosition, false, true)
-	doCreatureSetLookDirection(getMonster, EAST)
-	func("INSERT INTO monster_boost (monster, loot, exp) VALUES ('"..monsterToday.."', '"..getStorage(BOOST_SYSTEM_LOOT_BONUS_STORAGE).."', '"..getStorage(BOOST_SYSTEM_EXP_BONUS_STORAGE).."')")
-	return true
-end
-
-function onThink()
-	local monsterName = getStorage(BOOST_SYSTEM_MONSTER_NAME_STORAGE)
-	if monsterName == EMPTY_STORAGE then 
-		return true
-	end
-
-	local creature = getTopCreature(monsterPosition)
-	if not creature or creature.uid == 0 then 
-		local getMonster = doCreateMonster(monsterName, monsterPosition, false, true)
-		doCreatureSetLookDirection(getMonster, EAST)
-	elseif getCreatureName(creature.uid):lower() ~= monsterName then
-		doRemoveCreature(creature.uid)
-		local getMonster = doCreateMonster(monsterName, monsterPosition, false, true)
-		doCreatureSetLookDirection(getMonster, EAST)
-	end
-
-	--doSendAnimatedText(monsterPosition, string.upperAllFirst(monsterName), COLOR_LIGHTBLUE)
-	doSendAnimatedText(lootBoostPosition, "Loot +" .. getStorage(BOOST_SYSTEM_LOOT_BONUS_STORAGE) .. "%", 194)
-	doSendAnimatedText(expBoostPosition, "Exp +" .. getStorage(BOOST_SYSTEM_EXP_BONUS_STORAGE) .. "%", 194)
+	addEvent(function()
+		setDailyBoost()
+	end, 2000)
 
 	return true
 end
 
---- ### FUNCTIONS TO WINDOWS ### ---
---[[
-function onStartup()
-	local dayOfWeek = os.date("%A")
-	local monsterList = days[dayOfWeek]
-	if not monsterList then
-		return true 
-	end
-
-	math.randomseed(os.clock() * 1000000000)
-	local selectedMonsterIndex = math.random(1, #monsterList)
-	local selectedMonster = monsterList[selectedMonsterIndex]
-	local func = db.query or db.executeQuery
-
-	doSetStorage(BOOST_SYSTEM_MONSTER_NAME_STORAGE, string.lower(selectedMonster))
-	doSetStorage(BOOST_SYSTEM_EXP_BONUS_STORAGE, math.random(10, 15))
-	doSetStorage(BOOST_SYSTEM_LOOT_BONUS_STORAGE, math.random(10, 50))
-	local getMonster = doCreateMonster(selectedMonster, monsterPosition, false, true)
-	doCreatureSetLookDirection(getMonster, EAST)
-
-	func("INSERT INTO monster_boost (monster, loot, exp) VALUES ('"..selectedMonster.."', '"..getStorage(BOOST_SYSTEM_LOOT_BONUS_STORAGE).."', '"..getStorage(BOOST_SYSTEM_EXP_BONUS_STORAGE).."')")
+function onThink(interval)
 	return true
 end
-
-function onThink()
-	local monsterName = getStorage(BOOST_SYSTEM_MONSTER_NAME_STORAGE)
-	if monsterName == EMPTY_STORAGE then 
-		return true
-	end
-
-	local creature = getTopCreature(monsterPosition)
-	if not creature or creature.uid == 0 then 
-		local getMonster = doCreateMonster(monsterName, monsterPosition, false, true)
-		doCreatureSetLookDirection(getMonster, EAST)
-	elseif string.lower(getCreatureName(creature.uid)) ~= monsterName then
-		doRemoveCreature(creature.uid)
-		local getMonster = doCreateMonster(monsterName, monsterPosition, false, true)
-		doCreatureSetLookDirection(getMonster, EAST)
-	end
-
-	--doSendAnimatedText(monsterPosition, string.upperAllFirst(monsterName), COLOR_LIGHTBLUE)
-	doSendAnimatedText(lootBoostPosition, "Loot +" .. getStorage(BOOST_SYSTEM_LOOT_BONUS_STORAGE) .. "%", 194)
-	doSendAnimatedText(expBoostPosition, "Exp +" .. getStorage(BOOST_SYSTEM_EXP_BONUS_STORAGE) .. "%", 194)
-	return true
-end]]--

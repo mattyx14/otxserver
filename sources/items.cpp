@@ -1,44 +1,40 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+﻿/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Items system: Implementation for item definitions and loading.
+ * Provides parsing of OTB files, initialization of ItemType structures, and
+ * assignment of attributes and flags. Modularized helpers improve readability
+ * and maintainability of the item loading process.
+ */
+
 #include "otpch.h"
-#include <iostream>
-#include <libxml/xmlmemory.h>
 
 #include "items.h"
 #include "condition.h"
 #include "configmanager.h"
-
 #include "movement.h"
-#include "weapons.h"
+#include "equipment.h"
 #include "spells.h"
-
 
 extern Spells* g_spells;
 extern ConfigManager g_config;
 extern MoveEvents* g_moveEvents;
-extern Weapons* g_weapons;
+extern Equipment* g_equipment;
 
 uint32_t Items::dwMajorVersion = 0;
 uint32_t Items::dwMinorVersion = 0;
 uint32_t Items::dwBuildNumber = 0;
 
+static constexpr uint16_t CUSTOM_SERVER_ID_MIN = 20000;
+static constexpr uint16_t CUSTOM_SERVER_ID_MAX = 20100;
+static constexpr uint16_t CUSTOM_SERVER_ID_OFFSET = 20000;
+
 ItemType::ItemType()
 {
-	abilities = NULL;
+	abilities = nullptr;
 	group = ITEM_GROUP_NONE;
 	type = ITEM_TYPE_NONE;
 	stackable = usable = alwaysOnTop = lookThrough = pickupable = rotable = hasHeight = forceSerialize = false;
@@ -55,23 +51,23 @@ ItemType::ItemType()
 
 	speed = id = 0;
 	clientId = 100;
-	maxItems = 8; //maximum size if this is a container
-	weight = 0; //weight of the item, e.g. throwing distance depends on it
+	maxItems = 8;
+	weight = 0;
 	showCount = true;
 	weaponType = WEAPON_NONE;
 	slotPosition = SLOTP_HAND;
 	wieldPosition = SLOT_HAND;
 	ammoType = AMMO_NONE;
 	ammoAction = AMMOACTION_NONE;
-	shootType = (ShootEffect_t)0;
+	shootType = static_cast<ShootEffect_t>(0);
 	magicEffect = MAGIC_EFFECT_NONE;
 	attack = extraAttack = reduceSkillLoss = 0;
 	defense = extraDefense = 0;
-	attackSpeed = 0;
-	criticalHitChance = 0;
+	attackSpeed = criticalHitChance = 0;
 	armor = 0;
 	decayTo = -1;
 	decayTime = 0;
+	decayTimeMax = 0;
 	stopTime = false;
 	corpseType = RACE_NONE;
 	armorRndMin = armorRndMax = defenseRndMin = defenseRndMax = extraDefenseRndMin = extraDefenseRndMax = 0;
@@ -90,11 +86,11 @@ ItemType::ItemType()
 
 	transformEquipTo = transformDeEquipTo = transformUseTo = 0;
 	showDuration = showCharges = showAttributes = dualWield = false;
-	charges	= 0;
+	charges = 0;
 	hitChance = maxHitChance = breakChance = -1;
 	shootRange = 1;
 
-	condition = NULL;
+	condition = nullptr;
 	combatType = COMBAT_NONE;
 
 	replacable = true;
@@ -104,123 +100,120 @@ ItemType::ItemType()
 	transformBed[PLAYERSEX_FEMALE] = transformBed[PLAYERSEX_MALE] = 0;
 
 	levelDoor = 0;
-	specialDoor = closingDoor = false;
+	specialDoor = closingDoor = writeable = false;
 
 	memset(floorChange, 0, sizeof(floorChange));
+	memset(elementDamage, 0, sizeof(elementDamage));
+
+	bedType = BED_NONE;
+	transformSex = transformFemale = transformMale = 0;
 }
 
 ItemType::~ItemType()
 {
 	delete condition;
+	condition = nullptr;
 }
 
 void Items::clear()
 {
 	moneyMap.clear();
 	randomizationMap.clear();
-
 	reverseItemMap.clear();
-	if(items.size())
-		items.clear();
+	items.clear();
 }
 
-bool Items::reload()
+bool Items::reload(bool reloadDependencies)
 {
 	clear();
-	if(!items.size())
-		return false;
 
 	items.reload();
-	loadFromOtb(getFilePath(FILE_TYPE_OTHER, "items/items.otb"));
-	if(!loadFromXml())
+	if (loadFromOtb(getFilePath(FILE_TYPE_OTHER, "items/items.otb")) != ERROR_NONE)
 		return false;
 
+	if (!loadFromXml())
+		return false;
+
+	if (!reloadDependencies)
+		return true;
+
 	g_moveEvents->reload();
-	g_weapons->reload();
-	return true;
+	return g_equipment->reload() && g_equipment->loadDefaults();
 }
 
 int32_t Items::loadFromOtb(std::string file)
 {
 	FileLoader f;
-	if(!f.openFile(file.c_str(), "OTBI", false, true))
+	if (!f.openFile(file.c_str(), "OTBI", false, true))
 		return f.getError();
 
 	uint32_t type;
 	NODE node = f.getChildNode(NO_NODE, type);
 
 	PropStream props;
-	if(f.getProps(node, props))
+	if (f.getProps(node, props))
 	{
-		//4 byte flags
-		//attributes
-		//0x01 = version data
 		uint32_t flags;
-		if(!props.getLong(flags))
+		if (!props.getLong(flags))
 			return ERROR_INVALID_FORMAT;
 
 		attribute_t attr;
-		if(!props.getType(attr))
+		if (!props.getType(attr))
 			return ERROR_INVALID_FORMAT;
 
-		if(attr == ROOT_ATTR_VERSION)
+		if (attr == ROOT_ATTR_VERSION)
 		{
 			datasize_t length = 0;
-			if(!props.getType(length))
+			if (!props.getType(length) || length != sizeof(VERSIONINFO))
 				return ERROR_INVALID_FORMAT;
 
-			if(length != sizeof(VERSIONINFO))
+			VERSIONINFO* vi;
+			if (!props.getStruct(vi))
 				return ERROR_INVALID_FORMAT;
 
-			VERSIONINFO *vi;
-			if(!props.getStruct(vi))
-				return ERROR_INVALID_FORMAT;
-
-			Items::dwMajorVersion = vi->dwMajorVersion; //items otb format file version
-			Items::dwMinorVersion = vi->dwMinorVersion; //client version
-			Items::dwBuildNumber = vi->dwBuildNumber; //revision
+			dwMajorVersion = vi->dwMajorVersion;
+			dwMinorVersion = vi->dwMinorVersion;
+			dwBuildNumber = vi->dwBuildNumber;
 		}
 	}
 
-	if(Items::dwMajorVersion == 0xFFFFFFFF)
-		std::clog << "[Warning - Items::loadFromOtb] items.otb using generic client version." << std::endl;
-	else if(Items::dwMajorVersion != 3)
+	if (dwMajorVersion == 0xFFFFFFFF)
 	{
-		std::clog << "[Error - Items::loadFromOtb] Incorrect version detected, please use official items.otb." << std::endl;
+		std::clog << "[Warning - Items::loadFromOtb] items.otb using generic client version.\n";
+	}
+	else if (dwMajorVersion != 3)
+	{
+		std::clog << "[Error - Items::loadFromOtb] Incorrect version detected.\n";
 		return ERROR_INVALID_FORMAT;
 	}
-	else if(!g_config.getBool(ConfigManager::SKIP_ITEMS_VERSION) && Items::dwMinorVersion != CLIENT_VERSION_ITEMS)
+	else if (!g_config.getBool(ConfigManager::SKIP_ITEMS_VERSION) && dwMinorVersion != CLIENT_VERSION_ITEMS)
 	{
-		std::clog << "[Error - Items::loadFromOtb] Another client version of items.otb is required." << std::endl;
+		std::clog << "[Error - Items::loadFromOtb] Wrong client version of items.otb.\n";
 		return ERROR_INVALID_FORMAT;
 	}
 
 	uint16_t lastId = 99;
-	for(node = f.getChildNode(node, type); node != NO_NODE; node = f.getNextNode(node, type))
+	for (node = f.getChildNode(node, type); node != NO_NODE; node = f.getNextNode(node, type))
 	{
-		PropStream props;
-		if(!f.getProps(node, props))
+		PropStream itemProps;
+		if (!f.getProps(node, itemProps))
 			return f.getError();
 
 		ItemType* iType = new ItemType();
-		iType->group = (itemgroup_t)type;
+		iType->group = static_cast<itemgroup_t>(type);
 
-		flags_t flags;
-		switch(type)
+		switch (type)
 		{
 			case ITEM_GROUP_CONTAINER:
 				iType->type = ITEM_TYPE_CONTAINER;
 				break;
 			case ITEM_GROUP_DOOR:
-				//not used
 				iType->type = ITEM_TYPE_DOOR;
 				break;
 			case ITEM_GROUP_MAGICFIELD:
-				//not used
 				iType->type = ITEM_TYPE_MAGICFIELD;
 				break;
 			case ITEM_GROUP_TELEPORT:
-				//not used
 				iType->type = ITEM_TYPE_TELEPORT;
 				break;
 			case ITEM_GROUP_NONE:
@@ -231,12 +224,16 @@ int32_t Items::loadFromOtb(std::string file)
 			case ITEM_GROUP_DEPRECATED:
 				break;
 			default:
+				delete iType;
 				return ERROR_INVALID_FORMAT;
 		}
 
-		//read 4 byte flags
-		if(!props.getType(flags))
+		flags_t flags;
+		if (!itemProps.getType(flags))
+		{
+			delete iType;
 			return ERROR_INVALID_FORMAT;
+		}
 
 		iType->blockSolid = hasBitSet(FLAG_BLOCK_SOLID, flags);
 		iType->blockProjectile = hasBitSet(FLAG_BLOCK_PROJECTILE, flags);
@@ -246,7 +243,6 @@ int32_t Items::loadFromOtb(std::string file)
 		iType->pickupable = hasBitSet(FLAG_PICKUPABLE, flags);
 		iType->movable = hasBitSet(FLAG_MOVABLE, flags);
 		iType->stackable = hasBitSet(FLAG_STACKABLE, flags);
-
 		iType->alwaysOnTop = hasBitSet(FLAG_ALWAYSONTOP, flags);
 		iType->isVertical = hasBitSet(FLAG_VERTICAL, flags);
 		iType->isHorizontal = hasBitSet(FLAG_HORIZONTAL, flags);
@@ -255,37 +251,37 @@ int32_t Items::loadFromOtb(std::string file)
 		iType->rotable = hasBitSet(FLAG_ROTABLE, flags);
 		iType->canReadText = hasBitSet(FLAG_READABLE, flags);
 		iType->lookThrough = hasBitSet(FLAG_LOOKTHROUGH, flags);
-		iType->isAnimation = hasBitSet(FLAG_ANIMATION, flags);
-		iType->walkStack = !hasBitSet(FLAG_WALKSTACK, flags);
+		iType->forceUse = hasBitSet(FLAG_FORCEUSE, flags);
 
 		attribute_t attr;
-		while(props.getType(attr))
+		while (itemProps.getType(attr))
 		{
-			//size of data
 			datasize_t length = 0;
-			if(!props.getType(length))
+			if (!itemProps.getType(length))
 			{
 				delete iType;
 				return ERROR_INVALID_FORMAT;
 			}
 
-			switch(attr)
+			switch (attr)
 			{
 				case ITEM_ATTR_SERVERID:
 				{
-					if(length != sizeof(uint16_t))
-						return ERROR_INVALID_FORMAT;
-
 					uint16_t serverId;
-					if(!props.getShort(serverId))
+					if (length != sizeof(uint16_t) || !itemProps.getShort(serverId))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
-					if(serverId > 20000 && serverId < 20100)
-						serverId = serverId - 20000;
-					else if(lastId > 99 && lastId != serverId - 1)
+					if (serverId > CUSTOM_SERVER_ID_MIN && serverId < CUSTOM_SERVER_ID_MAX)
+					{
+						serverId -= CUSTOM_SERVER_ID_OFFSET;
+					}
+					else if (lastId > 99 && lastId != serverId - 1)
 					{
 						static ItemType dummyItemType;
-						while(lastId != serverId - 1)
+						while (lastId != serverId - 1)
 						{
 							dummyItemType.id = ++lastId;
 							items.addElement(&dummyItemType, lastId);
@@ -298,36 +294,41 @@ int32_t Items::loadFromOtb(std::string file)
 				}
 				case ITEM_ATTR_CLIENTID:
 				{
-					if(length != sizeof(uint16_t))
-						return ERROR_INVALID_FORMAT;
-
 					uint16_t clientId;
-					if(!props.getShort(clientId))
+					if (length != sizeof(uint16_t) || !itemProps.getShort(clientId))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
-
+					}
 					iType->clientId = clientId;
 					break;
 				}
 				case ITEM_ATTR_SPEED:
 				{
-					if(length != sizeof(uint16_t))
-						return ERROR_INVALID_FORMAT;
-
 					uint16_t speed;
-					if(!props.getShort(speed))
+					if (length != sizeof(uint16_t) || !itemProps.getShort(speed))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
 					iType->speed = speed;
 					break;
 				}
 				case ITEM_ATTR_LIGHT2:
 				{
-					if(length != sizeof(lightBlock2))
+					if (length != sizeof(lightBlock2))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
 					lightBlock2* block;
-					if(!props.getStruct(block))
+					if (!itemProps.getStruct(block))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
 					iType->lightLevel = block->lightLevel;
 					iType->lightColor = block->lightColor;
@@ -335,24 +336,24 @@ int32_t Items::loadFromOtb(std::string file)
 				}
 				case ITEM_ATTR_TOPORDER:
 				{
-					if(length != sizeof(uint8_t))
-						return ERROR_INVALID_FORMAT;
-
 					uint8_t topOrder;
-					if(!props.getByte(topOrder))
+					if (length != sizeof(uint8_t) || !itemProps.getByte(topOrder))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
 					iType->alwaysOnTopOrder = topOrder;
 					break;
 				}
 				case ITEM_ATTR_WAREID:
 				{
-					if(length != sizeof(uint16_t))
-						return ERROR_INVALID_FORMAT;
-
 					uint16_t wareId;
-					if(!props.getShort(wareId))
+					if (length != sizeof(uint16_t) || !itemProps.getShort(wareId))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
 					iType->wareId = wareId;
 					break;
@@ -360,49 +361,50 @@ int32_t Items::loadFromOtb(std::string file)
 				case ITEM_ATTR_NAME:
 				{
 					std::string name;
-					if(!props.getString(name, length))
+					if (!itemProps.getString(name, length))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
+					}
 
 					iType->name = name;
 					break;
 				}
 				default:
 				{
-					//skip unknown attributes
-					if(!props.skip(length))
+					if (!itemProps.skip(length))
+					{
+						delete iType;
 						return ERROR_INVALID_FORMAT;
-
+					}
 					break;
 				}
 			}
 		}
 
-		// store the found item
 		items.addElement(iType, iType->id);
-		if (iType->clientId) {
-			if (reverseItemMap.find(iType->clientId) == reverseItemMap.end())
-				reverseItemMap[iType->clientId] = iType->id;
+		if (iType->clientId)
+		{
+			reverseItemMap.emplace(iType->clientId, iType->id);
 		}
 	}
-
 	return ERROR_NONE;
 }
 
 bool Items::loadFromXml()
 {
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_OTHER, "items/items.xml").c_str());
-	if(!doc)
+	pugi::xml_document doc;
+	pugi::xml_parse_result parseResult = doc.load_file(getFilePath(FILE_TYPE_OTHER, "items/items.xml").c_str());
+	if (!parseResult)
 	{
-		std::clog << "[Warning - Items::loadFromXml] Cannot load items file."
-			<< std::endl << getLastXMLError() << std::endl;
+		std::clog << "[Warning - Items::loadFromXml] Cannot load items file.\n" << parseResult.description() << "\n";
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"items"))
+	pugi::xml_node root = doc.child("items");
+	if (!root)
 	{
-		xmlFreeDoc(doc);
-		std::clog << "[Warning - Items::loadFromXml] Malformed items file." << std::endl;
+		std::clog << "[Warning - Items::loadFromXml] Malformed items file.\n";
 		return false;
 	}
 
@@ -411,1603 +413,1921 @@ bool Items::loadFromXml()
 	StringVec strVector;
 
 	int32_t intValue, id = 0, endId = 0, fromId = 0, toId = 0;
-	for(xmlNodePtr node = root->children; node; node = node->next)
+	for (pugi::xml_node node = root.first_child(); node; node = node.next_sibling())
 	{
-		if(xmlStrcmp(node->name,(const xmlChar*)"item"))
+		if (node.type() != pugi::node_element || std::strcmp(node.name(), "item") != 0)
 			continue;
 
-		if(readXMLString(node, "id", strValue))
+		if (readXMLString(node, "id", strValue))
 		{
 			strVector = explodeString(strValue, ";");
-			for(StringVec::iterator it = strVector.begin(); it != strVector.end(); ++it)
+			for (auto& entry : strVector)
 			{
-				intVector = vectorAtoi(explodeString(*it, "-"));
-				if(intVector.size() > 1)
+				intVector = vectorAtoi(explodeString(entry, "-"));
+				if (intVector.size() > 1)
 				{
 					int32_t i = intVector[0];
-					while(i <= intVector[1])
+					while (i <= intVector[1])
 						parseItemNode(node, i++);
 				}
 				else
-					parseItemNode(node, atoi((*it).c_str()));
+				{
+					parseItemNode(node, atoi(entry.c_str()));
+				}
 			}
 		}
-		else if(readXMLString(node, "fromid", strValue) && readXMLString(node, "toid", endValue))
+		else if (readXMLString(node, "fromid", strValue) && readXMLString(node, "toid", endValue))
 		{
 			intVector = vectorAtoi(explodeString(strValue, ";"));
 			endVector = vectorAtoi(explodeString(endValue, ";"));
-			if(intVector[0] && intVector.size() == endVector.size())
+			if (!intVector.empty() && intVector.size() == endVector.size())
 			{
 				size_t size = intVector.size();
-				for(size_t i = 0; i < size; ++i)
+				for (size_t i = 0; i < size; ++i)
 				{
-					while(intVector[i] <= endVector[i])
+					while (intVector[i] <= endVector[i])
 						parseItemNode(node, intVector[i]++);
 				}
 			}
 			else
-				std::clog << "[Warning - Items::loadFromXml] Malformed entry (from: \"" << strValue << "\", to: \"" << endValue << "\")" << std::endl;
+			{
+				std::clog << "[Warning - Items::loadFromXml] Malformed entry (from: \"" << strValue << "\", to: \"" << endValue << "\")\n";
+			}
 		}
 		else
-			std::clog << "[Warning - Items::loadFromXml] No itemid found at line " << node->line << std::endl;
+		{
+			std::clog << "[Warning - Items::loadFromXml] No itemid found at line " << node.offset_debug() << "\n";
+		}
 	}
 
 	const ItemType* it;
-	for(uint32_t i = 0; i < Item::items.size(); ++i) //lets do some checks...
+	for (uint32_t i = 0; i < Item::items.size(); ++i)
 	{
-		if(!(it = Item::items.getElement(i)))
+		if (!(it = Item::items.getElement(i)))
 			continue;
 
-		//check bed items
-		if((it->transformBed[PLAYERSEX_FEMALE] || it->transformBed[PLAYERSEX_MALE]) && it->type != ITEM_TYPE_BED)
-			std::clog << "[Warning - Items::loadFromXml] Item " << it->id << " is not set as a bed-type." << std::endl;
+		if ((it->transformBed[PLAYERSEX_FEMALE] || it->transformBed[PLAYERSEX_MALE]) && it->type != ITEM_TYPE_BED)
+			std::clog << "[Warning - Items::loadFromXml] Item " << it->id << " is not set as a bed-type.\n";
 	}
 
-	xmlFreeDoc(doc);
-	if(!(doc = xmlParseFile(getFilePath(FILE_TYPE_OTHER, "items/randomization.xml").c_str())))
+	parseResult = doc.load_file(getFilePath(FILE_TYPE_OTHER, "items/randomization.xml").c_str());
+	if (!parseResult)
 	{
-		std::clog << "[Warning - Items::loadFromXml] Cannot load randomization file."
-			<< std::endl << getLastXMLError() << std::endl;
+		std::clog << "[Warning - Items::loadFromXml] Cannot load randomization file.\n" << parseResult.description() << "\n";
 		return false;
 	}
 
-	root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"randomization"))
+	root = doc.child("randomization");
+	if (!root)
 	{
-		xmlFreeDoc(doc);
-		std::clog << "[Warning - Items::loadFromXml] Malformed randomization file." << std::endl;
+		std::clog << "[Warning - Items::loadFromXml] Malformed randomization file.\n";
 		return false;
 	}
 
-	for(xmlNodePtr node = root->children; node; node = node->next)
+	for (pugi::xml_node node = root.first_child(); node; node = node.next_sibling())
 	{
-		if(!xmlStrcmp(node->name, (const xmlChar*)"config"))
+		if (node.type() != pugi::node_element)
+			continue;
+
+		if (std::strcmp(node.name(), "config") == 0)
 		{
-			if(readXMLInteger(node, "chance", intValue) || readXMLInteger(node, "defaultChance", intValue))
+			if (readXMLInteger(node, "chance", intValue) || readXMLInteger(node, "defaultChance", intValue))
 			{
-				if(intValue > 100)
+				if (intValue > 100)
 				{
 					intValue = 100;
-					std::clog << "[Warning - Items::loadFromXml] Randomize chance cannot be higher than 100." << std::endl;
+					std::clog << "[Warning - Items::loadFromXml] Randomize chance cannot be higher than 100.\n";
 				}
-
 				m_randomizationChance = intValue;
 			}
 		}
-		else if(!xmlStrcmp(node->name, (const xmlChar*)"palette"))
+		else if (std::strcmp(node.name(), "palette") == 0)
 		{
-			if(!readXMLString(node, "randomize", strValue))
+			if (!readXMLString(node, "randomize", strValue))
 				continue;
 
 			IntegerVec itemList = vectorAtoi(explodeString(strValue, ";"));
-			if(itemList.size() < 2)
+			if (itemList.size() < 2)
 				itemList = vectorAtoi(explodeString(strValue, "-"));
 
-			if(itemList.size() > 1)
+			if (itemList.size() > 1)
 			{
-				if(itemList[0] < itemList[1])
+				if (itemList[0] < itemList[1])
 				{
 					fromId = itemList[0];
 					toId = itemList[1];
 				}
 				else
-					std::clog << "[Warning - Items::loadFromXml] Randomize min cannot be higher than max." << std::endl;
+				{
+					std::clog << "[Warning - Items::loadFromXml] Randomize min cannot be higher than max.\n";
+				}
 			}
 
 			int32_t chance = getRandomizationChance();
-			if(readXMLInteger(node, "chance", intValue))
+			if (readXMLInteger(node, "chance", intValue))
 			{
-				if(intValue > 100)
+				if (intValue > 100)
 				{
 					intValue = 100;
-					std::clog << "[Warning: Items::loadRandomization] Randomize chance cannot be higher than 100." << std::endl;
+					std::clog << "[Warning - Items::loadFromXml] Randomize chance cannot be higher than 100.\n";
 				}
-
 				chance = intValue;
 			}
 
-			if(readXMLInteger(node, "itemid", id))
-				parseRandomizationBlock(id, fromId, toId, chance);
-			else if(readXMLInteger(node, "fromid", id) && readXMLInteger(node, "toid", endId))
+			if (readXMLInteger(node, "itemid", id))
 			{
-				while(id <= endId)
+				parseRandomizationBlock(id, fromId, toId, chance);
+			}
+			else if (readXMLInteger(node, "fromid", id) && readXMLInteger(node, "toid", endId))
+			{
+				while (id <= endId)
 					parseRandomizationBlock(id++, fromId, toId, chance);
 			}
 		}
 	}
 
-	xmlFreeDoc(doc);
 	return true;
 }
 
-void Items::parseItemNode(xmlNodePtr itemNode, uint32_t id)
+void Items::parseItemNode(pugi::xml_node itemNode, uint32_t id)
 {
-	int32_t intValue;
 	std::string strValue;
-	if(id > 20000 && id < 20100)
+	if (id > CUSTOM_SERVER_ID_MIN && id < CUSTOM_SERVER_ID_MAX)
 	{
-		id -= 20000;
+		id -= CUSTOM_SERVER_ID_OFFSET;
 		ItemType* iType = new ItemType();
-
 		iType->id = id;
 		items.addElement(iType, iType->id);
 	}
 
 	bool override = readXMLString(itemNode, "override", strValue) && booleanString(strValue);
 	ItemType& it = Item::items.getItemType(id);
-	if(it.loaded)
+	if (it.loaded)
 	{
-		if(override)
+		if (override)
 		{
-			// setup some defaults
-			if(it.hasAbilities())
+			if (it.hasAbilities())
 			{
 				memset(it.getAbilities()->fieldAbsorb, 0, sizeof(it.getAbilities()->fieldAbsorb));
 				memset(it.getAbilities()->absorb, 0, sizeof(it.getAbilities()->absorb));
-				for(uint32_t j = REFLECT_FIRST; j <= REFLECT_LAST; ++j)
+				for (uint32_t j = REFLECT_FIRST; j <= REFLECT_LAST; ++j)
+				{
 					memset(it.getAbilities()->reflect[j], 0, sizeof(it.getAbilities()->reflect[j]));
+				}
 			}
 		}
 		else
-			std::clog << "[Warning - Items::loadFromXml] Duplicate registered item with id " << id << std::endl;
+		{
+			std::clog << "[Warning - Items::parseItemNode] Duplicate registered item with id " << id << "\n";
+		}
 	}
 	else
+	{
 		it.loaded = true;
+	}
 
-	if(readXMLString(itemNode, "name", strValue))
+	if (readXMLString(itemNode, "name", strValue))
 		it.name = strValue;
 
-	if(readXMLString(itemNode, "article", strValue))
+	if (readXMLString(itemNode, "article", strValue))
 		it.article = strValue;
 
-	if(readXMLString(itemNode, "plural", strValue))
+	if (readXMLString(itemNode, "plural", strValue))
 		it.pluralName = strValue;
 
-	for(xmlNodePtr itemAttributesNode = itemNode->children; itemAttributesNode; itemAttributesNode = itemAttributesNode->next)
+	if (readXMLString(itemNode, "primarytype", strValue))
+		it.primaryType = strValue;
+
+	for (pugi::xml_node itemAttributesNode = itemNode.first_child(); itemAttributesNode;
+		itemAttributesNode = itemAttributesNode.next_sibling())
 	{
-		if(!readXMLString(itemAttributesNode, "key", strValue))
+		if (!readXMLString(itemAttributesNode, "key", strValue))
 			continue;
 
-#ifdef _MSC_VER
-		bool notLoaded = false;
-#endif
 		std::string tmpStrValue = asLowerCaseString(strValue);
-		if(tmpStrValue == "type")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				tmpStrValue = asLowerCaseString(strValue);
-				if(tmpStrValue == "container")
-				{
-					it.type = ITEM_TYPE_CONTAINER;
-					it.group = ITEM_GROUP_CONTAINER;
-				}
-				else if(tmpStrValue == "key")
-					it.type = ITEM_TYPE_KEY;
-				else if(tmpStrValue == "magicfield")
-					it.type = ITEM_TYPE_MAGICFIELD;
-				else if(tmpStrValue == "depot")
-					it.type = ITEM_TYPE_DEPOT;
-				else if(tmpStrValue == "mailbox")
-					it.type = ITEM_TYPE_MAILBOX;
-				else if(tmpStrValue == "trashholder")
-					it.type = ITEM_TYPE_TRASHHOLDER;
-				else if(tmpStrValue == "teleport")
-					it.type = ITEM_TYPE_TELEPORT;
-				else if(tmpStrValue == "door")
-					it.type = ITEM_TYPE_DOOR;
-				else if(tmpStrValue == "bed")
-					it.type = ITEM_TYPE_BED;
-				else if(tmpStrValue == "rune")
-					it.type = ITEM_TYPE_RUNE;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown type " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "name")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.name = strValue;
-		}
-		else if(tmpStrValue == "article")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.article = strValue;
-		}
-		else if(tmpStrValue == "plural")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.pluralName = strValue;
-		}
-		else if(tmpStrValue == "clientid")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.clientId = intValue;
-				if(it.group == ITEM_GROUP_DEPRECATED)
-					it.group = ITEM_GROUP_NONE;
-			}
-		}
-		else if(tmpStrValue == "cache")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.cache = (intValue != 0);
-		}
-		else if(tmpStrValue == "wareid")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.wareId = intValue;
-		}
-		else if(tmpStrValue == "blocksolid" || tmpStrValue == "blocking")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.blockSolid = (intValue != 0);
-		}
-		else if(tmpStrValue == "blockprojectile")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.blockProjectile = (intValue != 0);
-		}
-		else if(tmpStrValue == "blockpathfind" || tmpStrValue == "blockpathing" || tmpStrValue == "blockpath")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.blockPathFind = (intValue != 0);
-		}
-		else if(tmpStrValue == "lightlevel")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.lightLevel = intValue;
-		}
-		else if(tmpStrValue == "lightcolor")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.lightColor = intValue;
-		}
-		else if(tmpStrValue == "description")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.description = strValue;
-		}
-		else if(tmpStrValue == "runespellname")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.runeSpellName = strValue;
-		}
-		else if(tmpStrValue == "weight")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.weight = intValue / 100.f;
-		}
-		else if(tmpStrValue == "showcount")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.showCount = (intValue != 0);
-		}
-		else if(tmpStrValue == "armor")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.armor = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_min", intValue))
-				it.armorRndMin = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_max", intValue))
-				it.armorRndMax = intValue;
-		}
-		else if(tmpStrValue == "defense")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.defense = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_min", intValue))
-				it.defenseRndMin = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_max", intValue))
-				it.defenseRndMax = intValue;
-		}
-		else if(tmpStrValue == "extradefense" || tmpStrValue == "extradef")
-		{
-			if(readXMLInteger(itemAttributesNode, "chance", intValue))
-				it.extraDefenseChance = intValue;
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.extraDefense = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_min", intValue))
-				it.extraDefenseRndMin = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_max", intValue))
-				it.extraDefenseRndMax = intValue;
-		}
-		else if(tmpStrValue == "criticalhitchance")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.criticalHitChance = intValue;
-		}
-		else if(tmpStrValue == "attack")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.attack = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_min", intValue))
-				it.attackRndMin = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_max", intValue))
-				it.attackRndMax = intValue;
-		}
-		else if(tmpStrValue == "reduceskillloss")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.reduceSkillLoss = intValue;
-		}
-		else if(tmpStrValue == "extraattack" || tmpStrValue == "extraatk")
-		{
-			if(readXMLInteger(itemAttributesNode, "chance", intValue))
-				it.extraAttackChance = intValue;
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.extraAttack = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_min", intValue))
-				it.extraAttackRndMin = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_max", intValue))
-				it.extraAttackRndMax = intValue;
-		}
-		else if(tmpStrValue == "attackspeed")
-		{
-			if(readXMLInteger(itemAttributesNode, "chance", intValue))
-				it.attackSpeedChance = intValue;
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.attackSpeed = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_min", intValue))
-				it.attackSpeedRndMin = intValue;
-			if(readXMLInteger(itemAttributesNode, "random_max", intValue))
-				it.attackSpeedRndMax = intValue;
-		}
-		else if(tmpStrValue == "rotateto")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.rotateTo = intValue;
-		}
-		else if(tmpStrValue == "movable" || tmpStrValue == "moveable")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.movable = (intValue != 0);
-		}
-		else if(tmpStrValue == "vertical" || tmpStrValue == "isvertical")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.isVertical = (intValue != 0);
-		}
-		else if(tmpStrValue == "horizontal" || tmpStrValue == "ishorizontal")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.isHorizontal = (intValue != 0);
-		}
-		else if(tmpStrValue == "pickupable")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.pickupable = (intValue != 0);
-		}
-		else if(tmpStrValue == "allowpickupable")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.allowPickupable = (intValue != 0);
-		}
-		else if(tmpStrValue == "floorchange")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				tmpStrValue = asLowerCaseString(strValue);
-				if(tmpStrValue == "down")
-					it.floorChange[CHANGE_DOWN] = true;
-				else if(tmpStrValue == "north")
-					it.floorChange[CHANGE_NORTH] = true;
-				else if(tmpStrValue == "south")
-					it.floorChange[CHANGE_SOUTH] = true;
-				else if(tmpStrValue == "west")
-					it.floorChange[CHANGE_WEST] = true;
-				else if(tmpStrValue == "east")
-					it.floorChange[CHANGE_EAST] = true;
-				else if(tmpStrValue == "northex")
-					it.floorChange[CHANGE_NORTH_EX] = true;
-				else if(tmpStrValue == "southex")
-					it.floorChange[CHANGE_SOUTH_EX] = true;
-				else if(tmpStrValue == "westex")
-					it.floorChange[CHANGE_WEST_EX] = true;
-				else if(tmpStrValue == "eastex")
-					it.floorChange[CHANGE_EAST_EX] = true;
-			}
-		}
-		else if(tmpStrValue == "corpsetype")
-		{
-			tmpStrValue = asLowerCaseString(strValue);
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				tmpStrValue = asLowerCaseString(strValue);
-				if(tmpStrValue == "venom")
-					it.corpseType = RACE_VENOM;
-				else if(tmpStrValue == "blood")
-					it.corpseType = RACE_BLOOD;
-				else if(tmpStrValue == "undead")
-					it.corpseType = RACE_UNDEAD;
-				else if(tmpStrValue == "fire")
-					it.corpseType = RACE_FIRE;
-				else if(tmpStrValue == "energy")
-					it.corpseType = RACE_ENERGY;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown corpseType " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "containersize")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.maxItems = intValue;
-				if(it.group == ITEM_GROUP_NONE)
-				{
-					it.group = ITEM_GROUP_CONTAINER;
-					it.type = ITEM_TYPE_CONTAINER;
-				}
-			}
-		}
-		else if(tmpStrValue == "fluidsource")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				tmpStrValue = asLowerCaseString(strValue);
-				FluidTypes_t fluid = getFluidType(tmpStrValue);
-				if(fluid != FLUID_NONE)
-					it.fluidSource = fluid;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown fluidSource " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "writeable" || tmpStrValue == "writable")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.canWriteText = (intValue != 0);
-				it.canReadText = (intValue != 0);
-			}
-		}
-		else if(tmpStrValue == "readable")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.canReadText = (intValue != 0);
-		}
-		else if(tmpStrValue == "maxtextlen" || tmpStrValue == "maxtextlength")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.maxTextLength = intValue;
-		}
-		else if(tmpStrValue == "text")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.text = strValue;
-		}
-		else if(tmpStrValue == "author" || tmpStrValue == "writer")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.writer = strValue;
-		}
-		else if(tmpStrValue == "date")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.date = intValue;
-		}
-		else if(tmpStrValue == "writeonceitemid")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.writeOnceItemId = intValue;
-		}
-		else if(tmpStrValue == "wareid")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.wareId = intValue;
-		}
-		else if(tmpStrValue == "worth")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				if(moneyMap.find(intValue) != moneyMap.end() && !override)
-					std::clog << "[Warning - Items::loadFromXml] Duplicated money item " << id << " with worth " << intValue << "!" << std::endl;
-				else
-				{
-					moneyMap[intValue] = id;
-					it.worth = intValue;
-				}
-			}
-		}
-		else if(tmpStrValue == "forceserialize" || tmpStrValue == "forceserialization" || tmpStrValue == "forcesave")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.forceSerialize = (intValue != 0);
-		}
-		else if(tmpStrValue == "leveldoor")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.levelDoor = intValue;
-		}
-		else if(tmpStrValue == "specialdoor")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.specialDoor = (intValue != 0);
-		}
-		else if(tmpStrValue == "closingdoor")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.closingDoor = (intValue != 0);
-		}
-		else if(tmpStrValue == "weapontype")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				tmpStrValue = asLowerCaseString(strValue);
-				if(tmpStrValue == "sword")
-					it.weaponType = WEAPON_SWORD;
-				else if(tmpStrValue == "club")
-					it.weaponType = WEAPON_CLUB;
-				else if(tmpStrValue == "axe")
-					it.weaponType = WEAPON_AXE;
-				else if(tmpStrValue == "shield")
-					it.weaponType = WEAPON_SHIELD;
-				else if(tmpStrValue == "distance" || tmpStrValue == "dist")
-					it.weaponType = WEAPON_DIST;
-				else if(tmpStrValue == "wand" || tmpStrValue == "rod")
-					it.weaponType = WEAPON_WAND;
-				else if(tmpStrValue == "ammunition" || tmpStrValue == "ammo")
-					it.weaponType = WEAPON_AMMO;
-				else if(tmpStrValue == "fist")
-					it.weaponType = WEAPON_FIST;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown weaponType " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "slottype")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				tmpStrValue = asLowerCaseString(strValue);
-				if(tmpStrValue == "head")
-				{
-					it.slotPosition |= SLOTP_HEAD;
-					it.wieldPosition = SLOT_HEAD;
-				}
-				else if(tmpStrValue == "body")
-				{
-					it.slotPosition |= SLOTP_ARMOR;
-					it.wieldPosition = SLOT_ARMOR;
-				}
-				else if(tmpStrValue == "legs")
-				{
-					it.slotPosition |= SLOTP_LEGS;
-					it.wieldPosition = SLOT_LEGS;
-				}
-				else if(tmpStrValue == "feet")
-				{
-					it.slotPosition |= SLOTP_FEET;
-					it.wieldPosition = SLOT_FEET;
-				}
-				else if(tmpStrValue == "backpack")
-				{
-					it.slotPosition |= SLOTP_BACKPACK;
-					it.wieldPosition = SLOT_BACKPACK;
-				}
-				else if(tmpStrValue == "two-handed")
-				{
-					it.slotPosition |= SLOTP_TWO_HAND;
-					it.wieldPosition = SLOT_TWO_HAND;
-				}
-				else if(tmpStrValue == "right-hand")
-				{
-					it.slotPosition &= ~SLOTP_LEFT;
-					it.wieldPosition = SLOT_RIGHT;
-				}
-				else if(tmpStrValue == "left-hand")
-				{
-					it.slotPosition &= ~SLOTP_RIGHT;
-					it.wieldPosition = SLOT_LEFT;
-				}
-				else if(tmpStrValue == "necklace")
-				{
-					it.slotPosition |= SLOTP_NECKLACE;
-					it.wieldPosition = SLOT_NECKLACE;
-				}
-				else if(tmpStrValue == "ring")
-				{
-					it.slotPosition |= SLOTP_RING;
-					it.wieldPosition = SLOT_RING;
-				}
-				else if(tmpStrValue == "ammo")
-				{
-					it.slotPosition |= SLOTP_AMMO;
-					it.wieldPosition = SLOT_AMMO;
-				}
-				else if(tmpStrValue == "hand")
-					it.wieldPosition = SLOT_HAND;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown slotType " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "ammotype")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				it.ammoType = getAmmoType(strValue);
-				if(it.ammoType == AMMO_NONE)
-					std::clog << "[Warning - Items::loadFromXml] Unknown ammoType " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "shoottype")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				ShootEffect_t shoot = getShootType(strValue);
-				if(shoot != SHOOT_EFFECT_UNKNOWN)
-					it.shootType = shoot;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown shootType " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "effect")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				MagicEffect_t effect = getMagicEffect(strValue);
-				if(effect != MAGIC_EFFECT_UNKNOWN)
-					it.magicEffect = effect;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown effect " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "range")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.shootRange = intValue;
-		}
-		else if(tmpStrValue == "stopduration")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.stopTime = (intValue != 0);
-		}
-		else if(tmpStrValue == "decayto")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.decayTo = intValue;
-		}
-		else if(tmpStrValue == "transformequipto" || tmpStrValue == "onequipto")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.transformEquipTo = intValue;
-		}
-		else if(tmpStrValue == "transformdeequipto" || tmpStrValue == "ondeequipto")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.transformDeEquipTo = intValue;
-		}
-		else if(tmpStrValue == "duration")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.decayTime = std::max((int32_t)0, intValue);
-		}
-		else if(tmpStrValue == "showduration")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.showDuration = (intValue != 0);
-		}
-		else if(tmpStrValue == "charges")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.charges = intValue;
-		}
-		else if(tmpStrValue == "showcharges")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.showCharges = (intValue != 0);
-		}
-		else if(tmpStrValue == "showattributes")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.showAttributes = (intValue != 0);
-		}
-		else if(tmpStrValue == "breakchance")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.breakChance = std::max(0, std::min(100, intValue));
-		}
-		else if(tmpStrValue == "ammoaction")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-			{
-				AmmoAction_t ammo = getAmmoAction(strValue);
-				if(ammo != AMMOACTION_NONE)
-					it.ammoAction = ammo;
-				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown ammoAction " << strValue << std::endl;
-			}
-		}
-		else if(tmpStrValue == "hitchance")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.hitChance = std::max(-100, std::min(100, intValue));
-		}
-		else if(tmpStrValue == "maxhitchance")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.maxHitChance = std::max(0, std::min(100, intValue));
-		}
-		else if(tmpStrValue == "dualwield")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.dualWield = (intValue != 0);
-		}
-		else if(tmpStrValue == "preventloss")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->preventLoss = (intValue != 0);
-		}
-		else if(tmpStrValue == "preventdrop")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->preventDrop = (intValue != 0);
-		}
-		else if(tmpStrValue == "invisible")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->invisible = (intValue != 0);
-		}
-		else if(tmpStrValue == "speed")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->speed = intValue;
-		}
-		else if(tmpStrValue == "healthgain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.getAbilities()->regeneration = true;
-				it.getAbilities()->healthGain = intValue;
-			}
-		}
-		else if(tmpStrValue == "healthticks")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.getAbilities()->regeneration = true;
-				it.getAbilities()->healthTicks = intValue;
-			}
-		}
-		else if(tmpStrValue == "managain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.getAbilities()->regeneration = true;
-				it.getAbilities()->manaGain = intValue;
-			}
-		}
-		else if(tmpStrValue == "manaticks")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.getAbilities()->regeneration = true;
-				it.getAbilities()->manaTicks = intValue;
-			}
-		}
-		else if(tmpStrValue == "manashield")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->manaShield = (intValue != 0);
-		}
-		else if(tmpStrValue == "skillsword")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_SWORD] = intValue;
-		}
-		else if(tmpStrValue == "skillaxe")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_AXE] = intValue;
-		}
-		else if(tmpStrValue == "skillclub")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_CLUB] = intValue;
-		}
-		else if(tmpStrValue == "skilldist")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_DIST] = intValue;
-		}
-		else if(tmpStrValue == "skillfish")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_FISH] = intValue;
-		}
-		else if(tmpStrValue == "skillshield")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_SHIELD] = intValue;
-		}
-		else if(tmpStrValue == "skillfist")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->skills[SKILL_FIST] = intValue;
-		}
-		else if(tmpStrValue == "maxhealthpoints" || tmpStrValue == "maxhitpoints")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->stats[STAT_MAXHEALTH] = intValue;
-		}
-		else if(tmpStrValue == "maxhealthpercent" || tmpStrValue == "maxhitpointspercent")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->statsPercent[STAT_MAXHEALTH] = intValue;
-		}
-		else if(tmpStrValue == "maxmanapoints")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->stats[STAT_MAXMANA] = intValue;
-		}
-		else if(tmpStrValue == "maxmanapercent" || tmpStrValue == "maxmanapointspercent")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->statsPercent[STAT_MAXMANA] = intValue;
-		}
-		else if(tmpStrValue == "soulpoints")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->stats[STAT_SOUL] = intValue;
-		}
-		else if(tmpStrValue == "soulpercent" || tmpStrValue == "soulpointspercent")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->statsPercent[STAT_SOUL] = intValue;
-		}
-		else if(tmpStrValue == "magiclevelpoints" || tmpStrValue == "magicpoints")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->stats[STAT_MAGICLEVEL] = intValue;
-		}
-		else if(tmpStrValue == "magiclevelpercent" || tmpStrValue == "magicpointspercent")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->statsPercent[STAT_MAGICLEVEL] = intValue;
-		}
-		else if(tmpStrValue == "increasemagicvalue")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->increment[MAGIC_VALUE] = intValue;
-		}
-		else if(tmpStrValue == "increasemagicpercent")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->increment[MAGIC_PERCENT] = intValue;
-		}
-		else if(tmpStrValue == "increasehealingvalue")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->increment[HEALING_VALUE] = intValue;
-		}
-		else if(tmpStrValue == "increasehealingpercent")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->increment[HEALING_PERCENT] = intValue;
-		}
-		else if(tmpStrValue == "fieldabsorbpercentenergy")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->fieldAbsorb[COMBAT_ENERGYDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "fieldabsorbpercentfire")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->fieldAbsorb[COMBAT_FIREDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "fieldabsorbpercentpoison" || tmpStrValue == "fieldabsorbpercentearth")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->fieldAbsorb[COMBAT_EARTHDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentall")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-					it.getAbilities()->absorb[i] += intValue;
-			}
-		}
-		else if(tmpStrValue == "absorbpercentelements")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.getAbilities()->absorb[COMBAT_ENERGYDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_FIREDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_EARTHDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_ICEDAMAGE] += intValue;
-			}
-		}
-		else if(tmpStrValue == "absorbpercentmagic")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
-				it.getAbilities()->absorb[COMBAT_ENERGYDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_FIREDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_EARTHDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_ICEDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_HOLYDAMAGE] += intValue;
-				it.getAbilities()->absorb[COMBAT_DEATHDAMAGE] += intValue;
-			}
-		}
-		else if(tmpStrValue == "absorbpercentenergy")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_ENERGYDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentfire")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_FIREDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentpoison" || tmpStrValue == "absorbpercentearth")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_EARTHDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentice")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_ICEDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentholy")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_HOLYDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentdeath")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_DEATHDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentlifedrain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_LIFEDRAIN] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentmanadrain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_MANADRAIN] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentdrown")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_DROWNDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentphysical")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_PHYSICALDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercenthealing")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_HEALING] += intValue;
-		}
-		else if(tmpStrValue == "absorbpercentundefined")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->absorb[COMBAT_UNDEFINEDDAMAGE] += intValue;
-		}
-#ifndef _MSC_VER
-		else if(tmpStrValue == "reflectpercentall")
-#else
-		else
-			notLoaded = true;
+		std::string value;
+		readXMLString(itemAttributesNode, "value", value);
 
-		if(!notLoaded)
+		if (applyBasicInfo(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyCombatStats(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyWeaponData(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyFlags(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyTextData(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applySpecial(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyEconomy(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyVisualsAndRange(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyDecayAndTransforms(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyChargesAndDisplay(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyAmmoAndAccuracy(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyAbilitiesCore(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applySkillAndStatBonuses(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyResistancesAndAbsorb(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyReflects(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyConditionSuppressions(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyFieldDefinition(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyElementalDamage(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyBedAndSexTransforms(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyMiscCompat(it, itemAttributesNode, tmpStrValue, value))
+			continue;
+		if (applyCustomAttributes(it, itemAttributesNode, tmpStrValue, value))
 			continue;
 
-		if(tmpStrValue == "reflectpercentall")
-#endif
+		std::clog << "[Warning - Items::parseItemNode] Unknown attribute " << tmpStrValue << "\n";
+	}
+
+	if (it.pluralName.empty() && !it.name.empty())
+	{
+		it.pluralName = it.name;
+		if (it.showCount)
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			it.pluralName += "s";
+		}
+	}
+
+	if (it.hasAbilities())
+	{
+		normalizeAbilities(it.getAbilities());
+	}
+}
+
+constexpr uint32_t strHash(const char* s)
+{
+	uint32_t h = 0;
+
+	while (*s)
+		h = 31 * h + static_cast<unsigned char>(*s++);
+
+	return h;
+}
+
+bool Items::applyBasicInfo(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	switch (strHash(key.c_str()))
+	{
+		case strHash("type"):
+		{
+			std::string v = asLowerCaseString(value);
+			static const std::unordered_map<std::string, ItemTypes_t> typeMap = {
+				{"container", ITEM_TYPE_CONTAINER},
+				{"key", ITEM_TYPE_KEY},
+				{"magicfield", ITEM_TYPE_MAGICFIELD},
+				{"depot", ITEM_TYPE_DEPOT},
+				{"mailbox", ITEM_TYPE_MAILBOX},
+				{"trashholder", ITEM_TYPE_TRASHHOLDER},
+				{"teleport", ITEM_TYPE_TELEPORT},
+				{"door", ITEM_TYPE_DOOR},
+				{"bed", ITEM_TYPE_BED},
+				{"rune", ITEM_TYPE_RUNE}
+			};
+
+			auto itType = typeMap.find(v);
+
+			if (itType != typeMap.end())
 			{
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-					it.getAbilities()->reflect[REFLECT_PERCENT][i] += intValue;
+				it.type = itType->second;
+
+				if (it.type == ITEM_TYPE_CONTAINER)
+				{
+					it.group = ITEM_GROUP_CONTAINER;
+				}
 			}
-		}
-		else if(tmpStrValue == "reflectpercentelements")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			else
 			{
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ENERGYDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_FIREDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_EARTHDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ICEDAMAGE] += intValue;
+				std::clog << "[Warning - Items::applyBasicInfo] Item " << it.id << " unknown type " << value << "\n";
 			}
+
+			return true;
 		}
-		else if(tmpStrValue == "reflectpercentmagic")
+		case strHash("description"):
+			it.description = value;
+			return true;
+		case strHash("runespellname"):
+			it.runeSpellName = value;
+			return true;
+		case strHash("weight"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			int32_t val;
+			if (readXMLInteger(node, "value", val))
 			{
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ENERGYDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_FIREDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_EARTHDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ICEDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_HOLYDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_DEATHDAMAGE] += intValue;
+				it.weight = (val < 0 ? 0 : val);
 			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectpercentenergy")
+		default:
+			return false;
+	}
+}
+
+bool Items::applyCombatStats(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+
+	auto setWithChance = [&](int32_t& chanceField, int32_t& base, int32_t& rndMin, int32_t& rndMax)
+	{
+		if (readXMLInteger(node, "chance", intValue))
+			chanceField = clamp14(intValue, 0, 100);
+
+		return setStatField<int32_t>(node, intValue, base, rndMin, rndMax);
+	};
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("armor"):
+			return setStatField<int32_t>(node, intValue, it.armor, it.armorRndMin, it.armorRndMax);
+
+		case strHash("defense"):
+			return setStatField<int32_t>(node, intValue, it.defense, it.defenseRndMin, it.defenseRndMax);
+
+		case strHash("attack"):
+			return setStatField<int32_t>(node, intValue, it.attack, it.attackRndMin, it.attackRndMax);
+
+		case strHash("extradefense"):
+		case strHash("extradef"):
+			return setWithChance(it.extraDefenseChance, it.extraDefense, it.extraDefenseRndMin, it.extraDefenseRndMax);
+
+		case strHash("extraattack"):
+		case strHash("extraatk"):
+			return setWithChance(it.extraAttackChance, it.extraAttack, it.extraAttackRndMin, it.extraAttackRndMax);
+
+		case strHash("attackspeed"):
+			if (readXMLInteger(node, "chance", intValue))
+				it.attackSpeedChance = clamp14(intValue, 0, 100);
+			if (readXMLInteger(node, "value", intValue))
+				it.attackSpeed = static_cast<uint32_t>(intValue < 0 ? 0 : intValue);
+			if (readXMLInteger(node, "random_min", intValue))
+				it.attackSpeedRndMin = intValue;
+			if (readXMLInteger(node, "random_max", intValue))
+				it.attackSpeedRndMax = intValue;
+			return true;
+
+		case strHash("criticalhitchance"):
+			if (readXMLInteger(node, "value", intValue))
+				it.criticalHitChance = clamp14(intValue, 0, 100);
+			return true;
+
+		case strHash("reduceskillloss"):
+			if (readXMLInteger(node, "value", intValue))
+				it.reduceSkillLoss = intValue < 0 ? 0 : intValue;
+			return true;
+
+		case strHash("breakchance"):
+			if (readXMLInteger(node, "value", intValue))
+				it.breakChance = clamp14(intValue, 0, 100);
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyWeaponData(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	std::string v = asLowerCaseString(value);
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("weapontype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ENERGYDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentfire")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_FIREDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentpoison" || tmpStrValue == "reflectpercentearth")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_EARTHDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentice")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ICEDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentholy")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_HOLYDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentdeath")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_DEATHDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentlifedrain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_LIFEDRAIN] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentmanadrain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_MANADRAIN] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentdrown")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_DROWNDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentphysical")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_PHYSICALDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercenthealing")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_HEALING] += intValue;
-		}
-		else if(tmpStrValue == "reflectpercentundefined")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_UNDEFINEDDAMAGE] += intValue;
-		}
-		else if(tmpStrValue == "reflectchanceall")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			static const std::unordered_map<std::string, WeaponType_t> weaponMap = {
+				{"sword", WEAPON_SWORD},
+				{"club", WEAPON_CLUB},
+				{"axe", WEAPON_AXE},
+				{"shield", WEAPON_SHIELD},
+				{"distance", WEAPON_DIST},
+				{"dist", WEAPON_DIST},
+				{"wand", WEAPON_WAND},
+				{"rod", WEAPON_WAND},
+				{"ammunition", WEAPON_AMMO},
+				{"ammo", WEAPON_AMMO},
+				{"fist", WEAPON_FIST}};
+			auto itWeapon = weaponMap.find(v);
+			if (itWeapon != weaponMap.end())
 			{
-				for(uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
-					it.getAbilities()->reflect[REFLECT_CHANCE][i] += intValue;
+				it.weaponType = itWeapon->second;
 			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchanceelements")
+
+		case strHash("slot"):
+		case strHash("slottype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			struct SlotInfo
 			{
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ENERGYDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_FIREDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_EARTHDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ICEDAMAGE] += intValue;
-			}
-		}
-		else if(tmpStrValue == "reflectchancemagic")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+				uint32_t slotFlag;
+				int wield;
+				bool clearOther;
+				uint32_t clearMask;
+			};
+
+			static const std::unordered_map<std::string, SlotInfo> slotMap = {
+				{"head", {SLOTP_HEAD, SLOT_HEAD, false, 0}},
+				{"body", {SLOTP_ARMOR, SLOT_ARMOR, false, 0}},
+				{"legs", {SLOTP_LEGS, SLOT_LEGS, false, 0}},
+				{"feet", {SLOTP_FEET, SLOT_FEET, false, 0}},
+				{"backpack", {SLOTP_BACKPACK, SLOT_BACKPACK, false, 0}},
+				{"two-handed", {SLOTP_TWO_HAND, SLOT_TWO_HAND, false, 0}},
+				{"right-hand", {0, SLOT_RIGHT, true, SLOTP_LEFT}},
+				{"left-hand", {0, SLOT_LEFT, true, SLOTP_RIGHT}},
+				{"necklace", {SLOTP_NECKLACE, SLOT_NECKLACE, false, 0}},
+				{"ring", {SLOTP_RING, SLOT_RING, false, 0}},
+				{"ammo", {SLOTP_AMMO, SLOT_AMMO, false, 0}},
+				{"hand", {0, SLOT_HAND, false, 0}}
+			};
+			auto itSlot = slotMap.find(v);
+			if (itSlot != slotMap.end())
 			{
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ENERGYDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_FIREDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_EARTHDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ICEDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_HOLYDAMAGE] += intValue;
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_DEATHDAMAGE] += intValue;
+				if (itSlot->second.clearOther)
+				{
+					it.slotPosition &= ~itSlot->second.clearMask;
+				}
+				else
+				{
+					it.slotPosition |= itSlot->second.slotFlag;
+				}
+				it.wieldPosition = itSlot->second.wield;
 			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchanceenergy")
+
+		case strHash("ammotype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ENERGYDAMAGE] += intValue;
+			Ammo_t ammo = getAmmoType(value);
+			if (ammo != AMMO_NONE)
+			{
+				it.ammoType = ammo;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancefire")
+
+		case strHash("shoottype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_FIREDAMAGE] += intValue;
+			ShootEffect_t shoot = getShootType(value);
+			if (shoot != SHOOT_EFFECT_UNKNOWN)
+			{
+				it.shootType = shoot;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancepoison" ||	tmpStrValue == "reflectchanceearth")
+
+		case strHash("effect"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_EARTHDAMAGE] += intValue;
+			MagicEffect_t effect = getMagicEffect(value);
+			if (effect != MAGIC_EFFECT_UNKNOWN)
+			{
+				it.magicEffect = effect;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchanceice")
+
+		case strHash("range"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ICEDAMAGE] += intValue;
+			if (readXMLInteger(node, "value", intValue))
+			{
+				it.shootRange = static_cast<uint32_t>(intValue < 0 ? 0 : intValue);
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchanceholy")
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyFlags(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("clientid"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				it.clientId = static_cast<uint16_t>(intValue);
+				if (it.group == ITEM_GROUP_DEPRECATED)
+				{
+					it.group = ITEM_GROUP_NONE;
+				}
+			}
+			return true;
+
+		case strHash("cache"):
+			return setBoolFlag(node, "value", it.cache);
+
+		case strHash("blocksolid"):
+		case strHash("blocking"):
+			return setBoolFlag(node, "value", it.blockSolid);
+
+		case strHash("blockprojectile"):
+			return setBoolFlag(node, "value", it.blockProjectile);
+
+		case strHash("blockpathfind"):
+		case strHash("blockpathing"):
+		case strHash("blockpath"):
+			return setBoolFlag(node, "value", it.blockPathFind);
+
+		case strHash("showcount"):
+			return setBoolFlag(node, "value", it.showCount);
+
+		case strHash("movable"):
+		case strHash("moveable"):
+			return setBoolFlag(node, "value", it.movable);
+
+		case strHash("vertical"):
+		case strHash("isvertical"):
+			return setBoolFlag(node, "value", it.isVertical);
+
+		case strHash("horizontal"):
+		case strHash("ishorizontal"):
+			return setBoolFlag(node, "value", it.isHorizontal);
+
+		case strHash("pickupable"):
+			return setBoolFlag(node, "value", it.pickupable);
+
+		case strHash("allowdistread"):
+			return setBoolFlag(node, "value", it.allowDistRead);
+
+		case strHash("allowpickupable"):
+			return setBoolFlag(node, "value", it.allowPickupable);
+
+		case strHash("forceserialize"):
+		case strHash("forceserialization"):
+		case strHash("forcesave"):
+			return setBoolFlag(node, "value", it.forceSerialize);
+
+		case strHash("specialdoor"):
+			return setBoolFlag(node, "value", it.specialDoor);
+
+		case strHash("closingdoor"):
+			return setBoolFlag(node, "value", it.closingDoor);
+
+		case strHash("lightlevel"):
+			return setIntField(node, "value", it.lightLevel);
+
+		case strHash("lightcolor"):
+			return setIntField(node, "value", it.lightColor);
+
+		case strHash("rotateto"):
+			return setIntField(node, "value", it.rotateTo);
+
+		case strHash("leveldoor"):
+			return setIntField(node, "value", it.levelDoor);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyTextData(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("writeable"):
+		case strHash("writable"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_HOLYDAMAGE] += intValue;
+			std::string textValue;
+			if (readXMLString(node, "value", textValue))
+			{
+				it.canWriteText = booleanString(textValue) || (parseInteger32(textValue, intValue) && intValue != 0);
+				it.canReadText = it.canWriteText;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancedeath")
+
+		case strHash("readable"):
+			return setBoolFlag(node, "value", it.canReadText);
+
+		case strHash("maxtextlen"):
+		case strHash("maxtextlength"):
+			return setIntField(node, "value", it.maxTextLength);
+
+		case strHash("date"):
+			return setIntField(node, "value", it.date);
+
+		case strHash("writeonceitemid"):
+			return setIntField(node, "value", it.writeOnceItemId);
+
+		case strHash("text"):
+			it.text = value;
+			return true;
+
+		case strHash("author"):
+		case strHash("writer"):
+			it.writer = value;
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applySpecial(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("floorchange"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_DEATHDAMAGE] += intValue;
+			static const std::unordered_map<std::string, FloorChange_t> floorMap = {
+				{"down", CHANGE_DOWN},
+				{"0", CHANGE_DOWN},
+				{"north", CHANGE_NORTH},
+				{"1", CHANGE_NORTH},
+				{"south", CHANGE_SOUTH},
+				{"2", CHANGE_SOUTH},
+				{"west", CHANGE_WEST},
+				{"3", CHANGE_WEST},
+				{"east", CHANGE_EAST},
+				{"4", CHANGE_EAST},
+				{"northex", CHANGE_NORTH_EX},
+				{"northalt", CHANGE_NORTH_EX},
+				{"5", CHANGE_NORTH_EX},
+				{"southex", CHANGE_SOUTH_EX},
+				{"southalt", CHANGE_SOUTH_EX},
+				{"6", CHANGE_SOUTH_EX},
+				{"westex", CHANGE_WEST_EX},
+				{"westalt", CHANGE_WEST_EX},
+				{"7", CHANGE_WEST_EX},
+				{"eastex", CHANGE_EAST_EX},
+				{"eastalt", CHANGE_EAST_EX},
+				{"8", CHANGE_EAST_EX}};
+			std::string v = asLowerCaseString(value);
+			auto itFloor = floorMap.find(v);
+			if (itFloor != floorMap.end())
+			{
+				it.floorChange[itFloor->second] = true;
+			}
+			else
+			{
+				std::clog << "[Warning - Items::applySpecial] Item " << it.id << " unknown floorchange " << value << "\n";
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancelifedrain")
+
+		case strHash("corpsetype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_LIFEDRAIN] += intValue;
+			static const std::unordered_map<std::string, RaceType_t> corpseMap = {
+				{"venom", RACE_VENOM},
+				{"blood", RACE_BLOOD},
+				{"undead", RACE_UNDEAD},
+				{"fire", RACE_FIRE},
+				{"energy", RACE_ENERGY}};
+			std::string v = asLowerCaseString(value);
+			auto itCorpse = corpseMap.find(v);
+			if (itCorpse != corpseMap.end())
+			{
+				it.corpseType = itCorpse->second;
+			}
+			else
+			{
+				std::clog << "[Warning - Items::applySpecial] Item " << it.id << " unknown corpseType " << value << "\n";
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancemanadrain")
+
+		case strHash("containersize"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				it.maxItems = (intValue < 0 ? 0 : intValue);
+				if (it.group == ITEM_GROUP_NONE)
+				{
+					it.group = ITEM_GROUP_CONTAINER;
+					it.type = ITEM_TYPE_CONTAINER;
+				}
+			}
+			return true;
+
+		case strHash("fluidsource"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_MANADRAIN] += intValue;
+			std::string v = asLowerCaseString(value);
+			FluidTypes_t fluid = getFluidType(v);
+			if (fluid != FLUID_NONE)
+			{
+				it.fluidSource = fluid;
+			}
+			else
+			{
+				std::clog << "[Warning - Items::applySpecial] Item " << it.id << " unknown fluidSource " << value << "\n";
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancedrown")
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyEconomy(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("wareid"):
+			return setIntField(node, "value", it.wareId);
+
+		case strHash("worth"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				if (intValue < 0)
+				{
+					intValue = 0;
+				}
+				auto itMoney = moneyMap.find(intValue);
+				if (itMoney != moneyMap.end())
+				{
+					std::clog << "[Warning - Items::applyEconomy] Item " << it.id << " duplicated money item with worth " << intValue << "\n";
+				}
+				else
+				{
+					moneyMap.emplace(intValue, it.id);
+					it.worth = static_cast<uint32_t>(intValue);
+				}
+			}
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyVisualsAndRange(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("lightlevel"):
+			return setIntField(node, "value", it.lightLevel);
+
+		case strHash("lightcolor"):
+			return setIntField(node, "value", it.lightColor);
+
+		case strHash("rotateto"):
+			return setIntField(node, "value", it.rotateTo);
+
+		case strHash("range"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				it.shootRange = static_cast<uint32_t>(intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("effect"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_DROWNDAMAGE] += intValue;
+			MagicEffect_t effect = getMagicEffect(value);
+			if (effect != MAGIC_EFFECT_UNKNOWN)
+			{
+				it.magicEffect = effect;
+			}
+			else
+			{
+				std::clog << "[Warning - Items::applyVisualsAndRange] Item " << it.id << " unknown effect " << value << "\n";
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancephysical")
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyDecayAndTransforms(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("stopduration"):
+			return setBoolFlag(node, "value", it.stopTime);
+
+		case strHash("decayto"):
+		case strHash("destroyto"):
+			return setIntField(node, "value", it.decayTo);
+
+		case strHash("transformequipto"):
+		case strHash("onequipto"):
+			return setIntField(node, "value", it.transformEquipTo);
+
+		case strHash("transformdeequipto"):
+		case strHash("ondeequipto"):
+			return setIntField(node, "value", it.transformDeEquipTo);
+
+		case strHash("transformto"):
+		case strHash("transformuseto"):
+		case strHash("onuseto"):
+			return setIntField(node, "value", it.transformUseTo);
+
+		case strHash("duration"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				it.decayTime = (intValue < 0 ? 0 : intValue);
+				it.decayTimeMax = 0;
+			}
+			else
+			{
+				int32_t minDuration = 0, maxDuration = 0;
+				if (!readXMLInteger(node, "minvalue", minDuration) || !readXMLInteger(node, "maxvalue", maxDuration) || minDuration <= 0 ||
+					maxDuration < minDuration || maxDuration > std::numeric_limits<int32_t>::max() / 1000)
+				{
+					std::clog << "[Error - Items::applyDecayAndTransforms] Invalid duration for item " << it.id << ".\n";
+					return true;
+				}
+
+				it.decayTime = static_cast<uint32_t>(minDuration);
+				it.decayTimeMax = static_cast<uint32_t>(maxDuration);
+			}
+			return true;
+
+		case strHash("showduration"):
+			return setBoolFlag(node, "value", it.showDuration);
+
+		case strHash("charges"):
+			return setIntField(node, "value", it.charges);
+
+		case strHash("showcharges"):
+			return setBoolFlag(node, "value", it.showCharges);
+
+		case strHash("showattributes"):
+			return setBoolFlag(node, "value", it.showAttributes);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyChargesAndDisplay(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	switch (strHash(key.c_str()))
+	{
+		case strHash("charges"):
+			return setIntField(node, "value", it.charges);
+
+		case strHash("showcharges"):
+			return setBoolFlag(node, "value", it.showCharges);
+
+		case strHash("showattributes"):
+			return setBoolFlag(node, "value", it.showAttributes);
+
+		case strHash("showduration"):
+			return setBoolFlag(node, "value", it.showDuration);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyAmmoAndAccuracy(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	int32_t intValue = 0;
+
+	auto setClamped = [&](int minVal, int maxVal, int32_t& field)
+	{
+		if (readXMLInteger(node, "value", intValue))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_PHYSICALDAMAGE] += intValue;
+			field = clamp14(intValue, minVal, maxVal);
+			return true;
 		}
-		else if(tmpStrValue == "reflectchancehealing")
+		return false;
+	};
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("breakchance"):
+			return setClamped(0, 100, it.breakChance);
+
+		case strHash("hitchance"):
+			return setClamped(-100, 100, it.hitChance);
+
+		case strHash("maxhitchance"):
+			return setClamped(0, 100, it.maxHitChance);
+
+		case strHash("dualwield"):
+			return setBoolFlag(node, "value", it.dualWield);
+
+		case strHash("ammoaction"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_HEALING] += intValue;
+			AmmoAction_t ammo = getAmmoAction(value);
+			if (ammo != AMMOACTION_NONE)
+			{
+				it.ammoAction = ammo;
+			}
+			else
+			{
+				std::clog << "[Warning - Items::applyAmmoAndAccuracy] Item " << it.id << " unknown ammoAction " << value << "\n";
+			}
+			return true;
 		}
-		else if(tmpStrValue == "reflectchanceundefined")
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyAbilitiesCore(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+	Abilities* ab = it.getAbilities();
+
+	auto setBoolAbility = [&](bool& field)
+	{
+		return setBoolFlag(node, "value", field);
+	};
+
+	auto setIntAbility = [&](int32_t& field, bool regen = false)
+	{
+		if (readXMLInteger(node, "value", intValue))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_UNDEFINEDDAMAGE] += intValue;
+			field = (intValue < 0 ? 0 : intValue);
+			if (regen)
+			{
+				ab->regeneration = true;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "suppressshock" || tmpStrValue == "suppressenergy")
+		return false;
+	};
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("preventloss"):
+			return setBoolAbility(ab->preventLoss);
+
+		case strHash("preventdrop"):
+			return setBoolAbility(ab->preventDrop);
+
+		case strHash("invisible"):
+			return setBoolAbility(ab->invisible);
+
+		case strHash("manashield"):
+			return setBoolAbility(ab->manaShield);
+
+		case strHash("speed"):
+			return setIntAbility(ab->speed);
+
+		case strHash("healthgain"):
+			return setIntAbility(ab->healthGain, true);
+
+		case strHash("healthticks"):
+			return setIntAbility(ab->healthTicks, true);
+
+		case strHash("managain"):
+			return setIntAbility(ab->manaGain, true);
+
+		case strHash("manaticks"):
+			return setIntAbility(ab->manaTicks, true);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applySkillAndStatBonuses(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+	Abilities* ab = it.getAbilities();
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("skillsword"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_SWORD] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("skillaxe"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_AXE] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("skillclub"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_CLUB] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("skilldist"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_DIST] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("skillfish"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_FISH] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("skillshield"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_SHIELD] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("skillfist"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->skills[SKILL_FIST] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("maxhealthpoints"):
+		case strHash("maxhitpoints"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->stats[STAT_MAXHEALTH] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("maxmanapoints"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->stats[STAT_MAXMANA] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("soulpoints"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->stats[STAT_SOUL] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("magiclevelpoints"):
+		case strHash("magicpoints"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->stats[STAT_MAGICLEVEL] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("maxhealthpercent"):
+		case strHash("maxhitpointspercent"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->statsPercent[STAT_MAXHEALTH] = clamp14(intValue, -100, 100);
+			}
+			return true;
+
+		case strHash("maxmanapercent"):
+		case strHash("maxmanapointspercent"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->statsPercent[STAT_MAXMANA] = clamp14(intValue, -100, 100);
+			}
+			return true;
+
+		case strHash("soulpercent"):
+		case strHash("soulpointspercent"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->statsPercent[STAT_SOUL] = clamp14(intValue, -100, 100);
+			}
+			return true;
+
+		case strHash("magiclevelpercent"):
+		case strHash("magicpointspercent"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->statsPercent[STAT_MAGICLEVEL] = clamp14(intValue, -100, 100);
+			}
+			return true;
+
+		case strHash("increasemagicvalue"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->increment[MAGIC_VALUE] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("increasemagicpercent"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->increment[MAGIC_PERCENT] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("increasehealingvalue"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->increment[HEALING_VALUE] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		case strHash("increasehealingpercent"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				ab->increment[HEALING_PERCENT] = (intValue < 0 ? 0 : intValue);
+			}
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyResistancesAndAbsorb(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+	Abilities* ab = it.getAbilities();
+
+	auto addAbsorb = [&](CombatType_t type)
+	{
+		if (readXMLInteger(node, "value", intValue))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_ENERGY;
+			ab->absorb[type] += clamp14(intValue, -100, 100);
+			return true;
 		}
-		else if(tmpStrValue == "suppressburn" || tmpStrValue == "suppressfire")
+		return false;
+	};
+
+	auto addFieldAbsorb = [&](CombatType_t type)
+	{
+		if (readXMLInteger(node, "value", intValue))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_FIRE;
+			ab->fieldAbsorb[type] += clamp14(intValue, -100, 100);
+			return true;
 		}
-		else if(tmpStrValue == "suppresspoison" || tmpStrValue == "suppressearth")
+		return false;
+	};
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("fieldabsorbpercentenergy"):
+			return addFieldAbsorb(COMBAT_ENERGYDAMAGE);
+
+		case strHash("fieldabsorbpercentfire"):
+			return addFieldAbsorb(COMBAT_FIREDAMAGE);
+
+		case strHash("fieldabsorbpercentpoison"):
+		case strHash("fieldabsorbpercentearth"):
+			return addFieldAbsorb(COMBAT_EARTHDAMAGE);
+
+		case strHash("absorbpercentall"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				intValue = clamp14(intValue, -100, 100);
+				for (uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
+				{
+					ab->absorb[i] += intValue;
+				}
+			}
+			return true;
+
+		case strHash("absorbpercentelements"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				intValue = clamp14(intValue, -100, 100);
+				ab->absorb[COMBAT_ENERGYDAMAGE] += intValue;
+				ab->absorb[COMBAT_FIREDAMAGE] += intValue;
+				ab->absorb[COMBAT_EARTHDAMAGE] += intValue;
+				ab->absorb[COMBAT_ICEDAMAGE] += intValue;
+			}
+			return true;
+
+		case strHash("absorbpercentmagic"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				intValue = clamp14(intValue, -100, 100);
+				ab->absorb[COMBAT_ENERGYDAMAGE] += intValue;
+				ab->absorb[COMBAT_FIREDAMAGE] += intValue;
+				ab->absorb[COMBAT_EARTHDAMAGE] += intValue;
+				ab->absorb[COMBAT_ICEDAMAGE] += intValue;
+				ab->absorb[COMBAT_HOLYDAMAGE] += intValue;
+				ab->absorb[COMBAT_DEATHDAMAGE] += intValue;
+			}
+			return true;
+
+		case strHash("absorbpercentenergy"):
+			return addAbsorb(COMBAT_ENERGYDAMAGE);
+
+		case strHash("absorbpercentfire"):
+			return addAbsorb(COMBAT_FIREDAMAGE);
+
+		case strHash("absorbpercentpoison"):
+		case strHash("absorbpercentearth"):
+			return addAbsorb(COMBAT_EARTHDAMAGE);
+
+		case strHash("absorbpercentice"):
+			return addAbsorb(COMBAT_ICEDAMAGE);
+
+		case strHash("absorbpercentholy"):
+			return addAbsorb(COMBAT_HOLYDAMAGE);
+
+		case strHash("absorbpercentdeath"):
+			return addAbsorb(COMBAT_DEATHDAMAGE);
+
+		case strHash("absorbpercentlifedrain"):
+			return addAbsorb(COMBAT_LIFEDRAIN);
+
+		case strHash("absorbpercentmanadrain"):
+			return addAbsorb(COMBAT_MANADRAIN);
+
+		case strHash("absorbpercentdrown"):
+			return addAbsorb(COMBAT_DROWNDAMAGE);
+
+		case strHash("absorbpercentphysical"):
+			return addAbsorb(COMBAT_PHYSICALDAMAGE);
+
+		case strHash("absorbpercenthealing"):
+			return addAbsorb(COMBAT_HEALING);
+
+		case strHash("absorbpercentundefined"):
+			return addAbsorb(COMBAT_UNDEFINEDDAMAGE);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyReflects(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+	Abilities* ab = it.getAbilities();
+
+	auto addReflect = [&](int reflectType, CombatType_t combat)
+	{
+		if (readXMLInteger(node, "value", intValue))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_POISON;
+			ab->reflect[reflectType][combat] += clamp14(intValue, -100, 100);
+			return true;
 		}
-		else if(tmpStrValue == "suppressfreeze" || tmpStrValue == "suppressice")
+		return false;
+	};
+
+	auto addReflectGroup = [&](int reflectType, std::initializer_list<CombatType_t> combats)
+	{
+		if (readXMLInteger(node, "value", intValue))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_FREEZING;
+			intValue = clamp14(intValue, -100, 100);
+			for (CombatType_t c : combats)
+			{
+				ab->reflect[reflectType][c] += intValue;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "suppressdazzle" || tmpStrValue == "suppressholy")
+		return false;
+	};
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("reflectpercentall"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				intValue = clamp14(intValue, -100, 100);
+				for (uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
+				{
+					ab->reflect[REFLECT_PERCENT][i] += intValue;
+				}
+			}
+			return true;
+
+		case strHash("reflectpercentelements"):
+			return addReflectGroup(REFLECT_PERCENT, {COMBAT_ENERGYDAMAGE, COMBAT_FIREDAMAGE, COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE});
+
+		case strHash("reflectpercentmagic"):
+			return addReflectGroup(REFLECT_PERCENT, {COMBAT_ENERGYDAMAGE, COMBAT_FIREDAMAGE, COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE,
+				COMBAT_HOLYDAMAGE, COMBAT_DEATHDAMAGE});
+
+		case strHash("reflectpercentenergy"):
+			return addReflect(REFLECT_PERCENT, COMBAT_ENERGYDAMAGE);
+
+		case strHash("reflectpercentfire"):
+			return addReflect(REFLECT_PERCENT, COMBAT_FIREDAMAGE);
+
+		case strHash("reflectpercentpoison"):
+		case strHash("reflectpercentearth"):
+			return addReflect(REFLECT_PERCENT, COMBAT_EARTHDAMAGE);
+
+		case strHash("reflectpercentice"):
+			return addReflect(REFLECT_PERCENT, COMBAT_ICEDAMAGE);
+
+		case strHash("reflectpercentholy"):
+			return addReflect(REFLECT_PERCENT, COMBAT_HOLYDAMAGE);
+
+		case strHash("reflectpercentdeath"):
+			return addReflect(REFLECT_PERCENT, COMBAT_DEATHDAMAGE);
+
+		case strHash("reflectchanceall"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				intValue = clamp14(intValue, -100, 100);
+				for (uint32_t i = (COMBAT_FIRST + 1); i <= COMBAT_LAST; i <<= 1)
+				{
+					ab->reflect[REFLECT_CHANCE][i] += intValue;
+				}
+			}
+			return true;
+
+		case strHash("reflectchanceelements"):
+			return addReflectGroup(REFLECT_CHANCE, {COMBAT_ENERGYDAMAGE, COMBAT_FIREDAMAGE, COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE});
+
+		case strHash("reflectchancemagic"):
+			return addReflectGroup(REFLECT_CHANCE, {COMBAT_ENERGYDAMAGE, COMBAT_FIREDAMAGE, COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE,
+				COMBAT_HOLYDAMAGE, COMBAT_DEATHDAMAGE});
+
+		case strHash("reflectchanceenergy"):
+			return addReflect(REFLECT_CHANCE, COMBAT_ENERGYDAMAGE);
+
+		case strHash("reflectchancefire"):
+			return addReflect(REFLECT_CHANCE, COMBAT_FIREDAMAGE);
+
+		case strHash("reflectchancepoison"):
+		case strHash("reflectchanceearth"):
+			return addReflect(REFLECT_CHANCE, COMBAT_EARTHDAMAGE);
+
+		case strHash("reflectchanceice"):
+			return addReflect(REFLECT_CHANCE, COMBAT_ICEDAMAGE);
+
+		case strHash("reflectchanceholy"):
+			return addReflect(REFLECT_CHANCE, COMBAT_HOLYDAMAGE);
+
+		case strHash("reflectchancedeath"):
+			return addReflect(REFLECT_CHANCE, COMBAT_DEATHDAMAGE);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyConditionSuppressions(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	auto setSuppression = [&](uint32_t flag)
+	{
+		bool enabled = false;
+		if (setBoolFlag(node, "value", enabled))
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_DAZZLED;
+			if (enabled)
+			{
+				it.getAbilities()->conditionSuppressions |= flag;
+			}
+			else
+			{
+				it.getAbilities()->conditionSuppressions &= ~flag;
+			}
+			return true;
 		}
-		else if(tmpStrValue == "suppresscurse" || tmpStrValue == "suppressdeath")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_CURSED;
-		}
-		else if(tmpStrValue == "suppressdrown")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_DROWN;
-		}
-		else if(tmpStrValue == "suppressphysical")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_BLEEDING;
-		}
-		else if(tmpStrValue == "suppresshaste")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_HASTE;
-		}
-		else if(tmpStrValue == "suppressparalyze")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_PARALYZE;
-		}
-		else if(tmpStrValue == "suppressdrunk")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_DRUNK;
-		}
-		else if(tmpStrValue == "suppressregeneration")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_REGENERATION;
-		}
-		else if(tmpStrValue == "suppresssoul")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_SOUL;
-		}
-		else if(tmpStrValue == "suppressoutfit")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_OUTFIT;
-		}
-		else if(tmpStrValue == "suppressinvisible")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_INVISIBLE;
-		}
-		else if(tmpStrValue == "suppressinfight")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_INFIGHT;
-		}
-		else if(tmpStrValue == "suppressexhaust")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_EXHAUST;
-		}
-		else if(tmpStrValue == "suppressmuted")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_MUTED;
-		}
-		else if(tmpStrValue == "suppresspacified")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_PACIFIED;
-		}
-		else if(tmpStrValue == "suppresslight")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_LIGHT;
-		}
-		else if(tmpStrValue == "suppressattributes")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_ATTRIBUTES;
-		}
-		else if(tmpStrValue == "suppressmanashield")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue) && intValue != 0)
-				it.getAbilities()->conditionSuppressions |= CONDITION_MANASHIELD;
-		}
-		else if(tmpStrValue == "field")
+		return false;
+	};
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("suppressshock"):
+			return setSuppression(CONDITION_ENERGY);
+
+		case strHash("suppressburn"):
+			return setSuppression(CONDITION_FIRE);
+
+		case strHash("suppresspoison"):
+			return setSuppression(CONDITION_POISON);
+
+		case strHash("suppressdrown"):
+			return setSuppression(CONDITION_DROWN);
+
+		case strHash("suppressfreeze"):
+			return setSuppression(CONDITION_FREEZE);
+
+		case strHash("suppressdazzle"):
+			return setSuppression(CONDITION_DAZZLED);
+
+		case strHash("suppresscurse"):
+			return setSuppression(CONDITION_CURSED);
+
+		case strHash("suppressparalyze"):
+			return setSuppression(CONDITION_PARALYZE);
+
+		case strHash("suppressdrunk"):
+			return setSuppression(CONDITION_DRUNK);
+
+		case strHash("suppressregeneration"):
+			return setSuppression(CONDITION_REGENERATION);
+
+		case strHash("suppresshaste"):
+			return setSuppression(CONDITION_HASTE);
+
+		case strHash("suppressinvisible"):
+			return setSuppression(CONDITION_INVISIBLE);
+
+		case strHash("suppressoutfit"):
+			return setSuppression(CONDITION_OUTFIT);
+
+		case strHash("suppresslight"):
+			return setSuppression(CONDITION_LIGHT);
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyFieldDefinition(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	switch (strHash(key.c_str()))
+	{
+		case strHash("field"):
 		{
 			it.group = ITEM_GROUP_MAGICFIELD;
 			it.type = ITEM_TYPE_MAGICFIELD;
 
-			CombatType_t combatType = COMBAT_NONE;
-			ConditionDamage* conditionDamage = NULL;
-			if(readXMLString(itemAttributesNode, "value", strValue))
+			std::string v;
+			if (!readXMLString(node, "value", v))
 			{
-				tmpStrValue = asLowerCaseString(strValue);
-				if(tmpStrValue == "fire")
+				std::clog << "[Warning - Items::applyFieldDefinition] Item " << it.id << " field without value\n";
+				return true;
+			}
+
+			v = asLowerCaseString(v);
+
+			static const std::unordered_map<std::string, std::pair<CombatType_t, ConditionType_t>> fieldMap = {
+				{"fire", {COMBAT_FIREDAMAGE, CONDITION_FIRE}},
+				{"energy", {COMBAT_ENERGYDAMAGE, CONDITION_ENERGY}},
+				{"earth", {COMBAT_EARTHDAMAGE, CONDITION_POISON}},
+				{"poison", {COMBAT_EARTHDAMAGE, CONDITION_POISON}},
+				{"ice", {COMBAT_ICEDAMAGE, CONDITION_FREEZING}},
+				{"freezing", {COMBAT_ICEDAMAGE, CONDITION_FREEZING}},
+				{"holy", {COMBAT_HOLYDAMAGE, CONDITION_DAZZLED}},
+				{"dazzled", {COMBAT_HOLYDAMAGE, CONDITION_DAZZLED}},
+				{"death", {COMBAT_DEATHDAMAGE, CONDITION_CURSED}},
+				{"cursed", {COMBAT_DEATHDAMAGE, CONDITION_CURSED}},
+				{"drown", {COMBAT_DROWNDAMAGE, CONDITION_DROWN}},
+				{"physical", {COMBAT_PHYSICALDAMAGE, CONDITION_BLEEDING}},
+				{"bleed", {COMBAT_PHYSICALDAMAGE, CONDITION_BLEEDING}}};
+
+			auto itField = fieldMap.find(v);
+			if (itField == fieldMap.end())
+			{
+				std::clog << "[Warning - Items::applyFieldDefinition] Item " << it.id << " unknown field value " << v << "\n";
+				return true;
+			}
+
+			CombatType_t combatType = itField->second.first;
+			ConditionType_t cond = itField->second.second;
+
+			auto conditionDamage = std::make_unique<ConditionDamage>(CONDITIONID_COMBAT, cond, false, 0);
+
+			uint32_t ticks = 0;
+			int32_t damage = 0, start = 0, count = 1;
+
+			for (pugi::xml_node fieldAttr = node.first_child(); fieldAttr; fieldAttr = fieldAttr.next_sibling())
+			{
+				std::string k;
+				if (!readXMLString(fieldAttr, "key", k))
+					continue;
+
+				k = asLowerCaseString(k);
+
+				int32_t iv;
+				if (k == "ticks")
 				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_FIRE, false, 0);
-					combatType = COMBAT_FIREDAMAGE;
+					if (readXMLInteger(fieldAttr, "value", iv))
+						ticks = std::max(0, iv);
 				}
-				else if(tmpStrValue == "energy")
+				else if (k == "count")
 				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_ENERGY, false, 0);
-					combatType = COMBAT_ENERGYDAMAGE;
+					if (readXMLInteger(fieldAttr, "value", iv))
+						count = std::max(1, iv);
 				}
-				else if(tmpStrValue == "earth" || tmpStrValue == "poison")
+				else if (k == "start")
 				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_POISON, false, 0);
-					combatType = COMBAT_EARTHDAMAGE;
+					if (readXMLInteger(fieldAttr, "value", iv))
+						start = std::max(0, iv);
 				}
-				else if(tmpStrValue == "ice" || tmpStrValue == "freezing")
+				else if (k == "damage")
 				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_FREEZING, false, 0);
-					combatType = COMBAT_ICEDAMAGE;
+					if (readXMLInteger(fieldAttr, "value", iv))
+					{
+						damage = std::max(0, iv);
+					}
 				}
-				else if(tmpStrValue == "holy" || tmpStrValue == "dazzled")
+			}
+
+			if (damage > 0)
+			{
+				if (start > 0)
 				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_DAZZLED, false, 0);
-					combatType = COMBAT_HOLYDAMAGE;
-				}
-				else if(tmpStrValue == "death" || tmpStrValue == "cursed")
-				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_CURSED, false, 0);
-					combatType = COMBAT_DEATHDAMAGE;
-				}
-				else if(tmpStrValue == "drown")
-				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_DROWN, false, 0);
-					combatType = COMBAT_DROWNDAMAGE;
-				}
-				else if(tmpStrValue == "physical" || tmpStrValue == "bleed")
-				{
-					conditionDamage = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_BLEEDING, false, 0);
-					combatType = COMBAT_PHYSICALDAMAGE;
+					std::list<int32_t> damageList;
+					ConditionDamage::generateDamageList(damage, start, damageList);
+					for (const auto& d : damageList)
+					{
+						conditionDamage->addDamage(1, ticks, -d);
+					}
 				}
 				else
-					std::clog << "[Warning - Items::loadFromXml] Unknown field value " << strValue << std::endl;
-
-				if(combatType != COMBAT_NONE)
 				{
-					it.combatType = combatType;
-					it.condition = conditionDamage;
-
-					uint32_t ticks = 0;
-					int32_t damage = 0, start = 0, count = 1;
-					for(xmlNodePtr fieldAttributesNode = itemAttributesNode->children; fieldAttributesNode; fieldAttributesNode = fieldAttributesNode->next)
-					{
-						if(!readXMLString(fieldAttributesNode, "key", strValue))
-							continue;
-
-						tmpStrValue = asLowerCaseString(strValue);
-						if(tmpStrValue == "ticks")
-						{
-							if(readXMLInteger(fieldAttributesNode, "value", intValue))
-								ticks = std::max(0, intValue);
-						}
-
-						if(tmpStrValue == "count")
-						{
-							if(readXMLInteger(fieldAttributesNode, "value", intValue))
-								count = std::max(1, intValue);
-						}
-
-						if(tmpStrValue == "start")
-						{
-							if(readXMLInteger(fieldAttributesNode, "value", intValue))
-								start = std::max(0, intValue);
-						}
-
-						if(tmpStrValue == "damage")
-						{
-							if(readXMLInteger(fieldAttributesNode, "value", intValue))
-							{
-								damage = -intValue;
-								if(start > 0)
-								{
-									std::list<int32_t> damageList;
-									ConditionDamage::generateDamageList(damage, start, damageList);
-									for(std::list<int32_t>::iterator it = damageList.begin(); it != damageList.end(); ++it)
-										conditionDamage->addDamage(1, ticks, -*it);
-
-									start = 0;
-								}
-								else
-									conditionDamage->addDamage(count, ticks, damage);
-							}
-						}
-					}
-
-					conditionDamage->setParam(CONDITIONPARAM_FIELD, true);
-					if(conditionDamage->getTotalDamage() > 0)
-						conditionDamage->setParam(CONDITIONPARAM_FORCEUPDATE, true);
+					conditionDamage->addDamage(count, ticks, -damage);
 				}
 			}
-		}
-		else if(tmpStrValue == "elementphysical")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+
+			conditionDamage->setParam(CONDITIONPARAM_FIELD, true);
+			if (conditionDamage->getTotalDamage() > 0)
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_PHYSICALDAMAGE;
+				conditionDamage->setParam(CONDITIONPARAM_FORCEUPDATE, true);
 			}
+
+			it.combatType = combatType;
+			it.condition = conditionDamage.release();
+
+			return true;
 		}
-		else if(tmpStrValue == "elementfire")
+
+		case strHash("shoottype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			ShootEffect_t shoot = getShootType(value);
+			if (shoot != SHOOT_EFFECT_UNKNOWN)
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_FIREDAMAGE;
+				it.shootType = shoot;
 			}
-		}
-		else if(tmpStrValue == "elementenergy")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			else
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_ENERGYDAMAGE;
+				std::clog << "[Warning - Items::applyFieldDefinition] Item " << it.id << " unknown shootType " << value << "\n";
 			}
+			return true;
 		}
-		else if(tmpStrValue == "elementearth")
+
+		case strHash("weapontype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			static const std::unordered_map<std::string, WeaponType_t> weaponMap = {
+				{"sword", WEAPON_SWORD},
+				{"club", WEAPON_CLUB},
+				{"axe", WEAPON_AXE},
+				{"shield", WEAPON_SHIELD},
+				{"distance", WEAPON_DIST},
+				{"dist", WEAPON_DIST},
+				{"wand", WEAPON_WAND},
+				{"rod", WEAPON_WAND},
+				{"ammunition", WEAPON_AMMO},
+				{"ammo", WEAPON_AMMO},
+				{"fist", WEAPON_FIST}};
+
+			std::string v2 = asLowerCaseString(value);
+			auto itWeapon = weaponMap.find(v2);
+			if (itWeapon != weaponMap.end())
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_EARTHDAMAGE;
+				it.weaponType = itWeapon->second;
 			}
-		}
-		else if(tmpStrValue == "elementice")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			else
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_ICEDAMAGE;
+				std::clog << "[Warning - Items::applyFieldDefinition] Item " << it.id << " unknown weaponType " << value << "\n";
 			}
+			return true;
 		}
-		else if(tmpStrValue == "elementholy")
+
+		case strHash("ammotype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			Ammo_t ammo = getAmmoType(value);
+			if (ammo != AMMO_NONE)
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_HOLYDAMAGE;
+				it.ammoType = ammo;
 			}
-		}
-		else if(tmpStrValue == "elementdeath")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			else
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_DEATHDAMAGE;
+				std::clog << "[Warning - Items::applyFieldDefinition] Item " << it.id << " unknown ammoType " << value << "\n";
 			}
+			return true;
 		}
-		else if(tmpStrValue == "elementlifedrain")
+
+		default:
+			return false;
+	}
+}
+
+bool Items::applyElementalDamage(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+	CombatType_t elementType = COMBAT_NONE;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("elementenergy"):
+			elementType = COMBAT_ENERGYDAMAGE;
+			break;
+
+		case strHash("elementfire"):
+			elementType = COMBAT_FIREDAMAGE;
+			break;
+
+		case strHash("elementearth"):
+		case strHash("elementpoison"):
+			elementType = COMBAT_EARTHDAMAGE;
+			break;
+
+		case strHash("elementice"):
+			elementType = COMBAT_ICEDAMAGE;
+			break;
+
+		case strHash("elementholy"):
+			elementType = COMBAT_HOLYDAMAGE;
+			break;
+
+		case strHash("elementdeath"):
+			elementType = COMBAT_DEATHDAMAGE;
+			break;
+
+		case strHash("elementlifedrain"):
+			elementType = COMBAT_LIFEDRAIN;
+			break;
+
+		case strHash("elementmanadrain"):
+			elementType = COMBAT_MANADRAIN;
+			break;
+
+		case strHash("elementdrown"):
+			elementType = COMBAT_DROWNDAMAGE;
+			break;
+
+		case strHash("elementphysical"):
+			elementType = COMBAT_PHYSICALDAMAGE;
+			break;
+
+		case strHash("elementhealing"):
+			elementType = COMBAT_HEALING;
+			break;
+
+		case strHash("elementundefined"):
+			elementType = COMBAT_UNDEFINEDDAMAGE;
+			break;
+
+		default:
+			return false;
+	}
+
+	if (readXMLInteger(node, "value", intValue))
+	{
+		it.elementDamage[elementType] = clamp14(intValue, 0, 65535);
+		it.getAbilities()->elementType = elementType;
+	}
+
+	return true;
+}
+
+bool Items::applyBedAndSexTransforms(ItemType& it, pugi::xml_node node, const std::string& key, const std::string& value)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
+	{
+		case strHash("bedtype"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			static const std::unordered_map<std::string, BedType_t> bedMap = {{"male", BED_MALE}, {"female", BED_FEMALE}, {"child", BED_CHILD}};
+
+			std::string v = asLowerCaseString(value);
+			auto itBed = bedMap.find(v);
+			if (itBed != bedMap.end())
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_LIFEDRAIN;
+				it.bedType = itBed->second;
 			}
-		}
-		else if(tmpStrValue == "elementmanadrain")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			else
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_MANADRAIN;
+				std::clog << "[Warning - Items::applyBedAndSexTransforms] Item " << it.id << " unknown bedType " << value << "\n";
 			}
+			return true;
 		}
-		else if(tmpStrValue == "elementhealing")
+
+		case strHash("transformsex"):
+			return setIntField(node, "value", it.transformSex);
+
+		case strHash("transformfemale"):
+			return setIntField(node, "value", it.transformFemale);
+
+		case strHash("transformmale"):
+			return setIntField(node, "value", it.transformMale);
+
+		case strHash("partnerdirection"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			std::string v;
+			if (readXMLString(node, "value", v))
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_HEALING;
+				it.bedPartnerDir = getDirection(v);
 			}
+			return true;
 		}
-		else if(tmpStrValue == "elementundefined")
+
+		case strHash("maletransformto"):
+		case strHash("malesleeper"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			if (readXMLInteger(node, "value", intValue))
 			{
-				it.getAbilities()->elementDamage = intValue;
-				it.getAbilities()->elementType = COMBAT_UNDEFINEDDAMAGE;
-			}
-		}
-		else if(tmpStrValue == "replacable" || tmpStrValue == "replaceable")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.replacable = (intValue != 0);
-		}
-		else if(tmpStrValue == "partnerdirection")
-		{
-			if(readXMLString(itemAttributesNode, "value", strValue))
-				it.bedPartnerDir = getDirection(strValue);
-		}
-		else if(tmpStrValue == "maletransformto")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-			{
+				intValue = (intValue < 0 ? 0 : intValue);
 				it.transformBed[PLAYERSEX_MALE] = intValue;
-				ItemType& ot = getItemType(intValue);
-				if(!ot.transformUseTo)
-					ot.transformUseTo = it.id;
 
-				if(!it.transformBed[PLAYERSEX_FEMALE])
-					it.transformBed[PLAYERSEX_FEMALE] = intValue;
+				ItemType& ot = Items::getItemType(intValue);
+				if (ot.id != 0)
+				{
+					if (!ot.transformUseTo)
+					{
+						ot.transformUseTo = it.id;
+					}
+					if (!it.transformBed[PLAYERSEX_FEMALE])
+					{
+						it.transformBed[PLAYERSEX_FEMALE] = intValue;
+					}
+				}
+				else
+				{
+					std::clog << "[Warning - Items::applyBedAndSexTransforms] Item " << it.id << " bed transform target " << intValue
+						<< " invalid\n";
+				}
 			}
+			return true;
 		}
-		else if(tmpStrValue == "femaletransformto")
+
+		case strHash("femaletransformto"):
+		case strHash("femalesleeper"):
 		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
+			if (readXMLInteger(node, "value", intValue))
 			{
+				intValue = (intValue < 0 ? 0 : intValue);
 				it.transformBed[PLAYERSEX_FEMALE] = intValue;
-				ItemType& ot = getItemType(intValue);
-				if(!ot.transformUseTo)
-					ot.transformUseTo = it.id;
 
-				if(!it.transformBed[PLAYERSEX_MALE])
-					it.transformBed[PLAYERSEX_MALE] = intValue;
+				ItemType& ot = Items::getItemType(intValue);
+				if (ot.id != 0)
+				{
+					if (!ot.transformUseTo)
+					{
+						ot.transformUseTo = it.id;
+					}
+					if (!it.transformBed[PLAYERSEX_MALE])
+					{
+						it.transformBed[PLAYERSEX_MALE] = intValue;
+					}
+				}
+				else
+				{
+					std::clog << "[Warning - Items::applyBedAndSexTransforms] Item " << it.id << " bed transform target " << intValue
+						<< " invalid\n";
+				}
 			}
+			return true;
 		}
-		else if(tmpStrValue == "transformto" || tmpStrValue == "transformuseto" || tmpStrValue == "onuseto")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.transformUseTo = intValue;
-		}
-		else if(tmpStrValue == "walkstack")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.walkStack = (intValue != 0);
-		}
-		else if(tmpStrValue == "premiumdays")
-		{
-			if(readXMLInteger(itemAttributesNode, "value", intValue))
-				it.premiumDays = intValue;
-		}
-		else
-			std::clog << "[Warning - Items::loadFromXml] Unknown key value " << strValue << std::endl;
-	}
 
-	if(it.pluralName.empty() && !it.name.empty())
+		default:
+			return false;
+	}
+}
+
+bool Items::applyMiscCompat(ItemType& it, pugi::xml_node node, const std::string& key, const std::string&)
+{
+	int32_t intValue = 0;
+
+	switch (strHash(key.c_str()))
 	{
-		it.pluralName = it.name;
-		if(it.showCount)
-			it.pluralName += "s";
-	}
+		case strHash("forceserialize"):
+		case strHash("forceserialization"):
+		case strHash("forcesave"):
+			return setBoolFlag(node, "value", it.forceSerialize);
 
-	it.getAbilities()->absorb[COMBAT_ALL] = it.getAbilities()->absorb[COMBAT_FIRST + 1];
-	it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ALL] = it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_FIRST + 1];
-	it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ALL] = it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_FIRST + 1];
-	for(uint32_t i = (COMBAT_FIRST + 1) << 1; i <= COMBAT_LAST; i <<= 1)
+		case strHash("cache"):
+			return setBoolFlag(node, "value", it.cache);
+
+		case strHash("specialdoor"):
+			return setBoolFlag(node, "value", it.specialDoor);
+
+		case strHash("closingdoor"):
+			return setBoolFlag(node, "value", it.closingDoor);
+
+		case strHash("replacable"):
+		case strHash("replaceable"):
+			return setBoolFlag(node, "value", it.replacable);
+
+		case strHash("walkstack"):
+			return setBoolFlag(node, "value", it.walkStack);
+
+		case strHash("wareid"):
+			return setIntField(node, "value", it.wareId);
+
+		case strHash("leveldoor"):
+			return setIntField(node, "value", it.levelDoor);
+
+		case strHash("premiumdays"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				it.premiumDays = (intValue < 0 ? 0 : intValue);
+				return true;
+			}
+			return false;
+
+		case strHash("worth"):
+			if (readXMLInteger(node, "value", intValue))
+			{
+				intValue = (intValue < 0 ? 0 : intValue);
+				if (moneyMap.find(intValue) != moneyMap.end())
+				{
+					std::clog << "[Warning - Items::applyMiscCompat] Item " << it.id << " duplicated money item with worth " << intValue
+						<< "\n";
+				}
+				else
+				{
+					moneyMap[intValue] = it.id;
+					it.worth = static_cast<uint32_t>(intValue);
+				}
+			}
+			return true;
+
+		default:
+			return false;
+	}
+}
+
+void Items::normalizeAbilities(Abilities* ab)
+{
+	if (!ab)
+		return;
+
+	ab->absorb[COMBAT_ALL] = ab->absorb[COMBAT_FIRST + 1];
+	ab->reflect[REFLECT_PERCENT][COMBAT_ALL] = ab->reflect[REFLECT_PERCENT][COMBAT_FIRST + 1];
+	ab->reflect[REFLECT_CHANCE][COMBAT_ALL] = ab->reflect[REFLECT_CHANCE][COMBAT_FIRST + 1];
+
+	for (uint32_t i = (COMBAT_FIRST + 1) << 1; i <= COMBAT_LAST; i <<= 1)
 	{
-		if(it.getAbilities()->absorb[COMBAT_ALL] != it.getAbilities()->absorb[i])
-			it.getAbilities()->absorb[COMBAT_ALL] = 0;
-
-		if(it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ALL] != it.getAbilities()->reflect[REFLECT_PERCENT][i])
-			it.getAbilities()->reflect[REFLECT_PERCENT][COMBAT_ALL] = 0;
-
-		if(it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ALL] != it.getAbilities()->reflect[REFLECT_CHANCE][i])
-			it.getAbilities()->reflect[REFLECT_CHANCE][COMBAT_ALL] = 0;
+		if (ab->absorb[COMBAT_ALL] != ab->absorb[i])
+		{
+			ab->absorb[COMBAT_ALL] = 0;
+		}
+		if (ab->reflect[REFLECT_PERCENT][COMBAT_ALL] != ab->reflect[REFLECT_PERCENT][i])
+		{
+			ab->reflect[REFLECT_PERCENT][COMBAT_ALL] = 0;
+		}
+		if (ab->reflect[REFLECT_CHANCE][COMBAT_ALL] != ab->reflect[REFLECT_CHANCE][i])
+		{
+			ab->reflect[REFLECT_CHANCE][COMBAT_ALL] = 0;
+		}
 	}
+}
+
+bool Items::applyCustomAttributes(ItemType& it, pugi::xml_node, const std::string& key, const std::string& value)
+{
+	if (key == "primarytype")
+	{
+		it.primaryType = value;
+		return true;
+	}
+
+	if (key == "equipment")
+	{
+		return true;
+	}
+
+	// Canary metadata retained for compatibility and future migration.
+	if (key == "script")
+	{
+		return true;
+	}
+
+	return false;
 }
 
 void Items::parseRandomizationBlock(int32_t id, int32_t fromId, int32_t toId, int32_t chance)
 {
-	RandomizationMap::iterator it = randomizationMap.find(id);
-	if(it != randomizationMap.end())
+	auto it = randomizationMap.find(id);
+	if (it != randomizationMap.end())
 	{
-		std::clog << "[Warning - Items::parseRandomizationBlock] Duplicated item with id: " << id << std::endl;
+		std::clog << "[Warning - Items::parseRandomizationBlock] Duplicated item with id: " << id << "\n";
 		return;
 	}
 
 	RandomizationBlock rand;
 	rand.fromRange = fromId;
 	rand.toRange = toId;
-
 	rand.chance = chance;
+
 	randomizationMap[id] = rand;
 }
 
 uint16_t Items::getRandomizedItem(uint16_t id)
 {
-	if(!g_config.getBool(ConfigManager::RANDOMIZE_TILES))
+	if (!g_config.getBool(ConfigManager::RANDOMIZE_TILES))
 		return id;
 
 	RandomizationBlock randomize = getRandomization(id);
-	if(randomize.chance >= random_range(1, 100))
+	if (randomize.chance >= random_range(1, 100))
 		id = random_range(randomize.fromRange, randomize.toRange);
 
 	return id;
@@ -2016,51 +2336,55 @@ uint16_t Items::getRandomizedItem(uint16_t id)
 ItemType& Items::getItemType(int32_t id)
 {
 	ItemType* iType = items.getElement(id);
-	if(iType)
+	if (iType)
 		return *iType;
 
-	#ifdef __DEBUG__
-	std::clog << "[Warning - Items::getItemType] Unknown itemtype with id " << id << ", using defaults." << std::endl;
-	#endif
-	static ItemType dummyItemType; // use this for invalid ids
+	static ItemType dummyItemType;
 	return dummyItemType;
 }
 
 const ItemType& Items::getItemType(int32_t id) const
 {
-	if(ItemType* iType = items.getElement(id))
+	if (ItemType* iType = items.getElement(id))
 		return *iType;
 
-	static ItemType dummyItemType; // use this for invalid ids
+	static ItemType dummyItemType;
 	return dummyItemType;
 }
 
 const ItemType& Items::getItemIdByClientId(int32_t spriteId) const
 {
 	auto it = reverseItemMap.find(spriteId);
-	if (it != reverseItemMap.end()) {
+	if (it != reverseItemMap.end())
+	{
 		return getItemType(it->second);
 	}
 
-	static ItemType dummyItemType; // use this for invalid ids
+	static ItemType dummyItemType;
 	return dummyItemType;
 }
 
-int32_t Items::getItemIdByName(const std::string& name)
+int32_t Items::getItemIdByName(const std::string& name, bool* ambiguous)
 {
-	if(!name.empty())
+	if (ambiguous)
+		*ambiguous = false;
+	if (name.empty())
+		return -1;
+
+	int32_t match = -1;
+	for (uint32_t i = 100; i < items.size(); ++i)
 	{
-		uint32_t i = 100;
-		ItemType* iType = NULL;
-		do
+		ItemType* iType = items.getElement(i);
+		if (!iType || !iequals(name, iType->name))
+			continue;
+		if (!ambiguous)
+			return static_cast<int32_t>(i);
+		if (match != -1)
 		{
-			if((iType = items.getElement(i)) && boost::algorithm::iequals(name, iType->name))
-				return i;
-
-			++i;
+			*ambiguous = true;
+			return -1;
 		}
-		while(iType);
+		match = static_cast<int32_t>(i);
 	}
-
-	return -1;
+	return match;
 }

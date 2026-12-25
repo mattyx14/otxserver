@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Ashmunrah" nameDescription="an ashmunrah" race="undead" experience="3100" speed="320" manacost="0">
+<monster name="Ashmunrah" nameDescription="an ashmunrah" race="undead" experience="3100" speed="491" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #4 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #5 name="speed"; attacks #6 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible"; defenses #3 name="outfit" -->
 	<health now="5000" max="5000"/>
 	<look type="87" corpse="6031"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,9 +16,12 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="90" attack="200" poison="55"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-1000" poison="55" tick="4000"/>
 		<attack name="lifedrain" interval="3000" chance="7" range="1" min="-100" max="-700"/>
 		<attack name="poison" interval="2000" chance="12" range="7" min="-100" max="-500">
 			<attribute key="shootEffect" value="poison"/>
@@ -46,6 +49,7 @@
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, immunities and summons pending review; OTX values retained. -->
 	<elements>
 		<element earthPercent="100"/>
 		<element deathPercent="100"/>
@@ -63,6 +67,11 @@
 	<voices interval="5000" chance="10">
 		<voice sentence="No mortal or undead will steal my secrets!"/>
 		<voice sentence="Ahhhh all those long years."/>
+		<voice sentence="My traitorous son has thee."/>
+		<voice sentence="Come to me, my allys and underlings."/>
+		<voice sentence="I might be trapped but not without power"/>
+		<voice sentence="Ages come, ages go. Ashmunrah remains."/>
+		<voice sentence="You will be history soon."/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="80" chance="50000"/><!-- gold coin -->

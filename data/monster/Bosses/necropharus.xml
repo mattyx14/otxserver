@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Necropharus" nameDescription="necropharus" race="blood" experience="700" speed="240" manacost="0">
+<monster name="Necropharus" nameDescription="necropharus" race="blood" experience="1050" speed="426" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="combat" type="COMBAT_LIFEDRAIN"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; attacks #5 name="combat" type="COMBAT_ENERGYDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="750" max="750"/>
 	<look type="209" corpse="6080"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,15 +16,30 @@
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="35" attack="45" poison="95"/>
+		<attack name="melee" interval="2000" min="0" max="-80" poison="95"/>
+		<attack name="physical" interval="3000" chance="70" range="5" min="-60" max="-217">
+			<attribute key="shootEffect" value="suddendeath"/>
+			<attribute key="areaEffect" value="mortarea"/>
+		</attack>
 		<attack name="lifedrain" interval="1000" chance="20" range="1" min="-80" max="-120">
-			<attribute key="areaEffect" value="redspark"/>
 		</attack>
 		<attack name="poison" interval="1000" chance="17" range="7" min="-50" max="-140">
 			<attribute key="shootEffect" value="poison"/>
 			<attribute key="areaEffect" value="poison"/>
+		</attack>
+		<attack name="fire" interval="1000" chance="17" range="7" min="-50" max="-140">
+			<attribute key="shootEffect" value="fire"/>
+			<attribute key="areaEffect" value="fire"/>
+		</attack>
+		<attack name="energy" interval="1000" chance="17" range="7" min="-50" max="-140">
+			<attribute key="shootEffect" value="energy"/>
+			<attribute key="areaEffect" value="energy"/>
 		</attack>
 	</attacks>
 	<defenses armor="25" defense="25">
@@ -70,5 +85,9 @@
 		<item id="2663" chance="909"/><!-- mystic turban -->
 		<item id="2195" chance="666"/><!-- boots of haste -->
 		<item id="2423" chance="5000"/><!-- clerical mace -->
+		<item id="11237" chance="100000"/><!-- book of necromantic rituals -->
+		<item id="12431" chance="100000"/><!-- necromantic robe -->
+		<item id="7589" chance="4700"/><!-- strong mana potion -->
 	</loot>
+	<!-- Canary pending: loot: ID 3031, ID 5809, ID 3311, ID 3324, ID 3337, ID 3114, ID 3732, ID 3070, ID 3116, ID 3441, ID 3079, ID 3574; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

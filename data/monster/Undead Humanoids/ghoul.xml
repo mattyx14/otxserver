@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Ghoul" nameDescription="a ghoul" race="blood" experience="85" speed="144" manacost="450">
+<monster name="Ghoul" nameDescription="a ghoul" race="blood" experience="85" speed="185" manacost="450"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="100" max="100"/>
 	<look type="18" corpse="5976"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -16,28 +16,35 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
+	<!-- Canary attacks: melee; combat (COMBAT_LIFEDRAIN). OTX spells retained pending behavioral equivalence. -->
 	<attacks>
 		<attack name="melee" interval="2000" skill="40" attack="28"/>
 		<attack name="lifedrain" interval="1000" chance="12" range="1" min="-15" max="-25"/>
 	</attacks>
-	<defenses armor="8" defense="17">
+	<!-- Canary defense spell: combat (COMBAT_HEALING); OTX spell retained pending behavioral equivalence. -->
+	<defenses armor="8" defense="15">
 		<defense name="healing" interval="1000" chance="13" min="9" max="15">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element deathPercent="100"/>
-		<element energyPercent="20"/>
+		<element energyPercent="30"/>
 		<element earthPercent="20"/>
 		<element icePercent="10"/>
 		<element holyPercent="-25"/>
+		<element drownPercent="100"/>
 	</elements>
 	<immunities>
 		<immunity lifedrain="1"/>
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<!-- Existing loot retained; Canary probabilities need review, and heavy old tome has no verified local identity. -->
 	<loot>
 		<item id="2148" countmax="30" chance="34750"/><!-- gold coin -->
 		<item id="2460" chance="19250"/><!-- brass helmet -->
@@ -49,5 +56,8 @@
 		<item id="2050" chance="57850"/><!-- torch -->
 		<item id="2473" chance="5800"/><!-- viking helmet -->
 		<item id="3976" countmax="6" chance="47500"/><!-- worm -->
+		<item id="11208" chance="14470"/><!-- rotten piece of cloth -->
+		<item id="12423" chance="5130"/><!-- ghoul snack -->
+		<item id="12440" chance="950"/><!-- pile of grave earth -->
 	</loot>
 </monster>

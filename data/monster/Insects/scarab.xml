@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Scarab" nameDescription="a scarab" race="venom" experience="120" speed="170" manacost="395">
+<monster name="Scarab" nameDescription="a scarab" race="venom" experience="120" speed="206" manacost="395"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="poisonfield"; defenses #1 name="speed" -->
 	<health now="320" max="320"/>
 	<look type="83" corpse="6024"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
+	<!-- Canary pushable and canPushCreatures conflict in OTX; retaining pushable=false. -->
 	<flags>
 		<flag summonable="1"/>
 		<flag attackable="1"/>
@@ -13,21 +14,26 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="80"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="65" attack="20"/>
-		<attack name="poisonfield" interval="800" chance="40" radius="1" target="0">
-			<attribute key="areaEffect" value="poff"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-75"/>
+		<attack name="earth" interval="2000" chance="10" range="1" min="0" max="-35">
+			<attribute key="shootEffect" value="poison"/>
 		</attack>
+		<attack name="poisonfield" interval="2000" chance="10" radius="1" target="0"/>
 	</attacks>
-	<defenses armor="12" defense="15">
+	<defenses armor="21" defense="15">
 		<defense name="speed" interval="1000" chance="5" speedchange="250" duration="4000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary resistance and immunity mapping pending; retaining OTX elements and immunities. -->
 	<elements>
 		<element energyPercent="10"/>
 		<element icePercent="20"/>
@@ -39,12 +45,12 @@
 		<immunity paralyze="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="52" chance="100000"/><!-- gold coin -->
-		<item id="2666" chance="50000"/><!-- meat -->
-		<item id="10558" chance="5263"/><!-- piece of scarab shell -->
-		<item id="2159" chance="1098"/><!-- scarab coin -->
-		<item id="2150" chance="540"/><!-- small amethyst -->
+		<item id="2148" countmax="52" chance="86800"/><!-- gold coin -->
 		<item id="2149" chance="413"/><!-- small emerald -->
-		<item id="2439" chance="245"/><!-- daramanian mace -->
+		<item id="2150" chance="540"/><!-- small amethyst -->
+		<item id="2159" chance="1098"/><!-- scarab coin -->
+		<item id="2439" chance="245"/><!-- daramian mace -->
+		<item id="2666" countmax="2" chance="40000"/><!-- meat -->
+		<item id="10558" chance="4950"/><!-- piece of scarab shell -->
 	</loot>
 </monster>

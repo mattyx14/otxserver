@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?> 
-<monster name="Zulazza the Corruptor" nameDescription="a zulazza the corruptor" race="blood" experience="9800" speed="290" manacost="0">
-	<health now="28000" max="28000"/>
+<monster name="Zulazza the Corruptor" nameDescription="a zulazza the corruptor" race="blood" experience="10000" speed="355" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #4 name="combat" type="COMBAT_MANADRAIN"; attacks #5 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="46500" max="46500"/>
 	<look type="334" corpse="11107"/>
 	<targetchange interval="2000" chance="10"/>
 	<strategy attack="100" defense="0"/>
@@ -16,10 +16,14 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="80"/>
 		<flag runonhealth="1500"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="200" attack="200"/>
-		<attack name="physical" interval="2000" chance="40" length="8" spread="0" min="-500" max="-800">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-2100"/>
+		<attack name="physical" interval="2000" chance="40" length="8" spread="3" min="-500" max="-800">
 			<attribute key="areaEffect" value="mortarea"/>
 		</attack>
 		<attack name="poison" interval="2000" chance="30" radius="3" target="0" min="-300" max="-800">
@@ -48,33 +52,37 @@
 		<immunity invisible="1"/>
 		<immunity energy="1"/>
 	</immunities>
-	<voices interval="2000" chance="10">
+	<voices interval="5000" chance="10">
 		<voice sentence="I'm Zulazza, and you won't forget me that fazzt."/>
 		<voice sentence="Oh, HE will take revenge on zzizz azzault when you zztep in front of HIZZ fazze!"/>
+		<voice sentence="Zzaion is our last zztand! I will not leave wizzout a fight!"/>
+		<voice sentence="Behind zze Great Gate liezz your doom!"/>
 	</voices>
+	<!-- Canary loot pending review: ID 281 color equivalence is unverified; OTX drop 7632 retained. -->
 	<loot>
-		<item id="7591" chance="30500" /><!-- great health potion -->
-		<item id="2152" countmax="30" chance="41325" /><!-- platinum coin -->
-		<item id="2148" countmax="100" chance="49650" /><!-- gold coin -->
-		<item id="9808" chance="50500" /><!-- rusty armor -->
-		<item id="9971" countmax="4" chance="33000" /><!-- gold ingot -->
-		<item id="2158" chance="30500" /><!-- blue gem -->
-		<item id="2155" chance="20500" /><!-- green gem -->
-		<item id="8473" chance="10500" /><!-- dragon scale boots -->
-		<item id="11118" chance="5500" /><!-- ultimate health potion -->
-		<item id="5944" countmax="4" chance="19250" /><!-- soul orb -->
-		<item id="2528" chance="15500" /><!-- tower shield -->
-		<item id="7366" countmax="67" chance="8100" /><!-- viper star -->
-		<item id="7632" countmax="2" chance="28000" /><!-- giant shimmering pearl -->
-		<item id="2154" chance="15500" /><!-- yellow gem -->
-		<item id="2156" chance="10500" /><!-- red gem -->
-		<item id="7440" chance="10500" /><!-- mastermind potion -->
-		<item id="2153" chance="25500" /><!-- violet gem -->
-		<item id="7590" chance="20500" /><!-- great mana potion -->
-		<item id="8882" chance="5500" /><!-- earthborn titan armor -->
-		<item id="2514" chance="5500" /><!-- mastermind shield -->
-		<item id="2127" chance="10500" /><!-- emerald bangle -->
-		<item id="8891" chance="5500" /><!-- paladin armor -->
-		<item id="2515" chance="5500" /><!-- guardian shield -->
+		<item id="7591" chance="30500"/><!-- great health potion -->
+		<item id="2152" countmax="30" chance="41325"/><!-- platinum coin -->
+		<item id="2148" countmax="100" chance="49650"/><!-- gold coin -->
+		<item id="9808" chance="50500"/><!-- rusty armor -->
+		<item id="9971" countmax="4" chance="33000"/><!-- gold ingot -->
+		<item id="2158" chance="30500"/><!-- blue gem -->
+		<item id="2155" chance="20500"/><!-- green gem -->
+		<item id="8473" chance="10500"/><!-- dragon scale boots -->
+		<item id="11118" chance="5500"/><!-- ultimate health potion -->
+		<item id="5944" countmax="4" chance="19250"/><!-- soul orb -->
+		<item id="2528" chance="15500"/><!-- tower shield -->
+		<item id="7366" countmax="67" chance="8100"/><!-- viper star -->
+		<item id="7632" countmax="2" chance="28000"/><!-- giant shimmering pearl -->
+		<item id="2154" chance="15500"/><!-- yellow gem -->
+		<item id="2156" chance="10500"/><!-- red gem -->
+		<item id="7440" chance="10500"/><!-- mastermind potion -->
+		<item id="2153" chance="25500"/><!-- violet gem -->
+		<item id="7590" chance="20500"/><!-- great mana potion -->
+		<item id="8882" chance="5500"/><!-- earthborn titan armor -->
+		<item id="2514" chance="5500"/><!-- mastermind shield -->
+		<item id="2127" chance="10500"/><!-- emerald bangle -->
+		<item id="8891" chance="5500"/><!-- paladin armor -->
+		<item id="2515" chance="5500"/><!-- guardian shield -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

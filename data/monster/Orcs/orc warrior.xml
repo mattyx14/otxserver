@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Orc Warrior" nameDescription="a orc warrior" race="blood" experience="50" speed="190" manacost="360">
+<monster name="Orc Warrior" nameDescription="a orc warrior" race="blood" experience="50" speed="243" manacost="360"><!-- Canary source spells: attacks #1 name="melee" -->
+	<!-- Canary mitigation and target selection are not adapted. -->
 	<health now="125" max="125"/>
 	<look type="7" corpse="5979"/>
 	<targetchange interval="2000" chance="0"/>
@@ -15,17 +16,21 @@
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="10"/>
+		<flag runonhealth="11"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="30"/>
+		<!-- Canary attack #1: name=melee; timing and damage distribution differ. -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-60"/>
 	</attacks>
-	<defenses armor="8" defense="14"/>
+	<defenses armor="8" defense="15"/>
 	<elements>
 		<element energyPercent="30"/>
-		<element holyPercent="20"/>
+		<element holyPercent="10"/>
 		<element earthPercent="-10"/>
-		<element deathPercent="-5"/>
+		<element deathPercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
 		<voice sentence="Grow truk grrrr."/>
@@ -33,6 +38,11 @@
 		<voice sentence="Alk!"/>
 	</voices>
 	<loot>
+		<!-- Existing OTX loot retained; Canary light bandana, item 23986 and other differences require review. -->
+		<item id="11113" chance="700"/><!-- orc tooth -->
+		<item id="12409" chance="10800"/><!-- broken helmet -->
+		<item id="12435" chance="4000"/><!-- orc leather -->
+		<item id="12436" chance="980"/><!-- skull belt -->
 		<item id="2148" countmax="15" chance="30000"/><!-- gold coin -->
 		<item id="2385" chance="51850"/><!-- sabre -->
 		<item id="2512" chance="23333"/><!-- wooden shield -->

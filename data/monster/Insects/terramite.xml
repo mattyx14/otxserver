@@ -1,27 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Terramite" nameDescription="a terramite" race="venom" experience="160" speed="220" manacost="505">
+<monster name="Terramite" nameDescription="a terramite" race="venom" experience="160" speed="280" manacost="505"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE" -->
 <health now="365" max="365"/>
 <look type="346" corpse="11347"/>
-<targetchange interval="5000" chance="12"/>
+<targetchange interval="5000" chance="0"/>
 <strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="1"/>
-		<flag pushable="0"/>
-		<flag canpushitems="1"/>
+		<flag pushable="1"/>
+		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="36"/>
-		<attack name="poison" interval="2000" chance="12" range="3" target="1" min="-5" max="-15">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100"/>
+		<attack name="earth" interval="2000" chance="15" range="7" min="-5" max="-16">
 			<attribute key="shootEffect" value="poison"/>
-			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
 	<defenses armor="16" defense="19"/>
@@ -38,9 +41,9 @@
 		<voice sentence="Zrp zrp!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="25" chance="100000" /> <!-- gold coin -->
-		<item id="11371" chance="10000" /> <!-- terramite legs -->
-		<item id="11370" chance="2040" /> <!-- terramite eggs -->
-		<item id="11369" chance="1538" /> <!-- terramite shell -->
+		<item id="2148" countmax="45" chance="97520" /> <!-- gold coin -->
+		<item id="11369" chance="7730" /> <!-- terramite shell -->
+		<item id="11370" countmax="3" chance="4680" /> <!-- terramite eggs -->
+		<item id="11371" chance="14880" /> <!-- terramite legs -->
 	</loot>
 </monster>

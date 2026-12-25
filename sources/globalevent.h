@@ -1,34 +1,31 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * GlobalEvent system: scheduled and server lifecycle events
+ */
 
-#ifndef __GLOBALEVENT__
-#define __GLOBALEVENT__
+#ifndef OTX_GLOBALEVENT_H
+#define OTX_GLOBALEVENT_H
+
 #include "baseevents.h"
-
 #include "const.h"
 #include "scheduler.h"
 
-#define TIMER_INTERVAL 1000
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+constexpr int TIMER_INTERVAL = 1000;
 
 enum GlobalEvent_t
 {
 	GLOBALEVENT_NONE,
 	GLOBALEVENT_TIMER,
-
 	GLOBALEVENT_STARTUP,
 	GLOBALEVENT_SHUTDOWN,
 	GLOBALEVENT_GLOBALSAVE,
@@ -36,62 +33,73 @@ enum GlobalEvent_t
 };
 
 class GlobalEvent;
-typedef std::map<std::string, GlobalEvent*> GlobalEventMap;
+using GlobalEventPtr = std::unique_ptr<GlobalEvent>;
+using GlobalEventMap = std::map<std::string, GlobalEventPtr>;
 
-class GlobalEvents : public BaseEvents
+class GlobalEvents final : public BaseEvents
 {
 	public:
 		GlobalEvents();
-		virtual ~GlobalEvents();
-		void startup();
+		~GlobalEvents() override;
 
+		void startup();
 		void timer();
 		void think();
-		void execute(GlobalEvent_t type);
+		bool execute(GlobalEvent_t type);
 
 		GlobalEventMap getEventMap(GlobalEvent_t type);
-		void clearMap(GlobalEventMap& map);
 
 	protected:
-		virtual std::string getScriptBaseName() const {return "globalevents";}
-		virtual void clear();
+		std::string getScriptBaseName() const override { return "globalevents"; }
+		void clear() override;
 
-		virtual Event* getEvent(const std::string& nodeName);
-		virtual bool registerEvent(Event* event, xmlNodePtr p, bool override);
+		Event* getEvent(const std::string& nodeName) override;
+		bool registerEvent(Event* event, pugi::xml_node p, bool override) override;
 
-		virtual LuaInterface& getInterface() {return m_interface;}
+		LuaInterface& getInterface() override { return m_interface; }
+
+	private:
+		void clearMap(GlobalEventMap& map);
+
 		LuaInterface m_interface;
 
-		GlobalEventMap thinkMap, serverMap, timerMap;
+		GlobalEventMap thinkMap;
+		GlobalEventMap serverMap;
+		GlobalEventMap timerMap;
+
+		std::unordered_map<uint32_t, std::vector<GlobalEvent*>> timerBuckets;
+		std::unordered_map<std::string, uint32_t> timerIndex;
 };
 
 class GlobalEvent : public Event
 {
 	public:
-		GlobalEvent(LuaInterface* _interface);
-		virtual ~GlobalEvent() {}
+		explicit GlobalEvent(LuaInterface* _interface);
+		~GlobalEvent() override = default;
 
-		virtual bool configureEvent(xmlNodePtr p);
+		bool configureEvent(pugi::xml_node p) override;
 
 		int32_t executeRecord(uint32_t current, uint32_t old, Player* player);
+
 		int32_t executeEvent();
 
-		GlobalEvent_t getEventType() const {return m_eventType;}
-		std::string getName() const {return m_name;}
+		GlobalEvent_t getEventType() const { return m_eventType; }
+		std::string getName() const { return m_name; }
 
-		uint32_t getInterval() const {return m_interval;}
+		uint32_t getInterval() const { return m_interval; }
 
-		int64_t getLastExecution() const {return m_lastExecution;}
-		void setLastExecution(int64_t time) {m_lastExecution = time;}
+		int64_t getLastExecution() const { return m_lastExecution; }
+		void setLastExecution(int64_t time) { m_lastExecution = time; }
 
 	protected:
-		GlobalEvent_t m_eventType;
+		std::string getScriptEventName() const override;
+		std::string getScriptEventParams() const override;
 
-		virtual std::string getScriptEventName() const;
-		virtual std::string getScriptEventParams() const;
-
+	private:
+		GlobalEvent_t m_eventType{GLOBALEVENT_NONE};
 		std::string m_name;
-		int64_t m_lastExecution;
-		uint32_t m_interval;
+		int64_t m_lastExecution{0};
+		uint32_t m_interval{0};
 };
-#endif
+
+#endif // OTX_GLOBALEVENT_H

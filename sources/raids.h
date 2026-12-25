@@ -1,39 +1,33 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Raids: Handles timed raid scheduling, monster spawns,
+ * announcements, raid events, and XML raid configuration.
+ */
 
-#ifndef __RAIDS__
-#define __RAIDS__
+#ifndef OTX_RAIDS_H
+#define OTX_RAIDS_H
+
 #include "otsystem.h"
 #include "const.h"
-
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
 
 #include "baseevents.h"
 #include "position.h"
 #include "tools.h"
+#include <memory>
 
+// Reference behavior for raid termination
 enum RefType_t
 {
-	REF_NONE = 0,
-	REF_SINGLE,
-	REF_BLOCK
+	REF_NONE = 0, // No reference tracking
+	REF_SINGLE,   // Raid ends when referenced entity is removed
+	REF_BLOCK     // Raid stays running until all references are cleared
 };
 
+// Monster spawn definition for area spawns
 struct MonsterSpawn
 {
 	std::string name;
@@ -47,16 +41,21 @@ typedef std::list<Raid*> RaidList;
 typedef std::vector<RaidEvent*> RaidEventVector;
 typedef std::list<MonsterSpawn*> MonsterSpawnList;
 
+// Constants
 #define MAXIMUM_TRIES_PER_MONSTER 10
 #define CHECK_RAIDS_INTERVAL 60
+#ifndef MAX_RAND_RANGE
 #define MAX_RAND_RANGE 10000000
+#endif
 #define MAX_ITEM_CHANCE 100000
 #define RAID_MINTICKS 100
 
+// Main raid manager
 class Raids
 {
 	public:
-		virtual ~Raids() {clear();}
+		virtual ~Raids() { clear(); }
+
 		static Raids* getInstance()
 		{
 			static Raids instance;
@@ -64,7 +63,8 @@ class Raids
 		}
 
 		bool loadFromXml();
-		bool parseRaidNode(xmlNodePtr raidNode, bool checkDuplicate, FileType_t pathing);
+		bool parseRaidNode(pugi::xml_node raidNode, bool checkDuplicate, FileType_t pathing);
+		bool parseRaidFile(const std::string& filename);
 
 		bool startup();
 		void checkRaids();
@@ -72,34 +72,37 @@ class Raids
 		void clear();
 		bool reload();
 
-		Raid* getRunning() const {return running;}
-		void setRunning(Raid* newRunning) {running = newRunning;}
+		Raid* getRunning() const { return running; }
+		void setRunning(Raid* newRunning) { running = newRunning; }
 
-		uint64_t getLastRaidEnd() const {return lastRaidEnd;}
-		void setLastRaidEnd(uint64_t newLastRaidEnd) {lastRaidEnd = newLastRaidEnd;}
+		uint64_t getLastRaidEnd() const { return lastRaidEnd; }
+		void setLastRaidEnd(uint64_t newLastRaidEnd) { lastRaidEnd = newLastRaidEnd; }
 
-		bool isLoaded() const {return loaded;}
-		bool isStarted() const {return started;}
+		bool isLoaded() const { return loaded; }
+		bool isStarted() const { return started; }
 
-		std::string getScriptBaseName() const {return "raids";}
+		std::string getScriptBaseName() const { return "raids"; }
 		Raid* getRaidByName(const std::string& name);
 
 	private:
 		Raids();
-		bool loaded, started;
+
+		bool loaded;
+		bool started;
 
 		RaidList raidList;
 		Raid* running;
 
 		uint32_t checkRaidsEvent;
 		uint64_t lastRaidEnd;
+		std::shared_ptr<uint8_t> lifetime;
 };
 
+// Individual raid definition
 class Raid
 {
 	public:
-		Raid(const std::string& _name, uint32_t _interval, uint64_t _margin,
-			RefType_t _refType, bool _ref, bool _enabled);
+		Raid(const std::string& _name, uint32_t _interval, uint64_t _margin, RefType_t _refType, bool _ref, bool _enabled);
 		virtual ~Raid();
 
 		bool loadFromXml(const std::string& _filename);
@@ -111,64 +114,77 @@ class Raid
 		void stopEvents();
 
 		RaidEvent* getNextRaidEvent();
-		std::string getName() const {return name;}
+		std::string getName() const { return name; }
 
-		uint64_t getMargin() const {return margin;}
-		uint32_t getInterval() const {return interval;}
+		uint64_t getMargin() const { return margin; }
+		uint32_t getInterval() const { return interval; }
 
-		bool isLoaded() const {return loaded;}
-		bool isEnabled() const {return enabled;}
+		bool isLoaded() const { return loaded; }
+		bool isEnabled() const { return enabled; }
 
-		bool usesRef() const {return refType != REF_NONE;}
-		bool hasRef() const {return refCount > 0;}
+		bool usesRef() const { return refType != REF_NONE; }
+		bool hasRef() const { return refCount > 0; }
 
-		void addRef() {++refCount;}
-		void unRef() {--refCount; if(refCount <= 0) resetRaid(true);}
+		void addRef() { ++refCount; }
+		void unRef()
+		{
+			if (refCount > 0)
+				--refCount;
+
+			if (refCount <= 0)
+				resetRaid(true);
+		}
 
 	private:
 		std::string name;
 		uint32_t interval;
 		uint64_t margin;
+
 		RefType_t refType;
-		bool ref, enabled;
+		bool ref;
+		bool enabled;
 
 		bool loaded;
-		uint32_t refCount, eventCount, nextEvent;
+		uint32_t refCount;
+		uint32_t eventCount;
+		uint32_t nextEvent;
+		std::shared_ptr<uint8_t> lifetime;
+
 		RaidEventVector raidEvents;
 };
 
+// Base class for all raid events
 class RaidEvent
 {
 	public:
-		RaidEvent(Raid* raid, bool ref): m_delay(RAID_MINTICKS),
-			m_ref(ref), m_raid(raid) {}
+		RaidEvent(Raid* raid, bool ref) : m_ref(ref), m_raid(raid), m_delay(RAID_MINTICKS) {}
+
 		virtual ~RaidEvent() {}
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
-		virtual bool executeEvent(const std::string&) const {return false;}
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
+		virtual bool executeEvent(const std::string&) const { return false; }
 
-		uint32_t getDelay() const {return m_delay;}
-		static bool compareEvents(const RaidEvent* lhs, const RaidEvent* rhs)
-		{
-			return lhs->getDelay() < rhs->getDelay();
-		}
+		uint32_t getDelay() const { return m_delay; }
 
-	private:
-		uint32_t m_delay;
+		static bool compareEvents(const RaidEvent* lhs, const RaidEvent* rhs) { return lhs->getDelay() < rhs->getDelay(); }
 
 	protected:
 		bool m_ref;
 		Raid* m_raid;
+
+	private:
+		uint32_t m_delay;
 };
 
+// Broadcast message event
 class AnnounceEvent : public RaidEvent
 {
 	public:
-		AnnounceEvent(Raid* raid, bool ref): RaidEvent(raid, ref),
-			m_messageType(MSG_EVENT_ADVANCE) {}
+		AnnounceEvent(Raid* raid, bool ref) : RaidEvent(raid, ref), m_messageType(MSG_EVENT_ADVANCE) {}
+
 		virtual ~AnnounceEvent() {}
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
 		virtual bool executeEvent(const std::string& name) const;
 
 	private:
@@ -176,14 +192,15 @@ class AnnounceEvent : public RaidEvent
 		MessageClasses m_messageType;
 };
 
+// Magic effect event
 class EffectEvent : public RaidEvent
 {
 	public:
-		EffectEvent(Raid* raid, bool ref): RaidEvent(raid, ref),
-			m_effect(MAGIC_EFFECT_NONE) {}
+		EffectEvent(Raid* raid, bool ref) : RaidEvent(raid, ref), m_effect(MAGIC_EFFECT_NONE) {}
+
 		virtual ~EffectEvent() {}
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
 		virtual bool executeEvent(const std::string& name) const;
 
 	private:
@@ -191,14 +208,15 @@ class EffectEvent : public RaidEvent
 		Position m_position;
 };
 
+// Item spawn event
 class ItemSpawnEvent : public RaidEvent
 {
 	public:
-		ItemSpawnEvent(Raid* raid, bool ref): RaidEvent(raid, ref),
-			m_itemId(0), m_subType(-1), m_chance(MAX_ITEM_CHANCE) {}
+		ItemSpawnEvent(Raid* raid, bool ref) : RaidEvent(raid, ref), m_itemId(0), m_subType(-1), m_chance(MAX_ITEM_CHANCE) {}
+
 		virtual ~ItemSpawnEvent() {}
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
 		virtual bool executeEvent(const std::string& name) const;
 
 	private:
@@ -209,13 +227,15 @@ class ItemSpawnEvent : public RaidEvent
 		Position m_position;
 };
 
+// Single monster spawn event
 class SingleSpawnEvent : public RaidEvent
 {
 	public:
-		SingleSpawnEvent(Raid* raid, bool ref): RaidEvent(raid, ref) {}
+		SingleSpawnEvent(Raid* raid, bool ref) : RaidEvent(raid, ref) {}
+
 		virtual ~SingleSpawnEvent() {}
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
 		virtual bool executeEvent(const std::string& name) const;
 
 	private:
@@ -223,13 +243,15 @@ class SingleSpawnEvent : public RaidEvent
 		Position m_position;
 };
 
+// Area monster spawn event
 class AreaSpawnEvent : public RaidEvent
 {
 	public:
-		AreaSpawnEvent(Raid* raid, bool ref): RaidEvent(raid, ref) {}
+		AreaSpawnEvent(Raid* raid, bool ref) : RaidEvent(raid, ref) {}
+
 		virtual ~AreaSpawnEvent();
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
 		virtual bool executeEvent(const std::string& name) const;
 
 		void addMonster(MonsterSpawn* _spawn);
@@ -237,24 +259,28 @@ class AreaSpawnEvent : public RaidEvent
 
 	private:
 		MonsterSpawnList m_spawnList;
-		Position m_fromPos, m_toPos;
+		Position m_fromPos;
+		Position m_toPos;
 };
 
+// Scripted raid event
 class ScriptEvent : public RaidEvent, public Event
 {
 	public:
-		ScriptEvent(Raid* raid, bool ref): RaidEvent(raid, ref),
-			Event(&m_interface) {}
+		ScriptEvent(Raid* raid, bool ref) : RaidEvent(raid, ref), Event(&m_interface) {}
+
 		virtual ~ScriptEvent() {}
 
-		virtual bool configureRaidEvent(xmlNodePtr eventNode);
+		virtual bool configureRaidEvent(pugi::xml_node eventNode);
 		virtual bool executeEvent(const std::string& name) const;
 
-		virtual bool configureEvent(xmlNodePtr) {return false;}
+		virtual bool configureEvent(pugi::xml_node) { return false; }
+
 		static LuaInterface m_interface;
 
 	protected:
-		virtual std::string getScriptEventName() const {return "onRaid";}
-		virtual std::string getScriptEventParams() const {return "";}
+		virtual std::string getScriptEventName() const { return "onRaid"; }
+		virtual std::string getScriptEventParams() const { return ""; }
 };
-#endif
+
+#endif // OTX_RAIDS_H

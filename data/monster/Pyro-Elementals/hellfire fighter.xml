@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Hellfire Fighter" nameDescription="a hellfire fighter" race="fire" experience="3900" speed="260" manacost="0">
+<monster name="Hellfire Fighter" nameDescription="a hellfire fighter" race="fire" experience="3800" speed="396" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="firefield"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; attacks #5 name="hellfire fighter soulfire" -->
 	<health now="3800" max="3800"/>
 	<look type="243" corpse="6324"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target-selection weights, mitigation and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,6 +17,11 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag lightlevel="5"/>
+		<flag lightcolor="212"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="120" attack="80"/>
@@ -29,7 +35,7 @@
 			<attribute key="areaEffect" value="explosionarea"/>
 		</attack>
 	</attacks>
-	<defenses armor="25" defense="25"/>
+	<defenses armor="62" defense="35"/>
 	<elements>
 		<element firePercent="100"/>
 		<element energyPercent="40"/>
@@ -42,22 +48,24 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="85" chance="61000"/><!-- gold coin -->
-		<item id="2148" countmax="80" chance="61000"/><!-- gold coin -->
-		<item id="2260" chance="52000"/><!-- blank rune -->
-		<item id="2239" chance="47000"/><!-- burnt scroll -->
-		<item id="6500" chance="14500"/><!-- demonic essence -->
 		<item id="2127" chance="2200"/><!-- emerald bangle -->
-		<item id="2392" chance="5000"/><!-- fire sword -->
-		<item id="7894" chance="850"/><!-- magma legs -->
-		<item id="7899" chance="1300"/><!-- magma coat -->
-		<item id="5022" countmax="2" chance="4000"/><!-- orichalcum pearl -->
-		<item id="2152" chance="850"/><!-- platinum coin -->
-		<item id="2145" chance="13200"/><!-- small diamond -->
-		<item id="2147" countmax="4" chance="7000"/><!-- small ruby -->
-		<item id="5944" chance="14850"/><!-- soul orb -->
-		<item id="2187" chance="8000"/><!-- wand of inferno -->
-		<item id="2432" chance="800"/><!-- fire axe -->
-		<item id="2136" chance="300"/><!-- demonbone amulet -->
+		<item id="2136" chance="190"/><!-- demonbone amulet -->
+		<item id="2145" chance="1400"/><!-- small diamond -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="100" chance="40000"/><!-- gold coin -->
+		<item id="2148" countmax="46" chance="10000"/><!-- gold coin -->
+		<item id="2187" chance="9450"/><!-- wand of inferno -->
+		<item id="2239" chance="50000"/><!-- burnt scroll -->
+		<item id="2260" countmax="2" chance="30000"/><!-- blank rune -->
+		<item id="2392" chance="4140"/><!-- fire sword -->
+		<item id="2432" chance="440"/><!-- fire axe -->
+		<item id="5944" chance="12150"/><!-- soul orb -->
+		<item id="6500" chance="14500"/><!-- demonic essence -->
+		<item id="7894" chance="682"/><!-- magma legs -->
+		<item id="7899" chance="380"/><!-- magma coat -->
+		<item id="10553" chance="9570"/><!-- fiery heart -->
+		<item id="10581" chance="5060"/><!-- piece of hellfire armor -->
+		<!-- Canary coal source item ID 12600 has no verified local mapping; loot remains pending. -->
+		<item id="8304" chance="380"/><!-- eternal flames -->
 	</loot>
 </monster>

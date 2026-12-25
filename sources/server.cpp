@@ -1,35 +1,23 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Handles service ports, protocol dispatch, acceptor management,
+ * and safe asynchronous network initialization.
+ */
 
 #include "otpch.h"
 
-#include "outputmessage.h"
 #include "server.h"
 #include "scheduler.h"
 #include "configmanager.h"
+#include "outputmessage.h"
 
 extern ConfigManager g_config;
 
-ServiceManager::ServiceManager(): 
-	death_timer(io_service),
-	running(false)
-{
-	//
-}
+ServiceManager::ServiceManager() : io_service(), death_timer(io_service), running(false) {}
 
 ServiceManager::~ServiceManager()
 {
@@ -48,35 +36,50 @@ void ServiceManager::run()
 	io_service.run();
 }
 
+void ServiceManager::post(const std::function<void()>& task)
+{
+	asio::post(io_service, task);
+}
+
 void ServiceManager::stop()
 {
-	if (!running) {
+	if (!running)
+	{
 		return;
 	}
 
 	running = false;
 
-	for (auto& servicePortIt : acceptors) {
-		try {
-			io_service.post(std::bind(&ServicePort::onStopServer, servicePortIt.second));
-		} catch (boost::system::system_error& e) {
+	for (auto& it : acceptors)
+	{
+		try
+		{
+			auto stopPort = [port = it.second]()
+			{
+				port->onStopServer();
+			};
+			asio::post(io_service, std::move(stopPort));
+		}
+		catch (asio::system_error& e)
+		{
 			std::cout << "[ServiceManager::stop] Network Error: " << e.what() << std::endl;
 		}
 	}
 
 	acceptors.clear();
 
-	death_timer.expires_from_now(boost::posix_time::seconds(3));
-	death_timer.async_wait(std::bind(&ServiceManager::die, this));
+	death_timer.expires_after(std::chrono::seconds(3));
+	auto finishShutdown = [this](const asio::error_code& error)
+	{
+		if (!error)
+		{
+			this->die();
+		}
+	};
+	death_timer.async_wait(std::move(finishShutdown));
 }
 
-ServicePort::ServicePort(boost::asio::io_service& io_service) :
-	io_service(io_service),
-	serverPort(0),
-	pendingStart(false)
-{
-	//
-}
+ServicePort::ServicePort(asio::io_context& serviceContext) : io_service(serviceContext), serverPort(0), pendingStart(false) {}
 
 ServicePort::~ServicePort()
 {
@@ -90,71 +93,104 @@ bool ServicePort::is_single_socket() const
 
 std::string ServicePort::get_protocol_names() const
 {
-	if (services.empty()) {
-		return std::string();
+	if (services.empty())
+	{
+		return {};
 	}
 
-	std::string str = services.front()->get_protocol_name();
-	for (size_t i = 1; i < services.size(); ++i) {
-		str.push_back(',');
-		str.push_back(' ');
-		str.append(services[i]->get_protocol_name());
+	std::string out = services.front()->get_protocol_name();
+	for (std::size_t i = 1; i < services.size(); ++i)
+	{
+		out.append(", ");
+		out.append(services[i]->get_protocol_name());
 	}
-	return str;
+
+	return out;
 }
 
 void ServicePort::accept()
 {
-	if (!acceptor) {
+	if (!acceptor || !acceptor->is_open())
+	{
 		return;
 	}
 
 	auto connection = ConnectionManager::getInstance().createConnection(io_service, shared_from_this());
-	acceptor->async_accept(connection->getSocket(), std::bind(&ServicePort::onAccept, shared_from_this(), connection, std::placeholders::_1));
+	auto handleAccept = [self = shared_from_this(), connection](const asio::error_code& error)
+	{
+		self->onAccept(connection, error);
+	};
+	acceptor->async_accept(connection->getSocket(), std::move(handleAccept));
 }
 
-void ServicePort::onAccept(Connection_ptr connection, const boost::system::error_code& error)
+void ServicePort::onAccept(Connection_ptr connection, const asio::error_code& error)
 {
-	if (!error) {
-		if (services.empty()) {
+	if (!error)
+	{
+		if (services.empty())
+		{
+			connection->close(Connection::FORCE_CLOSE);
+			accept();
 			return;
 		}
 
-		auto remote_ip = connection->getIP();
-		if (remote_ip != 0 && ConnectionManager::getInstance().acceptConnection(remote_ip)) {
+		const uint32_t remote_ip = connection->getIP();
+		if (remote_ip != 0 && ConnectionManager::getInstance().acceptConnection(remote_ip))
+		{
 			Service_ptr service = services.front();
-			if (service->is_single_socket()) {
+
+			if (service->is_single_socket())
+			{
 				connection->accept(service->make_protocol(connection));
-			} else {
+			}
+			else
+			{
 				connection->accept();
 			}
-		} else {
+		}
+		else
+		{
 			connection->close(Connection::FORCE_CLOSE);
 		}
 
 		accept();
-	} else if (error != boost::asio::error::operation_aborted) {
-		if (!pendingStart) {
+	}
+	else if (error != asio::error::operation_aborted)
+	{
+		if (!pendingStart)
+		{
 			close();
 			pendingStart = true;
-			g_scheduler.addEvent(createSchedulerTask(15000,
-			                     std::bind(&ServicePort::openAcceptor, std::weak_ptr<ServicePort>(shared_from_this()), serverPort)));
+
+			auto reopen = [weakSelf = std::weak_ptr<ServicePort>(shared_from_this()), port = serverPort]()
+			{
+				if (auto self = weakSelf.lock())
+				{
+					self->openAcceptor(weakSelf, port);
+				}
+			};
+			g_scheduler.addEvent(createSchedulerTask(15000, std::move(reopen)));
 		}
 	}
 }
 
 Protocol_ptr ServicePort::make_protocol(bool checksummed, NetworkMessage& msg, const Connection_ptr& connection) const
 {
-	uint8_t protocolID = msg.getByte();
-	for (auto& service : services) {
-		if (protocolID != service->get_protocol_identifier()) {
+	const uint8_t protocolID = msg.getByte();
+
+	for (const auto& service : services)
+	{
+		if (protocolID != service->get_protocol_identifier())
+		{
 			continue;
 		}
 
-		if ((checksummed && service->is_checksummed()) || !service->is_checksummed()) {
+		if ((checksummed && service->is_checksummed()) || !service->is_checksummed())
+		{
 			return service->make_protocol(connection);
 		}
 	}
+
 	return nullptr;
 }
 
@@ -165,8 +201,9 @@ void ServicePort::onStopServer()
 
 void ServicePort::openAcceptor(std::weak_ptr<ServicePort> weak_service, uint16_t port)
 {
-	if (auto service = weak_service.lock()) {
-		service->open(port);
+	if (auto svc = weak_service.lock())
+	{
+		svc->open(port);
 	}
 }
 
@@ -177,38 +214,56 @@ void ServicePort::open(uint16_t port)
 	serverPort = port;
 	pendingStart = false;
 
-	try {
-		if (g_config.getBool(ConfigManager::BIND_ONLY_GLOBAL_ADDRESS)) {
-			acceptor.reset(new boost::asio::ip::tcp::acceptor(io_service, boost::asio::ip::tcp::endpoint(
-			            boost::asio::ip::address(boost::asio::ip::address_v4::from_string(g_config.getString(ConfigManager::IP))), serverPort)));
-		} else {
-			acceptor.reset(new boost::asio::ip::tcp::acceptor(io_service, boost::asio::ip::tcp::endpoint(
-			            boost::asio::ip::address(boost::asio::ip::address_v4(INADDR_ANY)), serverPort)));
+	try
+	{
+		if (g_config.getBool(ConfigManager::BIND_ONLY_GLOBAL_ADDRESS))
+		{
+			acceptor = std::make_unique<asio::ip::tcp::acceptor>(
+				io_service, asio::ip::tcp::endpoint(asio::ip::make_address(g_config.getString(ConfigManager::IP)), serverPort));
+		}
+		else
+		{
+			acceptor = std::make_unique<asio::ip::tcp::acceptor>(
+				io_service, asio::ip::tcp::endpoint(asio::ip::address(asio::ip::address_v4(INADDR_ANY)), serverPort));
 		}
 
-		acceptor->set_option(boost::asio::ip::tcp::no_delay(true));
-
+		acceptor->set_option(asio::ip::tcp::no_delay(true));
 		accept();
-	} catch (boost::system::system_error& e) {
+	}
+	catch (asio::system_error& e)
+	{
 		std::cout << "[ServicePort::open] Error: " << e.what() << std::endl;
 
 		pendingStart = true;
-		g_scheduler.addEvent(createSchedulerTask(15000,
-		                     std::bind(&ServicePort::openAcceptor, std::weak_ptr<ServicePort>(shared_from_this()), port)));
+
+		auto reopen = [weakSelf = std::weak_ptr<ServicePort>(shared_from_this()), port]()
+		{
+			if (auto self = weakSelf.lock())
+			{
+				self->openAcceptor(weakSelf, port);
+			}
+		};
+		g_scheduler.addEvent(createSchedulerTask(15000, std::move(reopen)));
 	}
 }
 
 void ServicePort::close()
 {
-	if (acceptor && acceptor->is_open()) {
-		boost::system::error_code error;
+	if (acceptor && acceptor->is_open())
+	{
+		asio::error_code error;
 		acceptor->close(error);
 	}
 }
 
 bool ServicePort::add_service(const Service_ptr& new_svc)
 {
-	if (std::any_of(services.begin(), services.end(), [](const Service_ptr& svc) {return svc->is_single_socket();})) {
+	auto isSingleSocket = [](const Service_ptr& svc)
+	{
+		return svc->is_single_socket();
+	};
+	if (std::any_of(services.begin(), services.end(), std::move(isSingleSocket)))
+	{
 		return false;
 	}
 

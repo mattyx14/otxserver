@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-monster-info" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- TALKACTION: !m -->
+	<talkaction words="!m" event="script"><![CDATA[
+		function onSay(cid, words, param)
+			if param == "" then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Usage: !m MonsterName")
+				return true
+			end
+
+			if errors ~= nil then errors(false) end
+
+			local monster = getMonsterInfo(param)
+			if not monster then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Monster with this name does not exist.")
+				if errors ~= nil then errors(true) end
+				return true
+			end
+
+			if errors ~= nil then errors(true) end
+
+			local header = "Monster info: " .. monster.name .. "\n\n"
+			local str = header .. "Health: " .. monster.health
+
+			if monster.health ~= monster.healthMax then
+				str = str .. "/" .. monster.healthMax
+			end
+
+			local expStage = getExperienceStage(getPlayerLevel(cid))
+			str = str .. "\nExperience: " .. (expStage * monster.experience)
+
+			if monster.manaCost ~= 0 then
+				str = str .. "\nManaCost: " .. monster.manaCost
+			end
+
+			if not monster.attacks then
+				monster.attacks = getMonsterAttackSpells(param)
+			end
+
+			local tmp = ""
+			local count = 0
+
+			for _, spell in pairs(monster.attacks) do
+				if spell.minCombatValue ~= 0 then
+					tmp = tmp .. "*Min: " .. spell.minCombatValue ..
+						  " Max: " .. spell.maxCombatValue .. "\n"
+					count = count + 1
+				end
+			end
+
+			if count > 0 then
+				str = str .. "\n\nAttack spells:\n" .. tmp
+			end
+
+			if not monster.summons then
+				monster.summons = getMonsterSummonList(param)
+			end
+
+			tmp = ""
+			count = 0
+
+			if #monster.summons > 0 then
+				for _, summon in pairs(monster.summons) do
+					tmp = tmp .. summon.name .. " (Max: " .. summon.amount .. ")\n"
+					count = count + 1
+				end
+			end
+
+			if count > 0 then
+				str = str .. "\n\nSummons:\n" .. tmp
+			end
+
+			if not monster.loot then
+				monster.loot = getMonsterLootList(param)
+			end
+
+			local lootStr = str .. "\n\nLoot:\n"
+
+			for _, item in pairs(monster.loot) do
+				local maxCount = item.countMax or item.count
+				for _, id in ipairs(item.ids or {item.id}) do
+					lootStr = lootStr .. getItemNameById(id) ..
+								" (Max: " .. maxCount .. ")\n"
+				end
+			end
+
+			doPlayerPopupFYI(cid, lootStr)
+			return true
+		end
+	]]></talkaction>
+</mod>

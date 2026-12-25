@@ -7,8 +7,9 @@ setCombatParam(combat, COMBAT_PARAM_USECHARGES, true)
 
 function onGetFormulaValues(cid, level, skill, attack, element, factor)
 	local levelTotal, formula = level / 5, 0.0408
-	local normal, elemental = -(skill * attack * formula + levelTotal), math.ceil((skill * element * formula + levelTotal))
-	return normal/2, normal, -math.random(elemental/2, elemental)
+	local normal, elemental =
+		-(skill * attack * formula + levelTotal), math.ceil((skill * element * formula + levelTotal))
+	return normal / 2, normal, -math.random(math.ceil(elemental / 2), elemental)
 end
 
 setCombatCallback(combat, CALLBACK_PARAM_SKILLVALUE, "onGetFormulaValues")

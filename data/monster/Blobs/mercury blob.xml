@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mercury Blob" nameDescription="a mercury blob" race="undead" experience="180" speed="210" manacost="0">
+<monster name="Mercury Blob" nameDescription="a mercury blob" race="undead" experience="180" speed="193" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="drunk"; attacks #3 name="combat" type="COMBAT_ENERGYDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<!-- Canary pending: target-selection weights and mitigation. -->
 	<health now="150" max="150"/>
 	<look type="316" corpse="9961"/>
 	<targetchange interval="5000" chance="0"/>
@@ -16,29 +17,32 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="85"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="30"/>
-		<attack name="drunk" interval="5000" chance="10" range="4" target="1" duration="15000">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-75"/>
+		<attack name="drunk" interval="2000" chance="10" range="7" duration="3000">
 			<attribute key="areaEffect" value="stun"/>
 			<attribute key="shootEffect" value="holy"/>
 		</attack>
-		<attack name="energy" interval="3000" chance="5" range="5" target="1" min="-20" max="-40">
+		<attack name="energy" interval="2000" chance="20" range="7" min="-10" max="-30">
 			<attribute key="areaEffect" value="energy"/>
 			<attribute key="shootEffect" value="energy"/>
 		</attack>
 	</attacks>
-	<defenses armor="10" defense="10"/>
-	<immunities>
-		<immunity death="1"/>
-	</immunities>
+	<defenses armor="3" defense="1"/>
 	<elements>
-		<element firePercent="15"/>
-		<element earthPercent="70"/>
-		<element icePercent="10"/>
-		<element physicalPercent="20"/>
-		<element holyPercent="75"/>
+		<element firePercent="10"/>
+		<element earthPercent="65"/>
+		<element icePercent="15"/>
+		<element physicalPercent="10"/>
+		<element holyPercent="65"/>
+		<element deathPercent="100"/>
+		<element lifeDrainPercent="80"/>
 	</elements>
+	<!-- Canary summons pending: existing OTX summons retained. -->
 	<summons maxSummons="2">
 		<summon name="Mercury Blob" interval="3000" chance="10"/>
 	</summons>
@@ -46,6 +50,6 @@
 		<voice sentence="Crackle"/>
 	</voices>
 	<loot>
-		<item id="9966" chance="20000"/><!-- glob of mercury -->
+		<item id="9966" chance="18750"/><!-- glob of mercury -->
 	</loot>
 </monster>

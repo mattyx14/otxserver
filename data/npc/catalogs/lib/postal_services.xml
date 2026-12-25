@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<interaction>
+
+	<interact keywords="depot">
+		<response text="Your depot stores your belongings safely and is free to use."/>
+	</interact>
+	<interact keywords="mail">
+		<response text="You can send letters and parcels through a mailbox. Ask for a {letter} or a {parcel} to buy one."/>
+	</interact>
+	<interact keywords="offer">
+		<keywords>sell</keywords>
+		<response text="I sell a {letter} for 8 gold and a {parcel} with a label for 15 gold."/>
+	</interact>
+	<interact keywords="parcel">
+		<response text="Would you like a parcel with a label for 15 gold? {yes} or {no}?">
+			<interact keywords="yes">
+				<response><action name="script"><![CDATA[
+					npcSellPostalItem(cid, true)
+				]]></action></response>
+			</interact>
+			<interact keywords="no">
+				<response text="All right. Ask for a {parcel} if you change your mind."/>
+			</interact>
+		</response>
+	</interact>
+	<interact keywords="letter">
+		<response text="Would you like a letter for 8 gold? {yes} or {no}?">
+			<interact keywords="yes">
+				<response><action name="script"><![CDATA[
+					npcSellPostalItem(cid, false)
+				]]></action></response>
+			</interact>
+			<interact keywords="no">
+				<response text="All right. Ask for a {letter} if you change your mind."/>
+			</interact>
+		</response>
+	</interact>
+
+</interaction>

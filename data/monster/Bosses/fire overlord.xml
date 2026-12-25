@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Fire Overlord" nameDescription="a fire overlord" race="fire" experience="2800" speed="300" manacost="0">
+<monster name="Fire Overlord" nameDescription="a fire overlord" race="fire" experience="2800" speed="366" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="firefield"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE" -->
 	<health now="4000" max="4000"/>
 	<look type="243" corpse="8964"/>
 	<targetchange interval="5000" chance="8"/>
@@ -8,7 +8,7 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,13 +16,17 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="80" attack="100" fire="650"/>
+		<attack name="melee" interval="2000" min="0" max="-450" fire="650"/>
 		<attack name="firefield" interval="2000" chance="15" range="7" radius="4" target="1">
 			<attribute key="shootEffect" value="fire"/>
 		</attack>
-		<attack name="fire" interval="1000" chance="15" length="1" min="-300" max="-900">
+		<attack name="fire" interval="1000" chance="15" length="1" spread="0" min="-300" max="-900">
 			<attribute key="areaEffect" value="fireattack"/>
 		</attack>
 		<attack name="fire" interval="1000" chance="13" target="1" radius="4" min="-200" max="-350">
@@ -48,10 +52,12 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="100" chance="10000"/><!-- gold coin -->
-		<item id="2152" countmax="3" chance="1000"/><!-- platinum coin -->
 		<item id="8877" chance="900"/><!-- lavos armor -->
-		<item id="7899" chance="1250"/><!-- magma coat -->
+		<item id="2148" chance="50000" countmax="75"/><!-- gold coin -->
+		<item id="2152" chance="50000" countmax="3"/><!-- platinum coin -->
+		<item id="7899" chance="819"/><!-- magma coat -->
 		<item id="8304" chance="100000"/><!-- eternal flames -->
+		<item id="10553" chance="100000"/><!-- fiery heart -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Existing OTX loot not matched to Canary names retained pending review. -->
 </monster>

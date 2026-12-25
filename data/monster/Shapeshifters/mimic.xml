@@ -1,6 +1,8 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mimic" nameDescription="a mimic" race="blood" experience="0" speed="170" manacost="0">
-	<health now="30" max="30"/>
+<monster name="Mimic" nameDescription="a mimic" race="blood" experience="0" speed="218" manacost="0"><!-- Canary source spells (migration pending): none -->
+	<!-- Canary pending: corpse mapping, target-selection weights, mitigation, elements, immunities and isBlockable. -->
+	<!-- Canary voices and loot: none. -->
+	<health now="1200" max="1200"/>
 	<look type="92" corpse="1740"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="0" defense="0"/>
@@ -10,12 +12,16 @@
 		<flag hostile="1"/>
 		<flag illusionable="0"/>
 		<flag convinceable="0"/>
-		<flag pushable="1"/>
-		<flag canpushitems="0"/>
+		<flag pushable="0"/>
+		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="5"/>
 		<flag staticattack="0"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<defenses armor="2" defense="3"/>
 </monster>

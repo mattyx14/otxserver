@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Spider" nameDescription="a spider" race="venom" experience="12" speed="152" manacost="210">
+<monster name="Spider" nameDescription="a spider" race="venom" experience="12" speed="196" manacost="210"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
 	<health now="20" max="20"/>
 	<look type="30" corpse="5961"/>
-	<targetchange interval="2000" chance="0"/>
+	<!-- Canary target weight nearest=100, mitigation=0.05 and isBlockable=false are not mapped. -->
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -16,16 +17,20 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="6"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="25"/>
+		<attack name="melee" interval="2000" min="0" max="-9"/>
 	</attacks>
 	<defenses armor="2" defense="2"/>
 	<elements>
-		<element firePercent="-1"/>
+		<element firePercent="-20"/>
 	</elements>
 	<loot>
-		<item id="2148" countmax="5" chance="33333"/><!-- gold coin -->
-		<item id="8859" chance="1098"/><!-- spider fangs -->
+		<item id="2148" countmax="5" chance="65150"/><!-- gold coin -->
+		<item id="8859" chance="960"/><!-- spider fangs -->
 	</loot>
 </monster>

@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Morgaroth" nameDescription="Morgaroth" race="undead" experience="15000" speed="400" manacost="0">
+<monster name="Morgaroth" nameDescription="Morgaroth" race="fire" experience="15000" speed="640" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #4 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #5 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #6 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #7 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #8 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #9 name="speed"; attacks #10 name="combat" type="COMBAT_MANADRAIN"; attacks #11 name="dark torturer skill reducer"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="combat" type="COMBAT_HEALING"; defenses #3 name="speed" -->
 	<health now="55000" max="55000"/>
 	<look type="12" head="0" body="94" legs="79" feet="79" corpse="6068"/>
 	<targetchange interval="10000" chance="20"/>
@@ -15,18 +15,22 @@
 		<flag canpushcreatures="1"/>
 		<flag staticattack="98"/>
 		<flag targetdistance="1"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="100"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" min="-700" max="-2000"/>
-		<attack name="fire" interval="3000" chance="35" range="7" radius="7" target="1" min="-700" max="-1200">
+		<attack name="melee" interval="2000" min="0" max="-2250"/>
+		<attack name="fire" interval="3000" chance="35" range="7" radius="7" target="1" min="-500" max="-1210">
 			<attribute key="shootEffect" value="fire"/>
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
-		<attack name="melee" interval="1800" chance="40" range="7" radius="5" target="0" min="-250" max="-400">
+		<attack name="physical" interval="1800" chance="40" range="7" radius="5" target="0" min="0" max="-580">
 			<attribute key="areaEffect" value="blackspark"/>
 		</attack>
-		<attack name="energy" interval="3000" chance="30" length="8" spread="0" min="-300" max="-1000">
+		<attack name="energy" interval="3000" chance="30" length="8" spread="3" min="-300" max="-1450">
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
 		<attack name="physical" interval="2500" chance="20" range="7" radius="5" target="0" min="-200" max="-480">
@@ -38,11 +42,14 @@
 		<attack name="physical" interval="2000" chance="20" radius="14" target="0" min="-200" max="-450">
 			<attribute key="areaEffect" value="bluebubble"/>
 		</attack>
-		<attack name="melee" interval="3000" chance="15" range="7" radius="3" target="0" min="-100" max="-200">
+		<attack name="physical" interval="3000" chance="15" range="7" radius="3" target="0" min="-100" max="-200">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</attack>
+		<attack name="manadrain" interval="2000" chance="15" radius="3" target="1" min="-70" max="-320">
+			<attribute key="areaEffect" value="blackspark"/>
+		</attack>
 	</attacks>
-	<defenses armor="55" defense="65">
+	<defenses armor="130" defense="65">
 		<defense name="healing" interval="3000" chance="35" min="300" max="800">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -65,25 +72,70 @@
 	<summons maxSummons="6">
 		<summon name="Demon" interval="4000" chance="33"/>
 	</summons>
-	<voices interval="5000" chance="30">
+	<voices interval="5000" chance="10">
 		<voice sentence="I AM MORGAROTH, LORD OF THE TRIANGLE... AND YOU ARE LOST!" yell="1"/>
 		<voice sentence="MY SEED IS FEAR AND MY HARVEST ARE YOUR SOULS!" yell="1"/>
-		<voice sentence="THE TRIANGLE OF TERROR WILL RISE!" yell="1"/>
 		<voice sentence="ZATHROTH! LOOK AT THE DESTRUCTION I AM CAUSING IN YOUR NAME!" yell="1"/>
+		<voice sentence="THE TRIANGLE OF TERROR WILL RISE!" yell="1"/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="100" chance="100000"/><!-- gold coin -->
 		<item id="2148" countmax="90" chance="50000"/><!-- gold coin -->
-		<item id="2143" countmax="5" chance="10000"/><!-- white pearl -->
 		<item id="2396" chance="19429"/><!-- ice rapier -->
 		<item id="2462" chance="20000"/><!-- devil helmet -->
 		<item id="2214" chance="16000"/><!-- ring of healing -->
 		<item id="2495" chance="6000"/><!-- demon legs -->
-		<item id="2387" chance="20000"/><!-- double axe -->
-		<item id="2393" chance="60000"/><!-- giant sword -->
 		<item id="2195" chance="16033"/><!-- boots of haste -->
-		<item id="2421" chance="7000"/><!-- thunder hammer -->
-		<item id="2522" chance="5600"/><!-- great shield -->
 		<item id="2192" chance="24000"/><!-- crystal ball -->
+		<item id="2152" countmax="74" chance="95000"/><!-- platinum coin -->
+		<item id="6500" countmax="5" chance="95000"/><!-- demonic essence -->
+		<item id="2155" chance="50000"/><!-- green gem -->
+		<item id="7590" chance="45000"/><!-- great mana potion -->
+		<item id="2150" countmax="18" chance="36000"/><!-- small amethyst -->
+		<item id="8852" chance="36000"/><!-- devileye -->
+		<item id="2149" countmax="7" chance="27000"/><!-- small emerald -->
+		<item id="2146" countmax="9" chance="27000"/><!-- small sapphire -->
+		<item id="1986" chance="27000"/><!-- red tome -->
+		<item id="8473" chance="27000"/><!-- ultimate health potion -->
+		<item id="2151" countmax="7" chance="22000"/><!-- talon -->
+		<item id="5954" countmax="2" chance="22000"/><!-- demon horn -->
+		<item id="8850" chance="22000"/><!-- chain bolter -->
+		<item id="8865" chance="22000"/><!-- dark lord&#x27;s cape -->
+		<item id="8853" chance="25000"/><!-- ironworker -->
+		<item id="2387" chance="18000"/><!-- double axe -->
+		<item id="8472" chance="18000"/><!-- great spirit potion -->
+		<item id="2472" chance="18000"/><!-- magic plate armor -->
+		<item id="2164" chance="18000"/><!-- might ring -->
+		<item id="2178" chance="18000"/><!-- mind stone -->
+		<item id="8881" chance="18000"/><!-- fireborn giant armor -->
+		<item id="8851" chance="18000"/><!-- royal crossbow -->
+		<item id="2112" chance="18000"/><!-- teddy bear -->
+		<item id="2143" countmax="11" chance="13000"/><!-- white pearl -->
+		<item id="2144" countmax="13" chance="13000"/><!-- black pearl -->
+		<item id="7368" countmax="35" chance="13000"/><!-- assassin star -->
+		<item id="7431" chance="13000"/><!-- demonbone -->
+		<item id="2033" chance="13000"/><!-- golden mug -->
+		<item id="5943" chance="13000"/><!-- morgaroth&#x27;s heart -->
+		<item id="8928" chance="13000"/><!-- obsidian truncheon -->
+		<item id="8929" chance="13000"/><!-- stomper -->
+		<item id="2158" chance="9000"/><!-- blue gem -->
+		<item id="2179" chance="9000"/><!-- gold ring -->
+		<item id="2520" chance="9000"/><!-- demon shield -->
+		<item id="2393" chance="9000"/><!-- giant sword -->
+		<item id="2470" chance="9000"/><!-- golden legs -->
+		<item id="2177" chance="9000"/><!-- life crystal -->
+		<item id="2176" chance="9000"/><!-- orb -->
+		<item id="2174" chance="9000"/><!-- strange symbol -->
+		<item id="2645" chance="9000"/><!-- steel boots -->
+		<item id="2421" chance="9000"/><!-- thunder hammer -->
+		<item id="2145" countmax="5" chance="4500"/><!-- small diamond -->
+		<item id="2432" chance="4500"/><!-- fire axe -->
+		<item id="7591" chance="4500"/><!-- great health potion -->
+		<item id="2514" chance="4500"/><!-- mastermind shield -->
+		<item id="8867" chance="4500"/><!-- dragon robe -->
+		<item id="8886" chance="4500"/><!-- molten plate -->
+		<item id="2522" chance="500"/><!-- great shield -->
+		<item id="6300" chance="22000"/><!-- death ring -->
 	</loot>
+	<!-- Canary pending: loot: ID 3098, ID 3049, ID 3051, ID 3046, ID 3007; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

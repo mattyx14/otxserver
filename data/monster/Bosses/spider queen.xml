@@ -27,7 +27,7 @@
 		<element physicalPercent="100"/>
 	</elements>
 	<immunities>
-		<immunity down="1"/>
+		<immunity drown="1"/>
 		<immunity death="1"/>
 		<immunity holy="1"/>
 		<immunity outfit="1"/>

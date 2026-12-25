@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Cursed Gladiator" nameDescription="cursed gladiator" race="undead" experience="215" speed="170" manacost="0">
+<monster name="Cursed Gladiator" nameDescription="cursed gladiator" race="undead" experience="215" speed="218" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN" -->
 	<health now="435" max="435"/>
 	<look type="100" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
@@ -12,14 +12,21 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="60"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-150"/>
 		<attack name="lifedrain" interval="4000" chance="50" range="5" radius="1" target="1" min="0" max="50">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="25" defense="26"/>
+	<defenses armor="25" defense="25"/>
 	<elements>
 		<element earthPercent="20"/>
 		<element firePercent="-5"/>
@@ -29,7 +36,10 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="Death where are you?"/>
+		<voice sentence="Slay me, end my curse."/>
+		<voice sentence="Freee meeee!"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Omruc" nameDescription="a omruc" race="undead" experience="2950" speed="370" manacost="0">
+<monster name="Omruc" nameDescription="a omruc" race="undead" experience="2950" speed="436" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; attacks #5 name="melee"; attacks #6 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
 	<health now="4300" max="4300"/>
 	<look type="90" corpse="6025"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,9 +16,12 @@
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="60" poison="65"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-120" poison="65" tick="4000"/>
 		<attack name="lifedrain" interval="5000" chance="20" range="1" min="-100" max="-250"/>
 		<attack name="poison" interval="2000" chance="20" min="-200" max="-500">
 			<attribute key="shootEffect" value="poisonarrow"/>
@@ -42,6 +45,7 @@
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, immunities and summons pending review; OTX values retained. -->
 	<elements>
 		<element deathPercent="100"/>
 	</elements>
@@ -53,14 +57,17 @@
 		<summon name="Stalker" interval="2000" chance="1000"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="Now chhhou shhhee me ... Now chhhou don't!!"/>
+		<voice sentence="Now chhhou shhhee me ... Now chhhou don't."/>
 		<voice sentence="Chhhhou are marked ashhh my prey."/>
+		<voice sentence="Catchhhh me if chhhou can."/>
+		<voice sentence="Die!"/>
 		<voice sentence="Psssst, I am over chhhere."/>
 	</voices>
+	<!-- Canary 3049: stealth ring 2165; 3449: burst arrow 2546 (local weapon script requires review). Extra OTX drops 2443 (non-stackable, countmax 2) and 2444 pending review; retained. -->
 	<loot>
 		<item id="2148" countmax="90" chance="50000"/><!-- gold coin -->
 		<item id="2148" countmax="70" chance="50000"/><!-- gold coin -->
-		<item id="2443" countmax="2" chance="10000"/><!-- apple -->
+		<item id="2443" countmax="2" chance="10000"/><!-- ravager's axe -->
 		<item id="2544" countmax="21" chance="10000"/><!-- arrow-->
 		<item id="2545" countmax="20" chance="10000"/><!-- poison arrow -->
 		<item id="2546" countmax="15" chance="10000"/><!-- burst arrow -->

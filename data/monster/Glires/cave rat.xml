@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Cave Rat" nameDescription="a cave rat" race="blood" experience="10" speed="150" manacost="250">
+<monster name="Cave Rat" nameDescription="a cave rat" race="blood" experience="10" speed="193" manacost="250">
 	<health now="30" max="30"/>
 	<look type="56" corpse="5964"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,25 +13,29 @@
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="3"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="10"/>
+		<!-- Canary attack #1: name=melee -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-10"/>
 	</attacks>
-	<defenses armor="1" defense="3"/>
+	<defenses armor="1" defense="5"/>
 	<elements>
-		<element firePercent="-13"/>
+		<element firePercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
-		<voice sentence="Meeeeep!"/>
 		<voice sentence="Meep!"/>
+		<voice sentence="Meeeeep!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="3" chance="43000"/><!-- gold coin -->
-		<item id="3976" countmax="3" chance="35000"/><!-- worm -->
-		<item id="2696" chance="32000"/><!-- cheese -->
-		<item id="2687" chance="1000"/><!-- cookie -->
+		<item name="gold coin" countmax="2" chance="85000"/>
+		<item name="cookie" chance="750"/><!-- Canary cookie 3598: local name and client ID conflict; retained pending review -->
+		<item id="8368" chance="30000"/><!-- cheese -->
+		<item name="worm" countmax="2" chance="9700"/>
 	</loot>
 </monster>

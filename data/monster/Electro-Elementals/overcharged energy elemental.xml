@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Overcharged Energy Elemental" nameDescription="an orvercharged energy elemental" race="undead" experience="1300" speed="300" manacost="0">
-	<health now="1700" max="1700"/>
+<monster name="Overcharged Energy Elemental" nameDescription="an overcharged energy elemental" race="undead" experience="1300" speed="366" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #4 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="1200" max="1200"/>
 	<look type="290" corpse="8966"/>
 	<targetchange interval="20000" chance="15"/>
+	<!-- Canary target-selection weights and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -17,9 +18,12 @@
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="80"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-200"/>
 		<attack name="energy" interval="1000" chance="11" target="0" radius="4" min="0" max="-250">
 			<attribute key="shootEffect" value="energy"/>
 			<attribute key="areaEffect" value="purpleenergy"/>
@@ -44,14 +48,15 @@
 		<immunity energy="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="BZZZZZZZZZZ"/>
+	</voices>
 	<loot>
-		<item id="2148" countmax="70" chance="41000"/><!-- gold coin -->
-		<item id="2148" countmax="60" chance="41000"/><!-- gold coin -->
-		<item id="7439" chance="1250"/><!-- berserk potion -->
-		<item id="8303" chance="20750" /><!-- energy soil -->
-		<item id="7591" chance="12000" /><!-- great health potion -->
-		<item id="2150" countmax="2" chance="4000"/><!-- small amethyst -->
-		<item id="2214" chance="4500"/><!-- ring of healing -->
-		<item id="8920" chance="650"/><!-- wand of starstorm -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="56" chance="50000"/><!-- gold coin -->
+		<item id="2150" countmax="2" chance="10000"/><!-- small amethyst -->
+		<item id="7439" chance="2173"/><!-- berserk potion -->
+		<item id="7591" chance="10000"/><!-- great health potion -->
+		<item id="8303" chance="14285"/><!-- energy soil -->
 	</loot>
 </monster>

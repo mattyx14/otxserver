@@ -1,33 +1,30 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Creature system: core entity for living beings, 
+ * handling movement, combat, conditions, 
+ * events, and interactions with the game world.
+ */
 
-#ifndef __CREATURE__
-#define __CREATURE__
+#ifndef OTX_CREATURE_H
+#define OTX_CREATURE_H
+
 #include "otsystem.h"
-
 #include "templates.h"
-#include <boost/any.hpp>
+#include "compatibility.h"
+
+#include <vector>
 
 #include "const.h"
 #include "enums.h"
-
 #include "map.h"
 #include "condition.h"
 #include "creatureevent.h"
+
+#include "utils.h"
 
 enum slots_t
 {
@@ -71,74 +68,67 @@ struct FindPathParams
 	bool fullPathSearch, clearSight, allowDiagonal, keepDistance;
 	uint16_t maxClosedNodes;
 	int32_t maxSearchDist, minTargetDist, maxTargetDist;
+
 	FindPathParams()
+		: fullPathSearch(true), clearSight(true), allowDiagonal(true), keepDistance(false), maxClosedNodes(100), maxSearchDist(-1),
+			minTargetDist(-1), maxTargetDist(-1)
 	{
-		fullPathSearch = clearSight = allowDiagonal = true;
-		keepDistance = false;
-		maxClosedNodes = 100;
-		maxSearchDist = minTargetDist = maxTargetDist = -1;
 	}
 };
 
-struct DeathLessThan;
 struct DeathEntry
 {
-		DeathEntry(std::string name, int32_t dmg):
-			data(name), damage(dmg), last(false), justify(false), unjustified(false) {}
-		DeathEntry(Creature* killer, int32_t dmg):
-			data(killer), damage(dmg), last(false), justify(false), unjustified(false) {}
+	DeathEntry(std::string name, int32_t dmg)
+		: data(std::move(name)), damage(dmg), war(), last(false), justify(false), unjustified(false)
+	{
+	}
+	DeathEntry(Creature* killer, int32_t dmg) : data(killer), damage(dmg), war(), last(false), justify(false), unjustified(false) {}
 
-		bool isCreatureKill() const {return data.type() == typeid(Creature*);}
-		bool isNameKill() const {return !isCreatureKill();}
+	bool isCreatureKill() const { return data.type() == typeid(Creature*); }
+	bool isNameKill() const { return !isCreatureKill(); }
 
-		void setWar(War_t v) {war = v;}
-		War_t getWar() const {return war;}
+	void setWar(War_t v) { war = v; }
+	War_t getWar() const { return war; }
 
-		void setLast() {last = true;}
-		bool isLast() const {return last;}
+	void setLast() { last = true; }
+	bool isLast() const { return last; }
 
-		void setJustify() {justify = true;}
-		bool isJustify() const {return justify;}
+	void setJustify() { justify = true; }
+	bool isJustify() const { return justify; }
 
-		void setUnjustified() {unjustified = true;}
-		bool isUnjustified() const {return unjustified;}
+	void setUnjustified() { unjustified = true; }
+	bool isUnjustified() const { return unjustified; }
 
-		const std::type_info& getKillerType() const {return data.type();}
-		int32_t getDamage() const {return damage;}
+	const std::type_info& getKillerType() const { return data.type(); }
+	int32_t getDamage() const { return damage; }
 
-		Creature* getKillerCreature() const {return boost::any_cast<Creature*>(data);}
-		std::string getKillerName() const {return boost::any_cast<std::string>(data);}
+	Creature* getKillerCreature() const { return safe_any_cast<Creature*>(data, nullptr); }
+	std::string getKillerName() const { return safe_any_cast<std::string>(data, ""); }
 
 	protected:
 		friend struct DeathLessThan;
-
-		boost::any data;
+		otx::any data;
 		int32_t damage;
 		War_t war;
-
-		bool last;
-		bool justify;
-		bool unjustified;
+		bool last, justify, unjustified;
 };
 
 struct DeathLessThan
 {
-	bool operator()(const DeathEntry& d1, const DeathEntry& d2) {return d1.damage > d2.damage;}
+	bool operator()(const DeathEntry& d1, const DeathEntry& d2) { return d1.damage > d2.damage; }
 };
 
-typedef std::vector<DeathEntry> DeathList;
-typedef std::list<CreatureEvent*> CreatureEventList;
-typedef std::list<Condition*> ConditionList;
-typedef std::map<std::string, std::string> StorageMap;
+using DeathList = std::vector<DeathEntry>;
+using CreatureEventList = std::list<CreatureEvent*>;
+using ConditionList = std::list<Condition*>;
+using StorageMap = std::map<std::string, std::string>;
 
 class Map;
 class Tile;
 class Thing;
-
 class Player;
 class Monster;
 class Npc;
-
 class Item;
 class Container;
 
@@ -153,17 +143,16 @@ class Container;
 class FrozenPathingConditionCall
 {
 	public:
-		FrozenPathingConditionCall(const Position& _targetPos);
-		virtual ~FrozenPathingConditionCall() {}
+		FrozenPathingConditionCall(const Position& _targetPos, const Creature* _creature);
+		virtual ~FrozenPathingConditionCall() = default;
 
-		virtual bool operator()(const Position& startPos, const Position& testPos,
-			const FindPathParams& fpp, int32_t& bestMatchDist) const;
+		virtual bool operator()(const Position& startPos, const Position& testPos, const FindPathParams& fpp, int32_t& bestMatchDist) const;
 
-		bool isInRange(const Position& startPos, const Position& testPos,
-			const FindPathParams& fpp) const;
+		bool isInRange(const Position& startPos, const Position& testPos, const FindPathParams& fpp) const;
 
 	protected:
 		Position targetPos;
+		const Creature* creature;
 };
 
 class Creature : public AutoId, virtual public Thing
@@ -174,25 +163,26 @@ class Creature : public AutoId, virtual public Thing
 	public:
 		virtual ~Creature();
 
-		virtual Creature* getCreature() {return this;}
-		virtual const Creature* getCreature() const {return this;}
-		virtual Player* getPlayer() {return NULL;}
-		virtual const Player* getPlayer() const {return NULL;}
-		virtual Npc* getNpc() {return NULL;}
-		virtual const Npc* getNpc() const {return NULL;}
-		virtual Monster* getMonster() {return NULL;}
-		virtual const Monster* getMonster() const {return NULL;}
-		virtual CreatureType_t getType() const = 0;
+		Creature* getCreature() override { return this; }
+		const Creature* getCreature() const override { return this; }
 
+		virtual Player* getPlayer() { return nullptr; }
+		virtual const Player* getPlayer() const { return nullptr; }
+		virtual Npc* getNpc() { return nullptr; }
+		virtual const Npc* getNpc() const { return nullptr; }
+		virtual Monster* getMonster() { return nullptr; }
+		virtual const Monster* getMonster() const { return nullptr; }
+
+		virtual CreatureType_t getType() const = 0;
 		virtual const std::string& getName() const = 0;
 		virtual const std::string& getNameDescription() const = 0;
 		virtual std::string getDescription(int32_t lookDistance) const;
 
-		uint32_t getID() const {return id;}
+		uint32_t getID() const { return id; }
 		virtual void setID() = 0;
 
-		void setRemoved() {removed = true;}
-		virtual bool isRemoved() const {return removed;}
+		void setRemoved() { removed = true; }
+		virtual bool isRemoved() const { return removed; }
 
 		virtual uint32_t rangeId() = 0;
 		virtual void removeList() = 0;
@@ -202,26 +192,30 @@ class Creature : public AutoId, virtual public Thing
 		virtual bool canSeeCreature(const Creature* creature) const;
 		virtual bool canWalkthrough(const Creature* creature) const;
 
-		Direction getDirection() const {return direction;}
-		void setDirection(Direction dir) {direction = dir;}
+		Direction getDirection() const { return direction; }
+		void setDirection(Direction dir) { direction = dir; }
 
-		bool getHideName() const {return hideName;}
-		void setHideName(bool v) {hideName = v;}
+		bool getHideName() const { return hideName; }
+		void setHideName(bool v) { hideName = v; }
 
-		bool getHideHealth() const {return hideHealth;}
-		void setHideHealth(bool v) {hideHealth = v;}
+		bool getHideHealth() const { return hideHealth; }
+		void setHideHealth(bool v) { hideHealth = v; }
 
-		MessageClasses getSpeakType() const {return speakType;}
-		void setSpeakType(MessageClasses type) {speakType = type;}
+		MessageClasses getSpeakType() const { return speakType; }
+		void setSpeakType(MessageClasses type) { speakType = type; }
 
-		Position getMasterPosition() const {return masterPosition;}
-		void setMasterPosition(const Position& pos, uint32_t radius = 1) {masterPosition = pos; masterRadius = radius;}
+		Position getMasterPosition() const { return masterPosition; }
+		void setMasterPosition(const Position& pos, uint32_t radius = 1)
+		{
+			masterPosition = pos;
+			masterRadius = radius;
+		}
 
-		virtual int32_t getThrowRange() const {return 1;}
-		virtual RaceType_t getRace() const {return RACE_NONE;}
+		virtual int32_t getThrowRange() const { return 1; }
+		virtual RaceType_t getRace() const { return RACE_NONE; }
 
-		virtual bool isPushable() const {return getWalkDelay() <= 0;}
-		virtual bool canSeeInvisibility() const {return false;}
+		virtual bool isPushable() const { return getWalkDelay() <= 0; }
+		virtual bool canSeeInvisibility() const { return false; }
 
 		int32_t getWalkDelay(Direction dir) const;
 		int32_t getWalkDelay() const;
@@ -230,84 +224,102 @@ class Creature : public AutoId, virtual public Thing
 
 		int64_t getEventStepTicks(bool onlyDelay = false) const;
 		int64_t getTimeSinceLastMove() const;
-		virtual int32_t getStepSpeed() const {return getSpeed();}
+		virtual int32_t getStepSpeed() const { return getSpeed(); }
 
-		int32_t getSpeed() const {return baseSpeed + varSpeed;}
-		void setSpeed(int32_t varSpeedDelta)
+		int32_t getSpeed() const { return baseSpeed + varSpeed; }
+
+	private:
+		void updateSpeedState(int32_t oldSpeed)
 		{
-			int32_t oldSpeed = getSpeed();
-			varSpeed = varSpeedDelta;
-			if(getSpeed() <= 0)
+			if (getSpeed() <= 0)
 			{
 				stopEventWalk();
 				cancelNextWalk = true;
 			}
-			else if(oldSpeed <= 0 && !listWalkDir.empty())
+			else if (oldSpeed <= 0 && !listWalkDir.empty())
+			{
 				addEventWalk();
+			}
 		}
 
-		void setBaseSpeed(uint32_t newBaseSpeed) {baseSpeed = newBaseSpeed;}
-		int32_t getBaseSpeed() {return baseSpeed;}
+	public:
+		void setSpeed(int32_t varSpeedDelta)
+		{
+			const int32_t oldSpeed = getSpeed();
+			varSpeed = varSpeedDelta;
+			updateSpeedState(oldSpeed);
+		}
+		void setBaseSpeed(uint32_t newBaseSpeed)
+		{
+			const int32_t oldSpeed = getSpeed();
+			baseSpeed = newBaseSpeed;
+			updateSpeedState(oldSpeed);
+		}
+		int32_t getBaseSpeed() const { return baseSpeed; }
 
-		virtual int32_t getHealth() const {return health;}
-		virtual int32_t getMaxHealth() const {return healthMax;}
-		virtual int32_t getMana() const {return mana;}
-		virtual int32_t getMaxMana() const {return manaMax;}
+		virtual int32_t getHealth() const { return health; }
+		virtual int32_t getMaxHealth() const { return healthMax; }
+		virtual int32_t getMana() const { return mana; }
+		virtual int32_t getMaxMana() const { return manaMax; }
 
-		const Outfit_t getCurrentOutfit() const {return currentOutfit;}
-		void setCurrentOutfit(Outfit_t outfit) {currentOutfit = outfit;}
-		const Outfit_t getDefaultOutfit() const {return defaultOutfit;}
+		const Outfit_t getCurrentOutfit() const { return currentOutfit; }
+		void setCurrentOutfit(Outfit_t outfit) { currentOutfit = outfit; }
+		const Outfit_t getDefaultOutfit() const { return defaultOutfit; }
 
-		bool isInvisible() const {return hasCondition(CONDITION_INVISIBLE, -1, false);}
-		virtual bool isGhost() const {return false;}
-		virtual bool isWalkable() const {return false;}
+		bool isInvisible() const { return hasCondition(CONDITION_INVISIBLE, -1, false); }
+		virtual bool isGhost() const { return false; }
+		virtual bool isWalkable() const { return false; }
 
-		ZoneType_t getZone() const {return getTile()->getZone();}
+		ZoneType_t getZone() const { return getTile()->getZone(); }
 
-		//walk functions
 		bool startAutoWalk(std::list<Direction>& listDir);
-		void stopWalk() {cancelNextWalk = true;}
+		void stopWalk() { cancelNextWalk = true; }
 		void addEventWalk(bool firstStep = false);
 		void stopEventWalk();
 		virtual void goToFollowCreature();
 
-		//walk events
 		virtual void onWalk(Direction& dir);
 		virtual void onWalkAborted() {}
 		virtual void onWalkComplete() {}
 
-		//follow functions
-		virtual Creature* getFollowCreature() const {return followCreature;}
+		virtual Creature* getFollowCreature() const { return followCreature; }
 		virtual bool setFollowCreature(Creature* creature, bool fullPathSearch = false);
 
-		//follow events
 		virtual void onFollowCreature(const Creature*) {}
 		virtual void onFollowCreatureComplete(const Creature*) {}
 
-		//combat functions
-		Creature* getAttackedCreature() {return attackedCreature;}
+		Creature* getAttackedCreature() { return attackedCreature; }
+		const Creature* getAttackedCreature() const { return attackedCreature; }
 		virtual bool setAttackedCreature(Creature* creature);
-		virtual BlockType_t blockHit(Creature* attacker, CombatType_t combatType, int32_t& damage,
-			bool checkDefense = false, bool checkArmor = false, bool reflect = true, bool field = false, bool element = false);
+		virtual BlockType_t blockHit(Creature* attacker, CombatType_t combatType, int32_t& damage, bool checkDefense = false,
+			bool checkArmor = false, bool reflect = true, bool field = false, bool element = false);
 
-		void setMaster(Creature* creature) {master = creature;}
-		Creature* getMaster() {return master;}
-		const Creature* getMaster() const {return master;}
-		Player* getPlayerMaster() const {return isPlayerSummon() ? master->getPlayer() : NULL;}
-		bool isSummon() const {return master != NULL;}
-		bool isPlayerSummon() const {return master && master->getPlayer();}
+		void setMaster(Creature* creature)
+		{
+			if (creature)
+				summonAtDeath = true;
+			else if (master)
+				summonAtDeath = getHealth() <= 0;
+
+			master = creature;
+		}
+		Creature* getMaster() { return master; }
+		const Creature* getMaster() const { return master; }
+		Player* getPlayerMaster() const { return isPlayerSummon() ? master->getPlayer() : nullptr; }
+		bool isSummon() const { return master != nullptr; }
+		bool isPlayerSummon() const { return master && master->getPlayer(); }
 
 		virtual void addSummon(Creature* creature);
 		virtual void removeSummon(const Creature* creature);
-		const std::list<Creature*>& getSummons() {return summons;}
-		void destroySummons();
-		uint32_t getSummonCount() const {return summons.size();}
+		const std::list<Creature*>& getSummons() { return summons; }
+		virtual void destroySummons();
+		uint32_t getSummonCount() const { return summons.size(); }
 
-		virtual int32_t getArmor() const {return 0;}
-		virtual int32_t getDefense() const {return 0;}
-		virtual float getAttackFactor() const {return 1.0f;}
-		virtual float getDefenseFactor() const {return 1.0f;}
-		uint64_t getMostDamageDealer() const;							   
+		virtual int32_t getArmor() const { return 0; }
+		virtual int32_t getDefense() const { return 0; }
+		virtual float getAttackFactor() const { return 1.0f; }
+		virtual float getDefenseFactor() const { return 1.0f; }
+		uint64_t getMostDamageDealer() const;
 
 		bool addCondition(Condition* condition);
 		bool addCombatCondition(Condition* condition);
@@ -319,14 +331,18 @@ class Creature : public AutoId, virtual public Thing
 		Condition* getCondition(ConditionType_t type, ConditionId_t conditionId, uint32_t subId = 0) const;
 		void executeConditions(uint32_t interval);
 		bool hasCondition(ConditionType_t type, int32_t subId = 0, bool checkTime = true) const;
+
+		std::vector<Condition*> getCleansableConditions() const;
+		std::vector<Condition*> getConditionsByType(ConditionType_t type) const;
+
 		virtual bool isImmune(ConditionType_t type) const;
 		virtual bool isImmune(CombatType_t type) const;
 		virtual bool isSuppress(ConditionType_t type) const;
-		virtual uint32_t getDamageImmunities() const {return 0;}
-		virtual uint32_t getConditionImmunities() const {return 0;}
-		virtual uint32_t getConditionSuppressions() const {return 0;}
-		virtual bool isAttackable() const {return true;}
-		virtual bool isAccountManager() const {return false;}
+		virtual uint32_t getDamageImmunities() const { return 0; }
+		virtual uint32_t getConditionImmunities() const { return 0; }
+		virtual uint32_t getConditionSuppressions() const { return 0; }
+		virtual bool isAttackable() const { return true; }
+		virtual bool isAccountManager() const { return false; }
 
 		virtual void changeHealth(int32_t healthChange);
 		void changeMaxHealth(int32_t healthChange);
@@ -335,17 +351,17 @@ class Creature : public AutoId, virtual public Thing
 
 		virtual bool getStorage(const std::string& key, std::string& value) const;
 		virtual bool setStorage(const std::string& key, const std::string& value);
-		virtual void eraseStorage(const std::string& key) {storageMap.erase(key);}
+		virtual void eraseStorage(const std::string& key) { storageMap.erase(key); }
 
-		inline StorageMap::const_iterator getStorageBegin() const {return storageMap.begin();}
-		inline StorageMap::const_iterator getStorageEnd() const {return storageMap.end();}
+		StorageMap::const_iterator getStorageBegin() const { return storageMap.begin(); }
+		StorageMap::const_iterator getStorageEnd() const { return storageMap.end(); }
 
 		virtual void gainHealth(Creature* caster, int32_t amount);
 		virtual void drainHealth(Creature* attacker, CombatType_t combatType, int32_t damage);
 		virtual void drainMana(Creature* attacker, CombatType_t combatType, int32_t damage);
 
-		virtual bool challengeCreature(Creature*) {return false;}
-		virtual bool convinceCreature(Creature*) {return false;}
+		virtual bool challengeCreature(Creature*, int32_t) { return false; }
+		virtual bool convinceCreature(Creature*) { return false; }
 
 		virtual bool onDeath();
 		virtual double getGainedExperience(Creature* attacker) const;
@@ -353,12 +369,12 @@ class Creature : public AutoId, virtual public Thing
 		void addHealPoints(Creature* caster, int32_t healthPoints);
 		bool hasBeenAttacked(uint32_t attackerId) const;
 
-		//combat event functions
 		virtual void onAddCondition(ConditionType_t type, bool hadCondition);
 		virtual void onAddCombatCondition(ConditionType_t, bool) {}
 		virtual void onEndCondition(ConditionType_t type, ConditionId_t conditionId);
 		virtual void onTickCondition(ConditionType_t type, ConditionId_t conditionId, int32_t interval, bool& _remove);
 		virtual void onCombatRemoveCondition(const Creature* attacker, Condition* condition);
+
 		virtual void onTarget(Creature*) {}
 		virtual void onSummonTarget(Creature*, Creature*) {}
 		virtual void onAttacked() {}
@@ -373,9 +389,11 @@ class Creature : public AutoId, virtual public Thing
 		virtual void onTargetGain(Creature* target, int32_t points);
 		virtual void onTargetKilled(Creature* target);
 		virtual bool onKilledCreature(Creature* target, DeathEntry& entry);
-		std::string TransformExpToString(double& gainExp);	//make by feetads
+
+		std::string TransformExpToString(double& gainExp);
 		virtual void onGainExperience(double& gainExp, Creature* target, bool multiplied);
 		virtual void onGainSharedExperience(double& gainExp, Creature* target, bool multiplied);
+
 		virtual void onTargetBlockHit(Creature*, BlockType_t) {}
 		virtual void onBlockHit(BlockType_t) {}
 		virtual void onChangeZone(ZoneType_t zone);
@@ -384,7 +402,7 @@ class Creature : public AutoId, virtual public Thing
 
 		virtual void getCreatureLight(LightInfo& light) const;
 		virtual void resetLight();
-		void setCreatureLight(LightInfo& light) {internalLight = light;}
+		void setCreatureLight(LightInfo& light) { internalLight = light; }
 
 		virtual void onThink(uint32_t interval);
 		virtual void onAttacking(uint32_t interval);
@@ -392,22 +410,21 @@ class Creature : public AutoId, virtual public Thing
 		virtual bool getNextStep(Direction& dir, uint32_t& flags);
 
 		virtual void onAddTileItem(const Tile* tile, const Position& pos, const Item* item);
-		virtual void onUpdateTileItem(const Tile* tile, const Position& pos, const Item* oldItem,
-			const ItemType& oldType, const Item* newItem, const ItemType& newType);
+		virtual void onUpdateTileItem(const Tile* tile, const Position& pos, const Item* oldItem, const ItemType& oldType,
+			const Item* newItem, const ItemType& newType);
 		virtual void onRemoveTileItem(const Tile* tile, const Position& pos, const ItemType& iType, const Item* item);
 		virtual void onUpdateTile(const Tile*, const Position&) {}
 
 		virtual void onCreatureAppear(const Creature* creature);
-		virtual void onCreatureDisappear(const Creature* creature, bool) {internalCreatureDisappear(creature, true);}
-		virtual void onCreatureMove(const Creature* creature, const Tile* newTile, const Position& newPos,
-			const Tile* oldTile, const Position& oldPos, bool teleport);
+		virtual void onCreatureDisappear(const Creature* creature, bool) { internalCreatureDisappear(creature, true); }
+		virtual void onCreatureMove(const Creature* creature, const Tile* newTile, const Position& newPos, const Tile* oldTile,
+			const Position& oldPos, bool teleport);
 
 		virtual void onTargetDisappear(bool) {}
 		virtual void onFollowCreatureDisappear(bool) {}
 
 		virtual void onCreatureTurn(const Creature*) {}
-		virtual void onCreatureSay(const Creature*, MessageClasses, const std::string&,
-			Position* = NULL) {}
+		virtual void onCreatureSay(const Creature*, MessageClasses, const std::string&, Position* = nullptr) {}
 
 		virtual void onCreatureChangeOutfit(const Creature*, const Outfit_t&) {}
 		virtual void onCreatureConvinced(const Creature*, const Creature*) {}
@@ -415,53 +432,53 @@ class Creature : public AutoId, virtual public Thing
 		virtual void onPlacedCreature() {}
 		virtual void onRemovedCreature();
 
-		virtual WeaponType_t getWeaponType() {return WEAPON_NONE;}
-		virtual bool getCombatValues(int32_t&, int32_t&) {return false;}
+		virtual WeaponType_t getWeaponType() { return WEAPON_NONE; }
+		virtual bool getCombatValues(int32_t&, int32_t&) { return false; }
 
-		virtual void setSkull(Skulls_t newSkull) {skull = newSkull;}
-		virtual Skulls_t getSkull() const {return skull;}
-		virtual Skulls_t getSkullType(const Creature* creature) const {return creature->getSkull();}
+		virtual void setSkull(Skulls_t newSkull) { skull = newSkull; }
+		virtual Skulls_t getSkull() const { return skull; }
+		virtual Skulls_t getSkullType(const Creature* creature) const { return creature->getSkull(); }
 
-		virtual void setShield(PartyShields_t newPartyShield) {partyShield = newPartyShield;}
-		virtual PartyShields_t getShield() const {return partyShield;}
-		virtual PartyShields_t getPartyShield(const Creature* creature) const {return creature->getShield();}
+		virtual void setShield(PartyShields_t newPartyShield) { partyShield = newPartyShield; }
+		virtual PartyShields_t getShield() const { return partyShield; }
+		virtual PartyShields_t getPartyShield(const Creature* creature) const { return creature->getShield(); }
 
-		virtual void setEmblem(GuildEmblems_t newGuildEmblem) {guildEmblem = newGuildEmblem;}
-		virtual GuildEmblems_t getEmblem() const {return guildEmblem;}
-		virtual GuildEmblems_t getGuildEmblem(const Creature* creature) const {return creature->getEmblem();}
+		virtual void setEmblem(GuildEmblems_t newGuildEmblem) { guildEmblem = newGuildEmblem; }
+		virtual GuildEmblems_t getEmblem() const { return guildEmblem; }
+		virtual GuildEmblems_t getGuildEmblem(const Creature* creature) const { return creature->getEmblem(); }
 
-		virtual void setDropLoot(lootDrop_t _lootDrop) {lootDrop = _lootDrop;}
-		virtual void setLossSkill(bool _skillLoss) {skillLoss = _skillLoss;}
+		virtual void setDropLoot(lootDrop_t _lootDrop) { lootDrop = _lootDrop; }
+		virtual void setLossSkill(bool _skillLoss) { skillLoss = _skillLoss; }
 
-		bool getLossSkill() const {return skillLoss;}
+		bool getLossSkill() const { return skillLoss; }
 		void setNoMove(bool _cannotMove)
 		{
 			cannotMove = _cannotMove;
 			cancelNextWalk = true;
 		}
-		bool getNoMove() const {return cannotMove;}
+		bool getNoMove() const { return cannotMove; }
 
-		//creature script events
 		bool registerCreatureEvent(const std::string& name);
 		bool unregisterCreatureEvent(const std::string& name);
 		void unregisterCreatureEvent(CreatureEventType_t type);
 		CreatureEventList getCreatureEvents(CreatureEventType_t type);
 
-		virtual void setParent(Cylinder* cylinder)
+		virtual void setParent(Cylinder* cylinder) override
 		{
 			_tile = dynamic_cast<Tile*>(cylinder);
 			_position = _tile->getPosition();
 			Thing::setParent(cylinder);
 		}
 
-		virtual Position getPosition() const {return _position;}
-		virtual Tile* getTile() {return _tile;}
-		virtual const Tile* getTile() const {return _tile;}
+		Position getPosition() const override { return _position; }
+		Tile* getTile() { return _tile; }
+		const Tile* getTile() const { return _tile; }
 		int32_t getWalkCache(const Position& pos) const;
 
-		const Position& getLastPosition() {return lastPosition;}
-		const Position& getLastPosition() const {return lastPosition;}														
-		void setLastPosition(Position newLastPos) {lastPosition = newLastPos;}
+		const Position& getLastPosition() { return lastPosition; }
+		const Position& getLastPosition() const { return lastPosition; }
+		void setLastPosition(Position newLastPos) { lastPosition = newLastPos; }
+
 		static bool canSee(const Position& myPos, const Position& pos, uint32_t viewRangeX, uint32_t viewRangeY);
 
 	protected:
@@ -469,12 +486,13 @@ class Creature : public AutoId, virtual public Thing
 		static const int32_t mapWalkHeight = Map::maxViewportY * 2 + 1;
 		bool localMapCache[mapWalkHeight][mapWalkWidth];
 
-		virtual bool useCacheMap() const {return false;}
+		virtual bool useCacheMap() const { return false; }
 
 		Position _position;
 		Tile* _tile;
 		uint32_t id;
 		bool removed;
+		bool summonAtDeath;
 		bool isMapLoaded;
 		bool isUpdatingPath;
 		bool checked;
@@ -494,7 +512,7 @@ class Creature : public AutoId, virtual public Thing
 		Position masterPosition;
 		Position lastPosition;
 		int32_t masterRadius;
-		uint64_t lastStep;
+		int64_t lastStep;
 		uint32_t lastStepCost;
 		uint32_t baseSpeed;
 		int32_t varSpeed;
@@ -505,38 +523,60 @@ class Creature : public AutoId, virtual public Thing
 		GuildEmblems_t guildEmblem;
 		Direction direction;
 		ConditionList conditions;
+		ConditionList pendingConditionDeletions;
+		uint32_t conditionOperationDepth = 0;
+		bool conditionCleanup = false;
+
+		class ConditionOperation
+		{
+			public:
+				explicit ConditionOperation(Creature& owner) : creature(owner) { ++creature.conditionOperationDepth; }
+				~ConditionOperation()
+				{
+					if (--creature.conditionOperationDepth == 0)
+					{
+						for (Condition* condition : creature.pendingConditionDeletions)
+							delete condition;
+
+						creature.pendingConditionDeletions.clear();
+					}
+				}
+
+			private:
+				Creature& creature;
+		};
+
+		void deleteCondition(Condition* condition)
+		{
+			if (conditionOperationDepth)
+				pendingConditionDeletions.push_back(condition);
+			else
+				delete condition;
+		}
 		LightInfo internalLight;
 
-		//summon variables
 		Creature* master;
 		std::list<Creature*> summons;
 
-		//follow variables
 		Creature* followCreature;
 		uint32_t eventWalk;
+		uint64_t walkEventGeneration = 0;
 		bool cancelNextWalk;
 		std::list<Direction> listWalkDir;
 		uint32_t walkUpdateTicks;
 		bool hasFollowPath;
 		bool forceUpdateFollowPath;
 
-		//combat variables
 		Creature* attackedCreature;
 		struct CountBlock_t
 		{
 			uint32_t total;
 			int64_t start, ticks;
-
-			CountBlock_t(uint32_t points)
-			{
-				total = points;
-				start = ticks = OTSYS_TIME();
-			}
-
-			CountBlock_t() {total = start = ticks = 0;}
+			CountBlock_t(uint32_t points) : total(points), start(OTSYS_TIME()), ticks(OTSYS_TIME()) {}
+			CountBlock_t() : total(0), start(0), ticks(0) {}
 		};
 
-		typedef std::map<uint32_t, CountBlock_t> CountMap;
+		using CountMap = std::map<uint32_t, CountBlock_t>;
 		CountMap damageMap;
 		CountMap healMap;
 
@@ -544,9 +584,6 @@ class Creature : public AutoId, virtual public Thing
 		uint32_t blockCount, blockTicks, lastHitCreature;
 		CombatType_t lastDamageSource;
 
-		#ifdef __DEBUG__
-		void validateMapCache();
-		#endif
 		void updateMapCache();
 
 		void updateTileCache(const Tile* tile);
@@ -555,10 +592,10 @@ class Creature : public AutoId, virtual public Thing
 
 		void internalCreatureDisappear(const Creature* creature, bool isLogout);
 
-		virtual bool hasExtraSwing() {return false;}
+		virtual bool hasExtraSwing() { return false; }
 
-		virtual uint16_t getLookCorpse() const {return 0;}
-		virtual uint64_t getLostExperience() const {return 0;}
+		virtual uint16_t getLookCorpse() const { return 0; }
+		virtual uint64_t getLostExperience() const { return 0; }
 
 		virtual double getDamageRatio(Creature* attacker) const;
 		virtual void getPathSearchParams(const Creature* creature, FindPathParams& fpp) const;
@@ -574,4 +611,5 @@ class Creature : public AutoId, virtual public Thing
 		friend class Map;
 		friend class LuaInterface;
 };
-#endif
+
+#endif // OTX_CREATURE_H

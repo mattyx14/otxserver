@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Frost Dragon Hatchling" nameDescription="a frost dragon hatchling" race="blood" experience="745" speed="170" manacost="0">
+<monster name="Frost Dragon Hatchling" nameDescription="a frost dragon hatchling" race="undead" experience="745" speed="221" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ICEDAMAGE"; attacks #3 name="combat" type="COMBAT_ICEDAMAGE"; attacks #4 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="800" max="800"/>
 	<look type="283" corpse="7969"/>
-	<targetchange interval="2000" chance="5"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="70" defense="10"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,6 +13,10 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="80"/>
 	</flags>
@@ -37,14 +41,15 @@
 		<immunity earth="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="5000" chance="50">
+	<voices interval="5000" chance="10">
 		<voice sentence="Rooawwrr" yell="0"/>
 		<voice sentence="Fchu?" yell="0"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="55" chance="33750"/><!-- gold coin -->
-		<item id="2672" chance="25000"/><!-- dragon ham -->
-		<item id="8900" chance="200"/><!-- spellbook of enlightenment -->
-		<item id="7618" chance="5000"/><!-- health potion -->
+		<item id="2148" countmax="47" chance="91430"/><!-- gold coin -->
+		<item id="2672" chance="82860"/><!-- dragon ham -->
+		<item id="10578" chance="8570"/><!-- frosty heart -->
+		<item id="7618" chance="510"/><!-- health potion -->
+		<item id="8900" chance="430"/><!-- spellbook of enlightenment -->
 	</loot>
 </monster>

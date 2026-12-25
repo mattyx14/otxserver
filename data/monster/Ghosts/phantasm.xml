@@ -1,21 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Phantasm" nameDescription="a phantasm" race="undead" experience="4400" speed="280" manacost="0">
+<monster name="Phantasm" nameDescription="a phantasm" race="undead" experience="4400" speed="406" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #3 name="combat" type="COMBAT_MANADRAIN"; attacks #4 name="phantasm drown"; attacks #5 name="drunk"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed"; defenses #3 name="invisible" -->
+	<!-- Canary resistance/immunity semantics and unsupported metadata remain pending; summon conversion is blocked. -->
 	<health now="3950" max="3950"/>
-	<look type="241" head="20" corpse="6344"/>
-	<targetchange interval="5000" chance="8"/>
+	<look type="241" corpse="6344"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="350"/>
+		<flag lightlevel="3"/>
+		<flag lightcolor="203"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="90" attack="95"/>
@@ -30,7 +36,7 @@
 			<attribute key="areaEffect" value="redshimmer"/>
 	</attack>
 	</attacks>
-	<defenses armor="25" defense="20">
+	<defenses armor="80" defense="0">
 		<defense name="healing" interval="1000" chance="50" min="75" max="125">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -51,27 +57,31 @@
 	<voices interval="5000" chance="10">
 		<voice sentence="Oh my, you forgot to put your pants on!"/>
 		<voice sentence="Weeheeheeheehee!"/>
-		<voice sentence="Its nothing but a dream!"/>
-		<voice sentence="Give in!"/>
+		<voice sentence="Its nothing but a dream."/>
+		<voice sentence="Dream a little dream with me!"/>
+		<voice sentence="Give in."/>
 	</voices>
 	<summons maxSummons="2">
 		<summon name="Phantasm Summon" interval="3000" chance="20" max="2"/>
 	</summons>
 	<loot>
-		<item id="2148" countmax="96" chance="58000"/><!-- gold coin -->
-		<item id="2148" countmax="90" chance="58000"/><!-- gold coin -->
-		<item id="2260" chance="32500"/><!-- blank rune -->
-		<item id="2230" chance="50000"/><!-- bone -->
-		<item id="6500" chance="20000"/><!-- demonic essence -->
-		<item id="7590" chance="3300" /><!-- great mana potion -->
-		<item id="2152" chance="1000" /><!-- platinum coin -->
-		<item id="9808" chance="8000" /><!-- rusty armor -->
-		<item id="2804" countmax="2" chance="15000"/><!-- shadow herb -->
-		<item id="2149" chance="9000" countmax="2"/><!-- small emerald -->
-		<item id="5944" chance="9000"/><!-- soul orb -->
-		<item id="7414" chance="775" /><!-- abyss hammer -->
-		<item id="2487" chance="600" /><!-- crown armor -->
-		<item id="2165" chance="600" /><!-- stealth ring -->
-		<item id="6300" chance="200" /><!-- death ring -->
+		<item id="2147" countmax="3" chance="12160"/><!-- small ruby -->
+		<item id="2148" countmax="100" chance="30000"/><!-- gold coin -->
+		<item id="2148" countmax="100" chance="30000"/><!-- gold coin -->
+		<item id="2148" countmax="33" chance="28000"/><!-- gold coin -->
+		<item id="2149" countmax="3" chance="10190"/><!-- small emerald -->
+		<item id="2150" countmax="3" chance="14570"/><!-- small amethyst -->
+		<item id="2152" countmax="4" chance="87730"/><!-- platinum coin -->
+		<item id="2165" chance="550"/><!-- stealth ring -->
+		<item id="2260" countmax="2" chance="22500"/><!-- blank rune -->
+		<item id="2487" chance="660"/><!-- crown armor -->
+		<item id="2804" countmax="2" chance="26930"/><!-- shadow herb -->
+		<item id="6300" chance="330"/><!-- death ring -->
+		<item id="6500" chance="16320"/><!-- demonic essence -->
+		<item id="7414" chance="110"/><!-- abyss hammer -->
+		<item id="7451" chance="550"/><!-- shadow sceptre -->
+		<item id="7590" countmax="2" chance="32750"/><!-- great mana potion -->
+		<item id="8473" chance="14680"/><!-- ultimate health potion -->
+		<item id="9970" countmax="3" chance="12810"/><!-- small topaz -->
 	</loot>
 </monster>

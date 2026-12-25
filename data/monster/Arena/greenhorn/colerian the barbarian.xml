@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Colerian The Barbarian" nameDescription="colerian the barbarian" race="blood" experience="90" speed="190" manacost="0">
+<monster name="Colerian The Barbarian" nameDescription="colerian the barbarian" race="blood" experience="90" speed="243" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE" -->
 	<health now="265" max="265"/>
 	<look type="253" head="76" body="115" legs="115" feet="43" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
@@ -12,14 +12,21 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="20" attack="40"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-60"/>
 		<attack name="physical" interval="1000" chance="80" range="5" radius="1" target="1" min="0" max="-40">
 			<attribute key="shootEffect" value="piercingbolt"/>
 		</attack>
 	</attacks>
-	<defenses armor="19" defense="20"/>
+	<defenses armor="8" defense="0"/>
 	<elements>
 		<element energyPercent="20"/>
 		<element earthPercent="-20"/>
@@ -29,9 +36,10 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="Flee, coward!"/>
 		<voice sentence="You will lose!"/>
 		<voice sentence="Yeehaawh"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

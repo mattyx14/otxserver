@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <servers>
-	<server id="0" name="Example" versionMin="871" versionMax="871" address="127.0.0.1" port="7171"/>
+	<server id="0" name="OTXSERVER PvP" versionMin="860" versionMax="860" address="127.0.0.1" port="7172" loginPort="7171" statusPort="7175" worldType="open"/>
+	<server id="1" name="OTXSERVER No-PvP" versionMin="860" versionMax="860" address="127.0.0.1" port="7173" loginPort="7171" statusPort="7176" pvpType="optional"/>
+	<server id="2" name="OTXSERVER Enforced" versionMin="860" versionMax="860" address="127.0.0.1" port="7174" loginPort="7171" statusPort="7177" worldType="hardcore"/>
 </servers>

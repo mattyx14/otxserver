@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<npc name="Hunter Merchant" script="hunter_merchant.lua" walkinterval="2000" floorchange="0">
+	<health now="150" max="150" />
+	<look type="128" head="78" body="68" legs="76" feet="39" corpse="2212" />
+	<parameters>
+		<parameter key="message_greet" value="Welcome, |PLAYERNAME|. I buy creature products at fixed prices; ask for {trade} to see my offer. I do not sell products." />
+		<parameter key="message_sendtrade" value="I buy creature products. Take a look at my offer." />
+		<parameter key="message_oncloseshop" value="Good hunting!" />
+	</parameters>
+</npc>

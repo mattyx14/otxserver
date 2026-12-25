@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Orshabaal" nameDescription="Orshabaal" race="fire" experience="10000" speed="380" manacost="0">
-	<health now="20500" max="20500"/>
+<monster name="Orshabaal" nameDescription="Orshabaal" race="fire" experience="10000" speed="585" manacost="0"><!-- Canary source defenses (migration pending): defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="combat" type="COMBAT_HEALING"; defenses #3 name="speed" -->
+	<!-- Canary pending: corpse appearance, elements, target weights, reward boss and blockability; OTX values retained. Loot variants for magic light wand, ring of healing and death ring require verification. -->
+	<health now="22500" max="22500"/>
 	<look type="201" corpse="2916"/>
 	<targetchange interval="2000" chance="10"/>
 	<strategy attack="70" defense="10"/>
@@ -14,10 +15,15 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
+		<flag staticattack="95"/>
 		<flag runonhealth="2500"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="190" attack="199"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-1990"/>
 		<attack name="manadrain" interval="1000" chance="13" range="7" min="-300" max="-600"/>
 		<attack name="manadrain" interval="1000" chance="6" radius="5" target="0" min="-150" max="-350">
 			<attribute key="areaEffect" value="poison"/>
@@ -32,7 +38,7 @@
 		<attack name="firefield" interval="1000" chance="10" range="7" radius="4" target="1">
 			<attribute key="shootEffect" value="fire"/>
 		</attack>
-		<attack name="energy" interval="1000" chance="15" length="8" spread="0" min="-500" max="-850">
+		<attack name="energy" interval="1000" chance="15" length="8" spread="3" min="-500" max="-850">
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
 	</attacks>
@@ -63,11 +69,11 @@
 		<summon name="demon" interval="1000" chance="10" max="4"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="PRAISED BE MY MASTERS, THE RUTHLESS SEVEN!"/>
-		<voice sentence="YOU ARE DOOMED!"/>
-		<voice sentence="ORSHABAAL IS BACK!"/>
+		<voice sentence="PRAISED BE MY MASTERS, THE RUTHLESS SEVEN!" yell="1"/>
+		<voice sentence="YOU ARE DOOMED!" yell="1"/>
+		<voice sentence="ORSHABAAL IS BACK!" yell="1"/>
 		<voice sentence="Be prepared for the day my masters will come for you!"/>
-		<voice sentence="SOULS FOR ORSHABAAL!"/>
+		<voice sentence="SOULS FOR ORSHABAAL!" yell="1"/>
 	</voices>
 	<loot>
 		<item id="6500" chance="100000"/><!-- demonic essence -->
@@ -115,5 +121,6 @@
 		<item id="2176" chance="6666"/><!-- orb -->
 		<item id="5808" chance="6666"/><!-- orshabaal's brain -->
 		<item id="2402" chance="6666"/><!-- silver dagger -->
+		<item id="2421" chance="6666"/><!-- thunder hammer -->
 	</loot>
 </monster>

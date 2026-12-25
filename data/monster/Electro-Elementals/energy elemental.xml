@@ -1,22 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Energy Elemental" nameDescription="an energy elemental" race="undead" experience="450" speed="250" manacost="0">
+<monster name="Energy Elemental" nameDescription="an energy elemental" race="venom" experience="550" speed="289" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #4 name="energy elemental electrify"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="500" max="500"/>
-	<look type="293" corpse="1495"/>
-	<targetchange interval="20000" chance="15"/>
+	<look type="293" corpse="8966"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target-selection weights, mitigation and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag staticattack="85"/>
-		<flag lightlevel="0"/>
-		<flag lightcolor="0"/>
+		<flag lightlevel="4"/>
+		<flag lightcolor="143"/>
 		<flag targetdistance="1"/>
-		<flag runonhealth="1"/>
+		<flag runonhealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="40" attack="70"/>
@@ -31,7 +35,7 @@
 			<atttribute key="areaEffect" value="yellowenergy"/>
 		</attack>
 	</attacks>
-	<defenses armor="50" defense="50">
+	<defenses armor="25" defense="15">
 		<defense name="healing" interval="2000" chance="15" min="90" max="150">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -49,19 +53,19 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="90" chance="42000"/><!-- gold coin -->
-		<item id="2148" countmax="80" chance="42000"/><!-- gold coin -->
-		<item id="7638" countmax="10" chance="5500"/><!-- flash arrow -->
-		<item id="2399" countmax="5" chance="5500"/><!-- throwing star -->
-		<item id="7620" chance="12000"/><!-- mana potion -->
-		<item id="7589" chance="9250"/><!-- strong mana potion -->
-		<item id="2150" countmax="3" chance="2750"/><!-- small amethysts -->
-		<item id="7449" chance="6375"/><!-- crystal sword -->
-		<item id="2425" chance="4200"/><!-- obsidian lance -->
 		<item id="2124" chance="2000"/><!-- crystal ring -->
-		<item id="2167" chance="1150"/><!-- energy ring -->
-		<item id="2170" chance="1200"/><!-- silver amulet -->
-		<item id="2515" chance="500"/><!-- guardian shield -->
-		<item id="2189" chance="500"/><!-- wand of cosmic energy -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="70" chance="50000"/><!-- gold coin -->
+		<item id="2150" countmax="2" chance="5000"/><!-- small amethyst -->
+		<item id="2167" chance="892"/><!-- energy ring -->
+		<item id="2170" chance="1020"/><!-- silver amulet -->
+		<item id="2189" chance="636"/><!-- wand of cosmic energy -->
+		<item id="2399" countmax="5" chance="9900"/><!-- throwing star -->
+		<item id="2425" chance="3571"/><!-- obsidian lance -->
+		<item id="2515" chance="243"/><!-- guardian shield -->
+		<item id="7449" chance="5882"/><!-- crystal sword -->
+		<item id="7589" chance="7692"/><!-- strong mana potion -->
+		<item id="7620" chance="11711"/><!-- mana potion -->
+		<item id="7838" countmax="10" chance="10000"/><!-- flash arrow -->
 	</loot>
 </monster>

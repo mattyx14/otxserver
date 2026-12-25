@@ -3,7 +3,7 @@ local CANDLE = 2048
 local KNIFE = 2566
 
 function onUse(cid, item, fromPosition, itemEx, toPosition)
-	if(item.itemid == PUMPKIN_HEAD and itemEx.itemid == CANDLE) then
+	if item.itemid == PUMPKIN_HEAD and itemEx.itemid == CANDLE then
 		doTransformItem(item.uid, PUMPKIN_HEAD_LIGHT)
 		doRemoveItem(itemEx.uid)
 

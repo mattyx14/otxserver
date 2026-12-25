@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Enlightened of the Cult" nameDescription="a enlightened of the cult" race="blood" experience="500" speed="220" manacost="0">
+<monster name="Enlightened of the Cult" nameDescription="a enlightened of the cult" race="blood" experience="500" speed="255" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="drunk"; attacks #4 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
 	<health now="700" max="700"/>
 	<look type="193" corpse="6080"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target strategy, mitigation, appearance, corpse, immunities and summons pending; OTX values retained. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -14,8 +15,11 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag staticattack="50"/>
-		<flag targetdistance="5"/>
+		<flag targetdistance="4"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="30" attack="50"/>
@@ -30,16 +34,16 @@
 			<attribute key="areaEffect" value="energyarea"/>
 		</attack>
 	</attacks>
-	<defenses armor="15" defense="20">
+	<defenses armor="40" defense="25">
 		<defense name="invisible" interval="2000" chance="15" duration="6000">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element holyPercent="20"/>
-		<element icePercent="10"/>
-		<element physicalPercent="-10"/>
-		<element energyPercent="-7"/>
+		<element icePercent="20"/>
+		<element physicalPercent="-5"/>
+		<element energyPercent="-5"/>
 		<element deathPercent="-5"/>
 	</elements>
 	<immunities>
@@ -49,22 +53,30 @@
 		<summon name="Crypt Shambler" interval="2000" chance="10000"/>
 		<summon name="Ghost" interval="2000" chance="10000"/>
 	</summons>
+	<voices interval="5000" chance="10">
+		<voice sentence="Praise to my master Urgith!"/>
+		<voice sentence="You will rise as my servant!"/>
+		<voice sentence="Praise to my masters! Long live the triangle!"/>
+		<voice sentence="You will die in the name of the triangle!"/>
+	</voices>
 	<loot>
-		<item id="2148" countmax="80" chance="20000"/><!-- gold coin -->
-		<item id="2654" chance="15000"/><!-- cape -->
-		<item id="2200" chance="3000"/><!-- protection amulet -->
-		<item id="2146" chance="2000"/><!-- small sapphire -->
-		<item id="5810" chance="800"/><!-- pirate voodoo doll -->
-		<item id="6090" chance="700"/><!-- music sheet 4th verse -->
-		<item id="2167" chance="2500"/><!-- energy ring -->
-		<item id="7589" chance="1000"/><!-- strong mana potion -->
-		<item id="2187" chance="900"/><!-- wand of inferno -->
-		<item id="2436" chance="750"/><!-- skull staff -->
-		<item id="2171" chance="800"/><!-- platinum amulet -->
-		<item id="2114" chance="100"/><!-- piggy bank -->
-		<item id="2656" chance="150"/><!-- blue robe -->
-		<item id="5801" chance="50"/><!-- key ring -->
-		<item id="5669" chance="100"/><!-- mysterious voodoo skull -->
-		<item id="7426" chance="50"/><!-- amber staff -->
+		<item id="1962" chance="910"/><!-- book -->
+		<item id="2114" chance="130"/><!-- piggy bank -->
+		<item id="2146" chance="550"/><!-- small sapphire -->
+		<item id="2148" countmax="70" chance="64550"/><!-- gold coin -->
+		<item id="2167" chance="450"/><!-- energy ring -->
+		<item id="2171" chance="200"/><!-- platinum amulet -->
+		<item id="2187" chance="180"/><!-- wand of inferno -->
+		<item id="2200" chance="790"/><!-- protection amulet -->
+		<item id="2436" chance="350"/><!-- skull staff -->
+		<item id="2656" chance="40"/><!-- blue robe -->
+		<item id="5801" chance="100"/><!-- jewelled backpack -->
+		<item id="5810" chance="430"/><!-- pirate voodoo doll -->
+		<item id="6090" chance="490"/><!-- music sheet -->
+		<item id="7426" chance="100"/><!-- amber staff -->
+		<item id="7589" chance="740"/><!-- strong mana potion -->
+		<item id="10555" chance="10250"/><!-- cultish mask -->
+		<item id="12411" chance="890"/><!-- cultish symbol -->
+		<item id="12608" chance="100"/><!-- broken key ring -->
 	</loot>
 </monster>

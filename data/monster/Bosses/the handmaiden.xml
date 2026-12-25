@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="The Handmaiden" nameDescription="the handmaiden" race="blood" experience="3850" speed="450" manacost="0">
-	<health now="14500" max="14500"/>
+<monster name="The Handmaiden" nameDescription="the handmaiden" race="blood" experience="7500" speed="509" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_MANADRAIN"; attacks #3 name="drunk"; defenses #1 name="speed"; defenses #2 name="invisible"; defenses #3 name="combat" type="COMBAT_HEALING"; defenses #4 name="speed" -->
+	<health now="19500" max="19500"/>
 	<look type="230" corpse="6312"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -8,7 +8,7 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="70"/>
 		<flag runonhealth="3100"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" min="-0" max="-800"/>
@@ -52,4 +56,5 @@
 	<loot>
 		<item id="6539" chance="35000"/><!-- handmaiden's protector -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

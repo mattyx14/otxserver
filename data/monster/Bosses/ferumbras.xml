@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Ferumbras" nameDescription="Ferumbras" race="venom" experience="12000" speed="320" manacost="0">
-	<health now="35000" max="35000"/>
+<monster name="Ferumbras" nameDescription="Ferumbras" race="venom" experience="12000" speed="386" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_MANADRAIN"; attacks #3 name="combat" type="COMBAT_LIFEDRAIN"; attacks #4 name="combat" type="COMBAT_LIFEDRAIN"; attacks #5 name="condition" type="CONDITION_POISON"; attacks #6 name="combat" type="COMBAT_LIFEDRAIN"; attacks #7 name="condition" type="CONDITION_ENERGY"; attacks #8 name="condition" type="CONDITION_FIRE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
+	<health now="90000" max="90000"/>
 	<look type="229" corpse="6078"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="2"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="2500"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" min="-100" max="-350"/>
@@ -69,9 +73,12 @@
 	<summons maxSummons="3">
 		<summon name="Demon" interval="3000" chance="12" max="3"/>
 	</summons>
-	<voices interval="5000" chance="20">
-		<voice sentence="NOONE WILL STOP ME THIS TIME!" yell="1"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="NO ONE WILL STOP ME THIS TIME!" yell="1"/>
 		<voice sentence="THE POWER IS MINE!" yell="1"/>
+		<voice sentence="I returned from death and you dream about defeating me?"/>
+		<voice sentence="Witness the first seconds of my eternal world domination!"/>
+		<voice sentence="Even in my weakened state I will crush you all!"/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="100" chance="100000"/><!-- gold coin -->
@@ -87,4 +94,5 @@
 		<item id="2171" chance="30000"/><!-- platinum amulet -->
 		<item id="2415" chance="6000"/><!-- great axe -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 5903, 3031, 9058, 3422, 8075, 3360, 3364, 8074, 8040, 3420, 8057, 821, 3442, 3010, 823, 822, 3439, 8090, 812, 8102, 7405, 7451, 3032, 281, 282, 3366, 3414, 7417, 8076, 7427, 8098, 8041, 3029, 3026, 7407, 8096, 7411, 3033, 9057, 7382, 7422, 3035, 7423, 5944; existing OTX loot retained where not matched. -->
 </monster>

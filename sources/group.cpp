@@ -1,24 +1,13 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
-#include "otpch.h"
-#include <iostream>
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Group system: defines access levels, flags, and permissions
+ */
 
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
+#include "otpch.h"
 
 #include "group.h"
 #include "tools.h"
@@ -26,12 +15,15 @@
 
 extern ConfigManager g_config;
 
-Group Groups::defGroup = Group();
+Group Groups::defGroup;
 
 void Groups::clear()
 {
-	for(GroupsMap::iterator it = groupsMap.begin(); it != groupsMap.end(); ++it)
-		delete it->second;
+	for (auto& it : groupsMap)
+	{
+		delete it.second;
+		it.second = nullptr;
+	}
 
 	groupsMap.clear();
 }
@@ -44,121 +36,153 @@ bool Groups::reload()
 
 bool Groups::loadFromXml()
 {
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_XML, "groups.xml").c_str());
-	if(!doc)
+	pugi::xml_document doc;
+	pugi::xml_parse_result parseResult = doc.load_file(getFilePath(FILE_TYPE_XML, "groups.xml").c_str());
+	if (!parseResult)
 	{
 		std::clog << "[Warning - Groups::loadFromXml] Cannot load groups file." << std::endl;
-		std::clog << getLastXMLError() << std::endl;
+		std::clog << parseResult.description() << std::endl;
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"groups"))
+	pugi::xml_node root = doc.child("groups");
+	if (!root)
 	{
 		std::clog << "[Error - Groups::loadFromXml] Malformed groups file." << std::endl;
-		xmlFreeDoc(doc);
 		return false;
 	}
 
-	for(xmlNodePtr p = root->children; p; p = p->next)
-		parseGroupNode(p);
+	uint32_t loadedCount = 0;
+	for (pugi::xml_node p = root.first_child(); p; p = p.next_sibling())
+	{
+		if (p.type() != pugi::node_element)
+			continue;
 
-	xmlFreeDoc(doc);
-	return true;
+		if (parseGroupNode(p))
+			++loadedCount;
+	}
+
+	return loadedCount > 0;
 }
 
-bool Groups::parseGroupNode(xmlNodePtr p)
+bool Groups::parseGroupNode(pugi::xml_node p)
 {
-	if(xmlStrcmp(p->name, (const xmlChar*)"group"))
+	if (!p || std::strcmp(p.name(), "group") != 0)
 		return false;
 
-	int32_t intValue;
-	if(!readXMLInteger(p, "id", intValue))
+	int32_t idValue = 0;
+	int64_t flagValue = 0;
+	std::string strValue;
+
+	if (!readXMLInteger(p, "id", idValue))
 	{
-		std::clog << "[Warning - Groups::parseGroupNode] Missing group id." << std::endl;
+		std::clog << "[Warning - Groups::parseGroupNode] Missing group id, node ignored." << std::endl;
 		return false;
 	}
 
-	std::string strValue;
-	int64_t int64Value;
+	if (groupsMap.find(static_cast<uint32_t>(idValue)) != groupsMap.end())
+	{
+		std::clog << "[Warning - Groups::parseGroupNode] Duplicate group id " << idValue << " ignored." << std::endl;
+		return false;
+	}
 
-	Group* group = new Group(intValue);
-	if(readXMLString(p, "name", strValue))
+	std::unique_ptr<Group> group(new Group(static_cast<uint32_t>(idValue)));
+
+	if (readXMLString(p, "name", strValue))
 	{
 		group->setFullName(strValue);
 		group->setName(asLowerCaseString(strValue));
 	}
+	else
+	{
+		group->setFullName("unnamed");
+		group->setName("unnamed");
+		std::clog << "[Warning - Groups::parseGroupNode] Group id " << idValue << " missing name, set to 'unnamed'." << std::endl;
+	}
 
-	if(readXMLInteger64(p, "flags", int64Value))
-		group->setFlags(int64Value);
+	if (readXMLInteger64(p, "flags", flagValue))
+		group->setFlags(static_cast<uint64_t>(flagValue));
 
-	if(readXMLInteger64(p, "customFlags", int64Value))
-		group->setCustomFlags(int64Value);
+	if (readXMLInteger64(p, "customFlags", flagValue))
+		group->setCustomFlags(static_cast<uint64_t>(flagValue));
 
-	if(readXMLInteger(p, "access", intValue))
-		group->setAccess(intValue);
+	int32_t intValue = 0;
+	if (readXMLInteger(p, "access", intValue))
+		group->setAccess(static_cast<uint16_t>(intValue));
 
-	if(readXMLInteger(p, "ghostAccess", intValue))
-		group->setGhostAccess(intValue);
+	if (readXMLInteger(p, "ghostAccess", intValue))
+		group->setGhostAccess(static_cast<uint16_t>(intValue));
 	else
 		group->setGhostAccess(group->getAccess());
 
-	if(readXMLInteger(p, "violationReasons", intValue))
-		group->setViolationReasons(intValue);
+	if (readXMLInteger(p, "violationReasons", intValue))
+		group->setViolationReasons(static_cast<uint8_t>(intValue));
 
-	if(readXMLInteger(p, "nameViolationFlags", intValue))
-		group->setNameViolationFlags(intValue);
+	if (readXMLInteger(p, "nameViolationFlags", intValue))
+		group->setNameViolationFlags(static_cast<uint16_t>(intValue));
 
-	if(readXMLInteger(p, "statementViolationFlags", intValue))
-		group->setStatementViolationFlags(intValue);
+	if (readXMLInteger(p, "statementViolationFlags", intValue))
+		group->setStatementViolationFlags(static_cast<uint16_t>(intValue));
 
-	if(readXMLInteger(p, "depotLimit", intValue))
-		group->setDepotLimit(intValue);
+	if (readXMLInteger(p, "depotLimit", intValue))
+		group->setDepotLimit(static_cast<uint32_t>(intValue));
 
-	if(readXMLInteger(p, "maxVips", intValue))
-		group->setMaxVips(intValue);
+	if (readXMLInteger(p, "maxVips", intValue))
+		group->setMaxVips(static_cast<uint32_t>(intValue));
 
-	if(readXMLInteger(p, "outfit", intValue))
-		group->setOutfit(intValue);
+	if (readXMLInteger(p, "outfit", intValue))
+		group->setOutfit(static_cast<uint16_t>(intValue));
 
-	groupsMap[group->getId()] = group;
+	groupsMap[group->getId()] = group.release();
+
 	return true;
 }
 
 Group* Groups::getGroup(uint32_t groupId)
 {
-	GroupsMap::iterator it = groupsMap.find(groupId);
-	if(it != groupsMap.end())
+	auto it = groupsMap.find(groupId);
+	if (it != groupsMap.end())
+	{
 		return it->second;
+	}
 
 	std::clog << "[Warning - Groups::getGroup] Group " << groupId << " not found." << std::endl;
 	return &defGroup;
 }
 
+bool Groups::hasGroup(uint32_t groupId) const
+{
+	return groupsMap.find(groupId) != groupsMap.end();
+}
+
 int32_t Groups::getGroupId(const std::string& name)
 {
-	for(GroupsMap::iterator it = groupsMap.begin(); it != groupsMap.end(); ++it)
+	const std::string lname = asLowerCaseString(name);
+	for (const auto& kv : groupsMap)
 	{
-		if(boost::algorithm::iequals(it->second->getName(), name))
-			return it->first;
+		if (kv.second->getName() == lname)
+		{
+			return static_cast<int32_t>(kv.first);
+		}
 	}
 
+	std::clog << "[Warning - Groups::getGroupId] Group name '" << name << "' not found." << std::endl;
 	return -1;
 }
 
 uint32_t Group::getDepotLimit(bool premium) const
 {
-	if(m_depotLimit > 0)
+	if (m_depotLimit > 0)
 		return m_depotLimit;
 
-	return (premium ? g_config.getNumber(ConfigManager::DEFAULT_DEPOT_SIZE_PREMIUM)
-		: g_config.getNumber(ConfigManager::DEFAULT_DEPOT_SIZE));
+	return premium ? g_config.getNumber(ConfigManager::DEFAULT_DEPOT_SIZE_PREMIUM) : g_config.getNumber(ConfigManager::DEFAULT_DEPOT_SIZE);
 }
 
 uint32_t Group::getMaxVips(bool premium) const
 {
-	if(m_maxVips > 0)
+	if (m_maxVips > 0)
 		return m_maxVips;
 
-	return (premium ? g_config.getNumber(ConfigManager::VIPLIST_DEFAULT_PREMIUM_LIMIT) : g_config.getNumber(ConfigManager::VIPLIST_DEFAULT_LIMIT));
+	return premium ? g_config.getNumber(ConfigManager::VIPLIST_DEFAULT_PREMIUM_LIMIT)
+		: g_config.getNumber(ConfigManager::VIPLIST_DEFAULT_LIMIT);
 }

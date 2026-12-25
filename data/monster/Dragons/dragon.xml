@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dragon" nameDescription="a dragon" race="blood" experience="700" speed="180" manacost="0">
+<monster name="Dragon" nameDescription="a dragon" race="blood" experience="700" speed="221" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1000" max="1000"/>
 	<look type="34" corpse="5973"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,8 +13,11 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="80"/>
 		<flag runonhealth="300"/>
 	</flags>
 	<attacks>
@@ -43,32 +46,30 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="GROOAAARRR" yell="1"/>
 		<voice sentence="FCHHHHH" yell="1"/>
+		<voice sentence="GROOAAARRR" yell="1"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="70" chance="37500"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="37500"/><!-- gold coin -->
-		<item id="2546" countmax="12" chance="4000"/><!-- burst arrow -->
-		<item id="2672" countmax="3" chance="15500"/><!-- dragon ham -->
-		<item id="2406" chance="25000"/><!-- short sword -->
-		<item id="2398" chance="21500"/><!-- mace -->
-		<item id="2509" chance="14000"/><!-- steel shield -->
-		<item id="2455" chance="10000"/><!-- crossbow -->
-		<item id="2397" chance="5000"/><!-- longsword -->
-		<item id="2457" chance="3000"/><!-- steel helmet -->
-		<item id="2647" chance="2000"/><!-- plate legs -->
-		<item id="2413" chance="1950"/><!-- broadsword -->
-		<item id="7588" chance="1750"/><!-- strong health potion -->
-		<item id="2387" chance="1333"/><!-- double axe -->
-		<item id="2187" chance="1200"/><!-- wand of inferno -->
-		<item id="5920" chance="850"/><!-- green dragon scale -->
-		<item id="2434" chance="600"/><!-- dragon hammer -->
-		<item id="5877" chance="500"/><!-- green dragon leather -->
-		<item id="2145" chance="500"/><!-- small diamond -->
-		<item id="2516" chance="400"/><!-- dragon shield -->
-		<item id="2409" chance="400"/><!-- serpent sword -->
-		<item id="7430" chance="250"/><!-- dragonbone staff -->
-		<item id="2177" chance="150"/><!-- life crystal -->
+		<item id="2148" countmax="102" chance="89920"/><!-- gold coin -->
+		<item id="2672" countmax="2" chance="66270"/><!-- dragon ham -->
+		<item id="2509" chance="15650"/><!-- steel shield -->
+		<item id="12413" chance="9680"/><!-- dragon's tail -->
+		<item id="2455" chance="9120"/><!-- crossbow -->
+		<item id="2546" countmax="10" chance="8060"/><!-- burst arrow -->
+		<item id="2397" chance="3830"/><!-- longsword -->
+		<item id="2457" chance="3490"/><!-- steel helmet -->
+		<item id="2413" chance="2700"/><!-- broadsword -->
+		<item id="2647" chance="2029"/><!-- plate legs -->
+		<item id="2387" chance="1580"/><!-- double axe -->
+		<item id="7588" chance="1130"/><!-- strong health potion -->
+		<item id="5877" chance="1070"/><!-- green dragon leather -->
+		<item id="5920" chance="1010"/><!-- green dragon scale -->
+		<item id="2187" chance="560"/><!-- wand of inferno -->
+		<item id="2145" chance="450"/><!-- small diamond -->
+		<item id="2409" chance="230"/><!-- serpent sword -->
+		<item id="2434" chance="230"/><!-- dragon hammer -->
+		<item id="7430" chance="170"/><!-- dragonbone staff -->
+		<item id="2177" chance="170"/><!-- life crystal -->
+		<item id="2516" chance="110"/><!-- dragon shield -->
 	</loot>
 </monster>

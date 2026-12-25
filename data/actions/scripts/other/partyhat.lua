@@ -1,5 +1,5 @@
 function onUse(cid, item, fromPosition, itemEx, toPosition)
-	if(item.uid ~= getPlayerSlotItem(cid, CONST_SLOT_HEAD).uid) then
+	if item.uid ~= getPlayerSlotItem(cid, CONST_SLOT_HEAD).uid then
 		return false
 	end
 

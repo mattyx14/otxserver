@@ -1,19 +1,15 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * IOMap system: file-backed map and tile management.
+ * Handles loading and saving of game maps (OTBM/XML), including tiles, items,
+ * spawns, and houses. Ensures persistence, legacy compatibility, and integrity
+ * of world data across sessions.
+ */
+
 #include "otpch.h"
 #include "iomap.h"
 
@@ -23,7 +19,6 @@
 #include "item.h"
 #include "container.h"
 #include "depot.h"
-
 #include "teleport.h"
 #include "beds.h"
 
@@ -34,634 +29,241 @@
 extern ConfigManager g_config;
 extern Game g_game;
 
-typedef uint8_t attribute_t;
-typedef uint32_t flags_t;
+std::string IOMap::getBaseFolder(const std::string& path)
+{
+	size_t posSlash = path.find_last_of("/\\");
+	if (posSlash == std::string::npos)
+	{
+		return std::string();
+	}
 
-/*
-	OTBM_ROOTV2
-	|
-	|--- OTBM_MAP_DATA
-	|	|
-	|	|--- OTBM_TILE_AREA
-	|	|	|--- OTBM_TILE
-	|	|	|--- OTBM_TILE_SQUARE (not implemented)
-	|	|	|--- OTBM_TILE_REF (not implemented)
-	|	|	|--- OTBM_HOUSETILE
-	|	|
-	|	|--- OTBM_SPAWNS (not implemented)
-	|	|	|--- OTBM_SPAWN_AREA (not implemented)
-	|	|	|--- OTBM_MONSTER (not implemented)
-	|	|
-	|	|--- OTBM_TOWNS
-	|	|	|--- OTBM_TOWN
-	|	|
-	|	|--- OTBM_WAYPOINTS
-	|		|--- OTBM_WAYPOINT
-	|
-	|--- OTBM_ITEM_DEF (not implemented)
-*/
+	return path.substr(0, posSlash + 1);
+}
+
+uint32_t IOMap::mapTileFlags(uint32_t srcFlags, House* house, uint16_t px, uint16_t py, uint16_t pz)
+{
+	uint32_t flags = 0;
+
+	if ((srcFlags & TILESTATE_PROTECTIONZONE) == TILESTATE_PROTECTIONZONE)
+	{
+		flags |= TILESTATE_PROTECTIONZONE;
+	}
+	else if ((srcFlags & TILESTATE_OPTIONALZONE) == TILESTATE_OPTIONALZONE)
+	{
+		flags |= TILESTATE_OPTIONALZONE;
+	}
+	else if ((srcFlags & TILESTATE_HARDCOREZONE) == TILESTATE_HARDCOREZONE)
+	{
+		flags |= TILESTATE_HARDCOREZONE;
+	}
+
+	if ((srcFlags & TILESTATE_NOLOGOUT) == TILESTATE_NOLOGOUT)
+	{
+		flags |= TILESTATE_NOLOGOUT;
+	}
+
+	if ((srcFlags & TILESTATE_REFRESH) == TILESTATE_REFRESH)
+	{
+		if (house)
+		{
+			std::clog << "[x:" << px << ", y:" << py << ", z:" << pz << "] House tile flagged as refreshing!" << std::endl;
+		}
+
+		flags |= TILESTATE_REFRESH;
+	}
+
+	return flags;
+}
 
 Tile* IOMap::createTile(Item*& ground, Item* item, uint16_t px, uint16_t py, uint16_t pz)
 {
-	Tile* tile = NULL;
-	if(ground)
-	{
-		if((item && item->isBlocking(NULL)) || ground->isBlocking(NULL)) //tile is blocking with possibly some decoration, should be static
-			tile = new StaticTile(px, py, pz);
-		else //tile is not blocking with possibly multiple items, use dynamic
-			tile = new DynamicTile(px, py, pz);
+	std::unique_ptr<Tile> tile;
 
-		tile->__internalAddThing(ground);
-		if(ground->getDecaying() != DECAYING_TRUE)
+	if (ground)
+	{
+		if ((item && item->isBlocking(nullptr)) || ground->isBlocking(nullptr))
 		{
-			ground->__startDecaying();
-			ground->setLoadedFromMap(true);
+			tile = std::make_unique<StaticTile>(px, py, pz);
+		}
+		else
+		{
+			tile = std::make_unique<DynamicTile>(px, py, pz);
 		}
 
-		ground = NULL;
-	}
-	else //no ground on this tile, so it will always block
-		tile = new StaticTile(px, py, pz);
+		tile->__internalAddThing(ground);
+		if (ground->getDecaying() != DECAYING_TRUE)
+			ground->__startDecaying();
 
-	return tile;
+		ground->setLoadedFromMap(true);
+		ground = nullptr;
+	}
+	else
+	{
+		tile = std::make_unique<StaticTile>(px, py, pz);
+	}
+
+	return tile.release();
+}
+
+void IOMap::placeItemOnTileOrGround(Item* item, Tile*& tile, Item*& ground, House* house, uint16_t px, uint16_t py, uint16_t pz)
+{
+	if (house && item->isMovable())
+	{
+		std::clog << "[Warning - IOMap::loadMap] Movable item in house: " << house->getId() << ", item type: " << item->getID()
+			<< ", at position " << px << "/" << py << "/" << pz << std::endl;
+		delete item;
+		return;
+	}
+
+	if (tile)
+	{
+		tile->__internalAddThing(item);
+		if (item->getDecaying() != DECAYING_TRUE)
+			item->__startDecaying();
+
+		item->setLoadedFromMap(true);
+		return;
+	}
+
+	if (item->isGroundTile())
+	{
+		if (ground)
+		{
+			delete ground;
+		}
+
+		ground = item;
+		return;
+	}
+
+	std::unique_ptr<Tile> newTile(IOMap::createTile(ground, item, px, py, pz));
+	tile = newTile.release();
+	tile->__internalAddThing(item);
+	if (item->getDecaying() != DECAYING_TRUE)
+		item->__startDecaying();
+
+	item->setLoadedFromMap(true);
 }
 
 bool IOMap::loadMap(Map* map, const std::string& identifier)
 {
 	FileLoader f;
-	if(!f.openFile(identifier.c_str(), "OTBM", false, true))
+	if (!f.openFile(identifier.c_str(), "OTBM", false, true))
 	{
-		std::ostringstream ss;
-		ss << "Could not open the file " << identifier << ".";
-		setLastErrorString(ss.str());
+		setLastErrorString("Could not open the file " + identifier + ".");
 		return false;
 	}
 
 	uint32_t type = 0;
-	NODE root = f.getChildNode((NODE)NULL, type);
+	NODE root = f.getChildNode(static_cast<NODE>(nullptr), type);
+	if (root == NO_NODE)
+	{
+		setLastErrorString("Could not get root node.");
+		return false;
+	}
 
 	PropStream propStream;
-	if(!f.getProps(root, propStream))
+	if (!f.getProps(root, propStream))
 	{
 		setLastErrorString("Could not read root property.");
 		return false;
 	}
 
 	OTBM_root_header* rootHeader;
-	if(!propStream.getStruct(rootHeader))
+	if (!propStream.getStruct(rootHeader))
 	{
 		setLastErrorString("Could not read header.");
 		return false;
 	}
 
 	uint32_t headerVersion = rootHeader->version;
-	if(headerVersion <= 0)
+	if (headerVersion <= 0)
 	{
-		//In otbm version 1 the count variable after splashes/fluidcontainers and stackables
-		//are saved as attributes instead, this solves alot of problems with items
-		//that is changed (stackable/charges/fluidcontainer/splash) during an update.
-		setLastErrorString("This map needs to be upgraded by using the latest map editor version to be able to load correctly.");
+		setLastErrorString("This map needs to be upgraded by using the latest map editor version.");
 		return false;
 	}
 
-	if(headerVersion > 3)
+	if (headerVersion > 3)
 	{
 		setLastErrorString("Unknown OTBM version detected.");
 		return false;
 	}
 
 	uint32_t headerMajorItems = rootHeader->majorVersionItems;
-	if(headerMajorItems < 3)
+	if (headerMajorItems < 3)
 	{
-		setLastErrorString("This map needs to be upgraded by using the latest map editor version to be able to load correctly.");
+		setLastErrorString("This map needs to be upgraded by using the latest map editor version.");
 		return false;
 	}
 
-	if(headerMajorItems > (uint32_t)Items::dwMajorVersion)
+	if (headerMajorItems > static_cast<uint32_t>(Items::dwMajorVersion))
 	{
-		setLastErrorString("The map was saved with a different items.otb version, an upgraded items.otb is required.");
+		setLastErrorString("The map was saved with a different items.otb version.");
 		return false;
 	}
 
 	uint32_t headerMinorItems = rootHeader->minorVersionItems;
-	if(headerMinorItems < CLIENT_VERSION_810)
+	if (headerMinorItems < CLIENT_VERSION_810)
 	{
 		setLastErrorString("This map needs an updated items.otb.");
 		return false;
 	}
 
-	if(headerMinorItems > (uint32_t)Items::dwMinorVersion)
+	if (headerMinorItems > static_cast<uint32_t>(Items::dwMinorVersion))
+	{
 		setLastErrorString("This map needs an updated items.otb.");
+	}
 
-	std::clog << ">>> Map size: " << rootHeader->width << "x" << rootHeader->height << "." << std::endl;
+	std::clog << "[MAP] Size: " << rootHeader->width << "x" << rootHeader->height << "\n";
 	map->mapWidth = rootHeader->width;
 	map->mapHeight = rootHeader->height;
 
 	NODE nodeMap = f.getChildNode(root, type);
-	if(type != OTBM_MAP_DATA)
+	if (type != OTBM_MAP_DATA || nodeMap == NO_NODE)
 	{
 		setLastErrorString("Could not read data node.");
 		return false;
 	}
 
-	if(!f.getProps(nodeMap, propStream))
+	if (!parseMapDataAttributes(f, nodeMap, *map, identifier))
 	{
-		setLastErrorString("Could not read map data attributes.");
 		return false;
 	}
 
-	std::string tmp;
-	uint8_t attribute;
-	while(propStream.getByte(attribute))
+	for (const auto& desc : map->descriptions)
 	{
-		switch(attribute)
-		{
-			case OTBM_ATTR_DESCRIPTION:
-			{
-				if(!propStream.getString(tmp))
-				{
-					setLastErrorString("Invalid description tag.");
-					return false;
-				}
-
-				map->descriptions.push_back(tmp);
-				break;
-			}
-			case OTBM_ATTR_EXT_SPAWN_FILE:
-			{
-				if(!propStream.getString(tmp))
-				{
-					setLastErrorString("Invalid spawnfile tag.");
-					return false;
-				}
-
-				map->spawnfile = identifier.substr(0, identifier.rfind('/') + 1);
-				map->spawnfile += tmp;
-				break;
-			}
-			case OTBM_ATTR_EXT_HOUSE_FILE:
-			{
-				if(!propStream.getString(tmp))
-				{
-					setLastErrorString("Invalid housefile tag.");
-					return false;
-				}
-
-				map->housefile = identifier.substr(0, identifier.rfind('/') + 1);
-				map->housefile += tmp;
-				break;
-			}
-			default:
-			{
-				setLastErrorString("Unknown header node.");
-				return false;
-			}
-		}
+		std::clog << "[MAP] Description: \"" << desc << "\"\n";
 	}
 
-	std::clog << ">>> Map descriptions:";
-	for(StringVec::iterator it = map->descriptions.begin(); it != map->descriptions.end(); ++it)
-		std::clog << " - \"" << (*it) << "\"";
-
-#ifdef __GROUND_CACHE__
-	typedef std::map<uint16_t, std::pair<Item*, int32_t> > CacheMap;
-	CacheMap groundCache;
-
-#endif
 	NODE nodeMapData = f.getChildNode(nodeMap, type);
-	while(nodeMapData != NO_NODE)
+
+	while (nodeMapData != NO_NODE)
 	{
-		if(f.getError() != ERROR_NONE)
+		if (f.getError() != ERROR_NONE)
 		{
 			setLastErrorString("Invalid map node.");
 			return false;
 		}
 
-		if(type == OTBM_TILE_AREA)
+		if (type == OTBM_TILE_AREA)
 		{
-			if(!f.getProps(nodeMapData, propStream))
+			if (!parseTileArea(f, nodeMapData, *map, headerVersion))
 			{
-				setLastErrorString("Invalid map node.");
 				return false;
 			}
-
-			OTBM_Destination_coords* areaCoord;
-			if(!propStream.getStruct(areaCoord))
+		}
+		else if (type == OTBM_TOWNS)
+		{
+			if (!parseTowns(f, nodeMapData, *map))
 			{
-				setLastErrorString("Invalid map node.");
 				return false;
 			}
-
-			int32_t baseX = areaCoord->_x, baseY = areaCoord->_y, baseZ = areaCoord->_z;
-			NODE nodeTile = f.getChildNode(nodeMapData, type);
-			while(nodeTile != NO_NODE)
-			{
-				if(f.getError() != ERROR_NONE)
-				{
-					setLastErrorString("Could not read node data.");
-					return false;
-				}
-
-				if(type == OTBM_TILE || type == OTBM_HOUSETILE)
-				{
-					if(!f.getProps(nodeTile, propStream))
-					{
-						setLastErrorString("Could not read node data.");
-						return false;
-					}
-
-					OTBM_Tile_coords* tileCoord;
-					if(!propStream.getStruct(tileCoord))
-					{
-						setLastErrorString("Could not read tile position.");
-						return false;
-					}
-
-					Tile* tile = NULL;
-					Item* ground = NULL;
-					uint32_t flags = 0;
-
-					uint16_t px = baseX + tileCoord->_x, py = baseY + tileCoord->_y, pz = baseZ;
-					House* house = NULL;
-					if(type == OTBM_HOUSETILE)
-					{
-						uint32_t houseId;
-						if(!propStream.getLong(houseId))
-						{
-							std::ostringstream ss;
-							ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Could not read house id.";
-
-							setLastErrorString(ss.str());
-							return false;
-						}
-
-						house = Houses::getInstance()->getHouse(houseId, true);
-						if(!house)
-						{
-							std::ostringstream ss;
-							ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Could not create house id: " << houseId;
-
-							setLastErrorString(ss.str());
-							return false;
-						}
-
-						tile = new HouseTile(px, py, pz, house);
-						house->addTile(static_cast<HouseTile*>(tile));
-					}
-
-					//read tile attributes
-					uint8_t attribute = 0;
-					while(propStream.getByte(attribute))
-					{
-						switch(attribute)
-						{
-							case OTBM_ATTR_TILE_FLAGS:
-							{
-								uint32_t _flags;
-								if(!propStream.getLong(_flags))
-								{
-									std::ostringstream ss;
-									ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Failed to read tile flags.";
-
-									setLastErrorString(ss.str());
-									return false;
-								}
-
-								if((_flags & TILESTATE_PROTECTIONZONE) == TILESTATE_PROTECTIONZONE)
-									flags |= TILESTATE_PROTECTIONZONE;
-								else if((_flags & TILESTATE_OPTIONALZONE) == TILESTATE_OPTIONALZONE)
-									flags |= TILESTATE_OPTIONALZONE;
-								else if((_flags & TILESTATE_HARDCOREZONE) == TILESTATE_HARDCOREZONE)
-									flags |= TILESTATE_HARDCOREZONE;
-
-								if((_flags & TILESTATE_NOLOGOUT) == TILESTATE_NOLOGOUT)
-									flags |= TILESTATE_NOLOGOUT;
-
-								if((_flags & TILESTATE_REFRESH) == TILESTATE_REFRESH)
-								{
-									if(house)
-										std::clog << "[x:" << px << ", y:" << py << ", z:" << pz << "] House tile flagged as refreshing!";
-
-									flags |= TILESTATE_REFRESH;
-								}
-
-								break;
-							}
-
-							case OTBM_ATTR_ITEM:
-							{
-								Item* item = Item::CreateItem(propStream);
-								if(!item)
-								{
-									std::ostringstream ss;
-									ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Failed to create item.";
-
-									setLastErrorString(ss.str());
-									return false;
-								}
-
-								if(item->getItemCount() <= 0)
-									item->setItemCount(1);
-
-								if(house && item->isMovable())
-								{
-									std::clog << "[Warning - IOMap::loadMap] Movable item in house: " << house->getId()
-										<< ", item type: " << item->getID() << ", at position " << px << "/" << py << "/"
-										<< pz << std::endl;
-
-									delete item;
-									item = NULL;
-								}
-								else if(tile)
-								{
-									tile->__internalAddThing(item);
-									if(item->getDecaying() != DECAYING_TRUE)
-									{
-										item->__startDecaying();
-										item->setLoadedFromMap(true);
-									}
-								}
-								else if(item->isGroundTile())
-								{
-									if(ground)
-									{
-#ifdef __GROUND_CACHE__
-										CacheMap::iterator it = groundCache.find(ground->getID());
-										bool erase = it == groundCache.end();
-										if(!erase)
-										{
-											it->second.second--;
-											erase = it->second.second < 1;
-											if(erase)
-												groundCache.erase(it);
-										}
-
-										if(erase)
-#endif
-											delete ground;
-									}
-
-#ifdef __GROUND_CACHE__
-									const ItemType& tit = Item::items[item->getID()];
-									if(!(tit.magicEffect != MAGIC_EFFECT_NONE || !tit.walkStack || tit.transformUseTo != 0 || tit.cache ||
-										item->floorChange() || item->canDecay() || item->getActionId() > 0 || item->getUniqueId() > 0))
-									{
-										CacheMap::iterator it = groundCache.find(item->getID());
-										if(it != groundCache.end())
-										{
-											delete item;
-											item = it->second.first;
-											it->second.second++;
-										}
-										else
-											groundCache[item->getID()] = std::make_pair(item, 1);
-									}
-
-#endif
-									ground = item;
-								}
-								else
-								{
-									tile = createTile(ground, item, px, py, pz);
-									tile->__internalAddThing(item);
-									if(item->getDecaying() != DECAYING_TRUE)
-									{
-										item->__startDecaying();
-										item->setLoadedFromMap(true);
-									}
-								}
-
-								break;
-							}
-
-							default:
-							{
-								std::ostringstream ss;
-								ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Unknown tile attribute.";
-
-								setLastErrorString(ss.str());
-								return false;
-							}
-						}
-					}
-
-					NODE nodeItem = f.getChildNode(nodeTile, type);
-					while(nodeItem)
-					{
-						if(type == OTBM_ITEM)
-						{
-							PropStream propStream;
-							f.getProps(nodeItem, propStream);
-
-							Item* item = Item::CreateItem(propStream);
-							if(!item)
-							{
-								std::ostringstream ss;
-								ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Failed to create item.";
-
-								setLastErrorString(ss.str());
-								return false;
-							}
-
-							if(item->unserializeItemNode(f, nodeItem, propStream))
-							{
-								if(item->getItemCount() <= 0)
-									item->setItemCount(1);
-
-								if(house && item->isMovable())
-								{
-									std::clog << "[Warning - IOMap::loadMap] Movable item in house: "
-										<< house->getId() << ", item type: " << item->getID()
-										<< ", pos " << px << "/" << py << "/" << pz << std::endl;
-
-									delete item;
-									item = NULL;
-								}
-								else if(tile)
-								{
-									tile->__internalAddThing(item);
-									if(item->getDecaying() != DECAYING_TRUE)
-									{
-										item->__startDecaying();
-										item->setLoadedFromMap(true);
-									}
-								}
-								else if(item->isGroundTile())
-								{
-									if(ground)
-									{
-#ifdef __GROUND_CACHE__
-										CacheMap::iterator it = groundCache.find(ground->getID());
-										bool erase = it == groundCache.end();
-										if(!erase)
-										{
-											it->second.second--;
-											erase = it->second.second < 1;
-											if(erase)
-												groundCache.erase(it);
-										}
-
-										if(erase)
-#endif
-											delete ground;
-									}
-
-#ifdef __GROUND_CACHE__
-									const ItemType& tit = Item::items[item->getID()];
-									if(!(tit.magicEffect != MAGIC_EFFECT_NONE || !tit.walkStack || tit.transformUseTo != 0 || tit.cache ||
-										item->floorChange() || item->canDecay() || item->getActionId() > 0 || item->getUniqueId() > 0))
-									{
-										CacheMap::iterator it = groundCache.find(item->getID());
-										if(it != groundCache.end())
-										{
-											delete item;
-											item = it->second.first;
-											it->second.second++;
-										}
-										else
-											groundCache[item->getID()] = std::make_pair(item, 1);
-									}
-
-#endif
-									ground = item;
-								}
-								else
-								{
-									tile = createTile(ground, item, px, py, pz);
-									tile->__internalAddThing(item);
-									if(item->getDecaying() != DECAYING_TRUE)
-									{
-										item->__startDecaying();
-										item->setLoadedFromMap(true);
-									}
-								}
-							}
-							else
-							{
-								std::ostringstream ss;
-								ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Failed to load item " << item->getID() << ".";
-								setLastErrorString(ss.str());
-
-								delete item;
-								item = NULL;
-								return false;
-							}
-						}
-						else
-						{
-							std::ostringstream ss;
-							ss << "[x:" << px << ", y:" << py << ", z:" << pz << "] Unknown node type.";
-							setLastErrorString(ss.str());
-						}
-
-						nodeItem = f.getNextNode(nodeItem, type);
-					}
-
-					if(!tile)
-						tile = createTile(ground, NULL, px, py, pz);
-
-					tile->setFlag((tileflags_t)flags);
-					map->setTile(px, py, pz, tile);
-				}
-				else
-				{
-					setLastErrorString("Unknown tile node.");
-					return false;
-				}
-
-				nodeTile = f.getNextNode(nodeTile, type);
-			}
 		}
-		else if(type == OTBM_TOWNS)
+		else if (type == OTBM_WAYPOINTS && headerVersion > 1)
 		{
-			NODE nodeTown = f.getChildNode(nodeMapData, type);
-			while(nodeTown != NO_NODE)
+			if (!parseWaypoints(f, nodeMapData, *map, headerVersion))
 			{
-				if(type == OTBM_TOWN)
-				{
-					if(!f.getProps(nodeTown, propStream))
-					{
-						setLastErrorString("Could not read town data.");
-						return false;
-					}
-
-					uint32_t townId = 0;
-					if(!propStream.getLong(townId))
-					{
-						setLastErrorString("Could not read town id.");
-						return false;
-					}
-
-					Town* town = Towns::getInstance()->getTown(townId);
-					if(!town)
-					{
-						town = new Town(townId);
-						Towns::getInstance()->addTown(townId, town);
-					}
-
-					std::string townName;
-					if(!propStream.getString(townName))
-					{
-						setLastErrorString("Could not read town name.");
-						return false;
-					}
-
-					town->setName(townName);
-					OTBM_Destination_coords *townCoords;
-					if(!propStream.getStruct(townCoords))
-					{
-						setLastErrorString("Could not read town coordinates.");
-						return false;
-					}
-
-					town->setPosition(Position(townCoords->_x, townCoords->_y, townCoords->_z));
-				}
-				else
-				{
-					setLastErrorString("Unknown town node.");
-					return false;
-				}
-
-				nodeTown = f.getNextNode(nodeTown, type);
-			}
-		}
-		else if(type == OTBM_WAYPOINTS && headerVersion > 1)
-		{
-			NODE nodeWaypoint = f.getChildNode(nodeMapData, type);
-			while(nodeWaypoint != NO_NODE)
-			{
-				if(type == OTBM_WAYPOINT)
-				{
-					if(!f.getProps(nodeWaypoint, propStream))
-					{
-						setLastErrorString("Could not read waypoint data.");
-						return false;
-					}
-
-					std::string name;
-					if(!propStream.getString(name))
-					{
-						setLastErrorString("Could not read waypoint name.");
-						return false;
-					}
-
-					OTBM_Destination_coords* waypoint_coords;
-					if(!propStream.getStruct(waypoint_coords))
-					{
-						setLastErrorString("Could not read waypoint coordinates.");
-						return false;
-					}
-
-					map->waypoints.addWaypoint(WaypointPtr(new Waypoint(name,
-						Position(waypoint_coords->_x, waypoint_coords->_y, waypoint_coords->_z))));
-				}
-				else
-				{
-					setLastErrorString("Unknown waypoint node.");
-					return false;
-				}
-
-				nodeWaypoint = f.getNextNode(nodeWaypoint, type);
+				return false;
 			}
 		}
 		else
@@ -673,30 +275,386 @@ bool IOMap::loadMap(Map* map, const std::string& identifier)
 		nodeMapData = f.getNextNode(nodeMapData, type);
 	}
 
-#ifdef __GROUND_CACHE__
-	for(CacheMap::iterator it = groundCache.begin(); it != groundCache.end(); ++it)
+	return true;
+}
+
+bool IOMap::parseMapDataAttributes(FileLoader& f, NODE nodeMap, Map& map, const std::string& identifier)
+{
+	PropStream propStream;
+	if (!f.getProps(nodeMap, propStream))
 	{
-		//it->second.first->setParent(NULL);
-		g_game.grounds[it->second.first] = it->second.second;
+		setLastErrorString("Could not read map data attributes.");
+		return false;
 	}
 
-	groundCache.clear();
-#endif
+	std::string tmp;
+	uint8_t attribute;
+	while (propStream.getByte(attribute))
+	{
+		switch (attribute)
+		{
+			case OTBM_ATTR_DESCRIPTION:
+				if (!propStream.getString(tmp))
+				{
+					setLastErrorString("Invalid description tag.");
+					return false;
+				}
+
+				map.descriptions.push_back(tmp);
+				break;
+
+			case OTBM_ATTR_EXT_SPAWN_FILE:
+				if (!propStream.getString(tmp))
+				{
+					setLastErrorString("Invalid spawnfile tag.");
+					return false;
+				}
+
+				map.spawnfile = getBaseFolder(identifier) + tmp;
+				break;
+
+			case OTBM_ATTR_EXT_HOUSE_FILE:
+				if (!propStream.getString(tmp))
+				{
+					setLastErrorString("Invalid housefile tag.");
+					return false;
+				}
+
+				map.housefile = getBaseFolder(identifier) + tmp;
+				break;
+
+			default:
+				setLastErrorString("Unknown header node.");
+				return false;
+		}
+	}
+
+	return true;
+}
+
+bool IOMap::parseTileArea(FileLoader& f, NODE nodeMapData, Map& map, uint32_t)
+{
+	PropStream propStream;
+	if (!f.getProps(nodeMapData, propStream))
+	{
+		setLastErrorString("Invalid map node.");
+		return false;
+	}
+
+	OTBM_Destination_coords* areaCoord;
+	if (!propStream.getStruct(areaCoord))
+	{
+		setLastErrorString("Invalid map node.");
+		return false;
+	}
+
+	int32_t baseX = areaCoord->_x;
+	int32_t baseY = areaCoord->_y;
+	int32_t baseZ = areaCoord->_z;
+
+	uint32_t type = 0;
+	NODE nodeTile = f.getChildNode(nodeMapData, type);
+	while (nodeTile != NO_NODE)
+	{
+		if (f.getError() != ERROR_NONE)
+		{
+			setLastErrorString("Could not read node data.");
+			return false;
+		}
+
+		if (type == OTBM_TILE || type == OTBM_HOUSETILE)
+		{
+			if (!f.getProps(nodeTile, propStream))
+			{
+				setLastErrorString("Could not read node data.");
+				return false;
+			}
+
+			OTBM_Tile_coords* tileCoord;
+			if (!propStream.getStruct(tileCoord))
+			{
+				setLastErrorString("Could not read tile position.");
+				return false;
+			}
+
+			Tile* tile = nullptr;
+			Item* ground = nullptr;
+			uint32_t rawFlags = 0;
+
+			uint16_t px = baseX + tileCoord->_x;
+			uint16_t py = baseY + tileCoord->_y;
+			uint16_t pz = baseZ;
+
+			House* house = nullptr;
+			if (type == OTBM_HOUSETILE)
+			{
+				uint32_t houseId;
+				if (!propStream.getLong(houseId))
+				{
+					setLastErrorString("Could not read house id.");
+					return false;
+				}
+
+				house = Houses::getInstance()->getHouse(houseId, true);
+				if (!house)
+				{
+					setLastErrorString("Could not create house id: " + std::to_string(houseId));
+					return false;
+				}
+
+				tile = new HouseTile(px, py, pz, house);
+				house->addTile(static_cast<HouseTile*>(tile));
+			}
+
+			uint8_t attribute = 0;
+			while (propStream.getByte(attribute))
+			{
+				switch (attribute)
+				{
+					case OTBM_ATTR_TILE_FLAGS:
+					{
+						uint32_t _flags;
+						if (!propStream.getLong(_flags))
+						{
+							setLastErrorString("Failed to read tile flags.");
+							return false;
+						}
+
+						rawFlags = _flags;
+						break;
+					}
+
+					case OTBM_ATTR_ITEM:
+					{
+						Item* item = Item::CreateItem(propStream);
+						if (!item)
+						{
+							setLastErrorString("Failed to create inline item.");
+							return false;
+						}
+
+						if (item->getItemCount() <= 0)
+						{
+							item->setItemCount(1);
+						}
+
+						placeItemOnTileOrGround(item, tile, ground, house, px, py, pz);
+						break;
+					}
+
+					default:
+						std::clog << "[Warning] Unknown tile attribute at " << px << "/" << py << "/" << pz << std::endl;
+						break;
+				}
+			}
+
+			NODE nodeItem = f.getChildNode(nodeTile, type);
+			while (nodeItem)
+			{
+				if (type == OTBM_ITEM)
+				{
+					PropStream itemStream;
+					f.getProps(nodeItem, itemStream);
+
+					Item* item = Item::CreateItem(itemStream);
+					if (!item)
+					{
+						setLastErrorString("Failed to create item from node.");
+						return false;
+					}
+
+					if (item->unserializeItemNode(f, nodeItem, itemStream))
+					{
+						if (item->getItemCount() <= 0)
+						{
+							item->setItemCount(1);
+						}
+
+						placeItemOnTileOrGround(item, tile, ground, house, px, py, pz);
+					}
+					else
+					{
+						setLastErrorString("Failed to unserialize item " + std::to_string(item->getID()));
+						delete item;
+						return false;
+					}
+				}
+
+				nodeItem = f.getNextNode(nodeItem, type);
+			}
+
+			if (!tile)
+			{
+				tile = createTile(ground, nullptr, px, py, pz);
+			}
+
+			tile->setFlag(static_cast<tileflags_t>(mapTileFlags(rawFlags, house, px, py, pz)));
+			map.setTile(px, py, pz, tile);
+		}
+		else
+		{
+			setLastErrorString("Unknown tile node.");
+			return false;
+		}
+
+		nodeTile = f.getNextNode(nodeTile, type);
+	}
+
+	return true;
+}
+
+bool IOMap::parseTowns(FileLoader& f, NODE nodeMapData, Map&)
+{
+	PropStream propStream;
+	uint32_t type = 0;
+	NODE nodeTown = f.getChildNode(nodeMapData, type);
+	while (nodeTown != NO_NODE)
+	{
+		if (type == OTBM_TOWN)
+		{
+			if (!f.getProps(nodeTown, propStream))
+			{
+				setLastErrorString("Could not read town data.");
+				return false;
+			}
+
+			uint32_t townId = 0;
+			if (!propStream.getLong(townId))
+			{
+				setLastErrorString("Could not read town id.");
+				return false;
+			}
+
+			Town* town = Towns::getInstance()->getTown(townId);
+			if (!town)
+			{
+				town = new Town(townId);
+				Towns::getInstance()->addTown(townId, town);
+			}
+
+			std::string townName;
+			if (!propStream.getString(townName))
+			{
+				setLastErrorString("Could not read town name.");
+				return false;
+			}
+
+			town->setName(townName);
+
+			OTBM_Destination_coords* townCoords;
+			if (!propStream.getStruct(townCoords))
+			{
+				setLastErrorString("Could not read town coordinates.");
+				return false;
+			}
+
+			town->setPosition(Position(townCoords->_x, townCoords->_y, townCoords->_z));
+		}
+		else
+		{
+			std::clog << "[Warning] Unknown town node ignored." << std::endl;
+		}
+
+		nodeTown = f.getNextNode(nodeTown, type);
+	}
+
+	return true;
+}
+
+bool IOMap::parseWaypoints(FileLoader& f, NODE nodeMapData, Map& map, uint32_t headerVersion)
+{
+	if (headerVersion <= 1)
+	{
+		return true;
+	}
+
+	PropStream propStream;
+	uint32_t type = 0;
+	NODE nodeWaypoint = f.getChildNode(nodeMapData, type);
+	while (nodeWaypoint != NO_NODE)
+	{
+		if (type == OTBM_WAYPOINT)
+		{
+			if (!f.getProps(nodeWaypoint, propStream))
+			{
+				setLastErrorString("Could not read waypoint data.");
+				return false;
+			}
+
+			std::string name;
+			if (!propStream.getString(name))
+			{
+				setLastErrorString("Could not read waypoint name.");
+				return false;
+			}
+
+			OTBM_Destination_coords* waypointCoords;
+			if (!propStream.getStruct(waypointCoords))
+			{
+				setLastErrorString("Could not read waypoint coordinates.");
+				return false;
+			}
+
+			map.waypoints.addWaypoint(
+				WaypointPtr(new Waypoint(name, Position(waypointCoords->_x, waypointCoords->_y, waypointCoords->_z))));
+		}
+		else
+		{
+			std::clog << "[Warning] Unknown waypoint node ignored." << std::endl;
+		}
+
+		nodeWaypoint = f.getNextNode(nodeWaypoint, type);
+	}
+
 	return true;
 }
 
 bool IOMap::loadSpawns(Map* map)
 {
-	if(map->spawnfile.empty())
-		map->spawnfile =  g_config.getString(ConfigManager::MAP_NAME) + "-spawn.xml";
+	if (map->spawnfile.empty())
+	{
+		map->spawnfile = g_config.getString(ConfigManager::MAP_NAME) + "-spawn.xml";
+	}
 
-	return Spawns::getInstance()->loadFromXml(map->spawnfile);
+	std::ifstream checkFile(map->spawnfile);
+	if (!checkFile.good())
+	{
+		setLastErrorString("Spawn file not found: " + map->spawnfile);
+		std::clog << "[Error] Spawn file not found: " << map->spawnfile << std::endl;
+		return false;
+	}
+
+	bool ok = Spawns::getInstance()->loadFromXml(map->spawnfile);
+	if (!ok)
+	{
+		setLastErrorString("Failed to load spawns from: " + map->spawnfile);
+		std::clog << "[Error] Spawns::loadFromXml failed for: " << map->spawnfile << std::endl;
+	}
+
+	return ok;
 }
 
 bool IOMap::loadHouses(Map* map)
 {
-	if(map->housefile.empty())
+	if (map->housefile.empty())
+	{
 		map->housefile = g_config.getString(ConfigManager::MAP_NAME) + "-house.xml";
+	}
 
-	return Houses::getInstance()->loadFromXml(map->housefile);
+	std::ifstream checkFile(map->housefile);
+	if (!checkFile.good())
+	{
+		setLastErrorString("House file not found: " + map->housefile);
+		std::clog << "[Error] House file not found: " << map->housefile << std::endl;
+		return false;
+	}
+
+	bool ok = Houses::getInstance()->loadFromXml(map->housefile);
+	if (!ok)
+	{
+		setLastErrorString("Failed to load houses from: " + map->housefile);
+		std::clog << "[Error] Houses::loadFromXml failed for: " << map->housefile << std::endl;
+	}
+
+	return ok;
 }

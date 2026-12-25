@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Demodras" nameDescription="demodras" race="blood" experience="4000" speed="230" manacost="0">
+<monster name="Demodras" nameDescription="demodras" race="blood" experience="6000" speed="458" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="firefield"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="4500" max="4500"/>
 	<look type="204" corpse="5984"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="300"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" min="-160" max="-600"/>
@@ -30,7 +34,7 @@
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 	</attacks>
-	<defenses armor="35" defense="25">
+	<defenses armor="45" defense="25">
 		<defense name="healing" interval="1000" chance="25" min="400" max="700">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -47,7 +51,7 @@
 		<summon name="Dragon" interval="1000" chance="17" max="2"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="I WILL SET THE WORLD IN FIRE!" yell="1"/>
+		<voice sentence="I WILL SET THE WORLD ON FIRE!" yell="1"/>
 		<voice sentence="I WILL PROTECT MY BROOD!" yell="1"/>
 	</voices>
 	<loot>
@@ -71,4 +75,5 @@
 		<item id="5882" countmax="1" chance="5000"/><!-- red dragon scale -->
 		<item id="5919" chance="100000"/><!-- dragon claw -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 3035, 5919, 3732, 3029, 238, 7365, 3061, 3450, 3051, 239, 3386, 3583, 5948, 2842, 2903, 3280; existing OTX loot retained where not matched. -->
 </monster>

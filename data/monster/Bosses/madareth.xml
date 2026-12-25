@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Madareth" nameDescription="madareth" race="fire" experience="10000" speed="380" manacost="0">
-	<health now="55000" max="55000"/>
+<monster name="Madareth" nameDescription="madareth" race="fire" experience="10000" speed="396" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #4 name="combat" type="COMBAT_MANADRAIN"; attacks #5 name="combat" type="COMBAT_MANADRAIN"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="75000" max="75000"/>
 	<look type="12" head="77" body="116" legs="82" feet="79" corpse="6068"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -15,9 +15,24 @@
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="85"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="1200"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
-	<attacks/>
+	<attacks>
+		<attack name="melee" interval="2000" min="0" max="-2000"/>
+		<attack name="energy" interval="2000" chance="15" radius="4" target="1" min="-180" max="-660">
+			<attribute key="areaEffect" value="purpleenergy"/>
+		</attack>
+		<attack name="manadrain" interval="2000" chance="20" radius="4" target="1" min="0" max="-200">
+			<attribute key="areaEffect" value="redshimmer"/>
+		</attack>
+		<attack name="manadrain" interval="2000" chance="5" radius="5" target="1" min="0" max="-250">
+			<attribute key="areaEffect" value="redshimmer"/>
+		</attack>
+	</attacks>
 	<defenses armor="48" defense="46"/>
 	<elements>
 		<element icePercent="15"/>
@@ -28,8 +43,11 @@
 		<immunity fire="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="3000" chance="5">
-		<voice sentence="I am going to play with yourself!" yell="1"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="I am going to play with yourself!"/>
+		<voice sentence="Feel my wrath!"/>
+		<voice sentence="No one matches my battle prowess!"/>
+		<voice sentence="You will all die!"/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="100" chance="100000"/><!-- gold coin -->
@@ -37,5 +55,23 @@
 		<item id="2214" chance="8000"/><!-- ring of healing -->
 		<item id="2520" chance="7650"/><!-- demon shield -->
 		<item id="2145" chance="5800"/><!-- small amethyst -->
+		<item id="9813" chance="59000"/><!-- slightly rusted legs -->
+		<item id="9810" chance="40000"/><!-- slightly rusted armor -->
+		<item id="7443" chance="33000"/><!-- bullseye potion -->
+		<item id="7591" chance="30000"/><!-- great health potion -->
+		<item id="8472" chance="30000"/><!-- great spirit potion -->
+		<item id="7440" chance="28000"/><!-- mastermind potion -->
+		<item id="7439" chance="23000"/><!-- berserk potion -->
+		<item id="7590" chance="21000"/><!-- great mana potion -->
+		<item id="8473" chance="16000"/><!-- ultimate health potion -->
+		<item id="6500" chance="14000"/><!-- demonic essence -->
+		<item id="3953" chance="14000"/><!-- war drum -->
+		<item id="2079" chance="7000"/><!-- war horn -->
+		<item id="3952" chance="4700"/><!-- didgeridoo -->
+		<item id="2152" countmax="26" chance="19000"/><!-- platinum coin -->
+		<item id="5954" countmax="2" chance="7000"/><!-- demon horn -->
+		<item id="6300" chance="19000"/><!-- death ring -->
+		<item id="2207" chance="4700"/><!-- sword ring -->
 	</loot>
+	<!-- Canary pending: loot: ID 3031, ID 3067, ID 2950, ID 3265, ID 7404, ID 3092, ID 8082, ID 3093, ID 7407, ID 2949, ID 7418, ID 8084, ID 3071, ID 8094, ID 7416, ID 7449, ID 3098, ID 3052, ID 7383, ID 3053, ID 8092, ID 2948, ID 3097, ID 3284, ID 7386; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

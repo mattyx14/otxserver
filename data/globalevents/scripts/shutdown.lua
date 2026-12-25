@@ -3,18 +3,22 @@ function onTime(interval)
 end
 
 function prepareShutdown(minutes)
-	if(minutes <= 0) then
-		addEvent(close, 1*1000)
+	if minutes <= 0 then
+		if asyncRunning then
+			return false
+		end
+
+		doSaveServer()
+		doSetGameState(GAMESTATE_SHUTDOWN)
 		return false
 	end
 
-	if(minutes == 1) then
-		doBroadcastMessage("Server Save will take place in " .. minutes .. " minutes, please disconnect!")
-		for _, pid in pairs (getPlayersOnline()) do
+	if minutes == 1 then
+		doBroadcastMessage("Server Save will take place in 1 minute, please disconnect!")
+		for _, pid in pairs(getPlayersOnline()) do
 			doPlayerSave(pid, true)
 		end
-	elseif(minutes <= 3) then
-		--doSaveServer()
+	elseif minutes <= 3 then
 		doBroadcastMessage("[Saving]: Server Save will take place in " .. minutes .. " minutes, please disconnect!")
 	else
 		doBroadcastMessage("Server Save will take place in " .. minutes .. " minutes.")
@@ -24,13 +28,17 @@ function prepareShutdown(minutes)
 	return true
 end
 
-
 function close()
+	-- Respect /save async
+	if asyncRunning then
+		return
+	end
+
 	doSaveServer()
 	addEvent(function()
 		doSetGameState(GAMESTATE_CLOSED)
-		addEvent(global, 15*1000)
-	end, 5*1000)
+		addEvent(global, 15000)
+	end, 5000)
 end
 
 function global()

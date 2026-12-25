@@ -3,8 +3,10 @@ setCombatParam(combat, COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
 setCombatParam(combat, COMBAT_PARAM_BLOCKARMOR, true)
 setCombatParam(combat, COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_ETHEREALSPEAR)
 
-function onGetFormulaValues(cid, level, skill)
-	return -(((skill + 25) / 3) * 2 + (level / 5)) * 2, -((skill + 25) + (level / 5 * 2)) * 2, 0
+function onGetFormulaValues(cid, level, skill, attack, element, factor)
+	local levelTotal = level / 5
+	return -(((2 * skill + attack / 2500) * 2.30) + levelTotal + 7),
+		-(((2 * skill + attack / 1875) * 3.30) + levelTotal + 13)
 end
 setCombatCallback(combat, CALLBACK_PARAM_SKILLVALUE, "onGetFormulaValues")
 

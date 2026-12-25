@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-player-spells" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- TALKACTION: !spells -->
+	<talkaction words="!spells" event="script"><![CDATA[
+		local enabled = getBooleanFromString(getConfigValue('emoteSpells'))
+		local STORAGE_TOGGLE = SYSTEM_STORAGE.SPELL_DISPLAY
+		local STORAGE_EXHAUST = SYSTEM_STORAGE.SPELLS_COOLDOWN
+		local EXHAUST_TIME = 2
+
+		local STATES = {"OFF", "ON", "DISABLED"}
+
+		function onSay(cid, words, param)
+			if not enabled then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "EmoteSpells system is disabled.")
+				return true
+			end
+
+			if exhaustion.checkAndNotify(cid, STORAGE_EXHAUST) then
+				return true
+			end
+			exhaustion.set(cid, STORAGE_EXHAUST, EXHAUST_TIME)
+
+			local msg = param:lower():trim()
+			local state = getPlayerStorageValue(cid, STORAGE_TOGGLE)
+			if state < 0 then state = 0 end
+
+			if msg == "on" then
+				state = 1
+			elseif msg == "off" then
+				state = 0
+			elseif msg == "none" then
+				state = 2
+			elseif msg == "" then
+				state = (state + 1) % 3
+			else
+				doPlayerSendCancel(cid, "Invalid option. Use: on, off, none.")
+				return true
+			end
+
+			setPlayerStorageValue(cid, STORAGE_TOGGLE, state)
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Emote Spells " .. STATES[state + 1] .. ".")
+			doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "[EmoteSpells]: Updated.")
+			return true
+		end
+	]]></talkaction>
+</mod>

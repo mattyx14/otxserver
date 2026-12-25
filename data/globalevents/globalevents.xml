@@ -3,9 +3,9 @@
 	<!-- SHUTDOWN SERVER -->
 	<globalevent name="ShutDown" time="14:05" event="script" value="shutdown.lua" />
 
-	<!-- Boosted Monsters -->
+	<!-- Monster Boost System -->
 	<globalevent name="monsterBoostStart" type="startup" event="script" value="monsterBoost/monsterBoost.lua"/>
-	<globalevent name="monsterBoostThink" interval="3000" event="script" value="monsterBoost/monsterBoost.lua" />
+	<globalevent name="monsterBoostThink" interval="3000" event="script" value="monsterBoost/monsterBoost.lua"/>
 
 	<!-- Server Events -->
 	<globalevent name="save" interval="900000" event="script" value="save.lua"/>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="action-highscore-book" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- ACTION: Highscore book -->
+	<action itemid="1981" event="script" override="yes"><![CDATA[
+		function onUse(cid, item, fromPosition, itemEx, toPosition)
+			local result = db.getResult(
+				"SELECT `name`, `level` FROM `players` WHERE `group_id` < 3 ORDER BY `level` DESC LIMIT 5"
+			)
+
+			local text = "Top Level Players:\n\n"
+
+			if result:getID() ~= -1 then
+				local i = 1
+				repeat
+					local name = result:getDataString("name")
+					local level = result:getDataInt("level")
+
+					text = text .. i .. ". " .. level .. " - " .. name .. "\n"
+					i = i + 1
+				until not result:next()
+
+				result:free()
+			end
+
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, text)
+			return true
+		end
+	]]></action>
+</mod>

@@ -1,22 +1,15 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Handles outgoing network messages, buffering, autosend scheduling,
+ * and optional custom memory allocation for high‑performance dispatch.
+ */
 
-#ifndef FS_OUTPUTMESSAGE_H_C06AAED85C7A43939F22D229297C0CC1
-#define FS_OUTPUTMESSAGE_H_C06AAED85C7A43939F22D229297C0CC1
+#ifndef OTX_OUTPUTMESSAGE_H
+#define OTX_OUTPUTMESSAGE_H
 
 #include "networkmessage.h"
 #include "connection.h"
@@ -24,66 +17,89 @@
 
 class Protocol;
 
-class OutputMessage : public NetworkMessage
+class OutputMessage final : public NetworkMessage
 {
 	public:
-		OutputMessage():
-			outputBufferStart(INITIAL_BUFFER_POSITION) {}
+		// start buffer
+		OutputMessage() : outputBufferStart(INITIAL_BUFFER_POSITION) {}
 
 		// non-copyable
 		OutputMessage(const OutputMessage&) = delete;
 		OutputMessage& operator=(const OutputMessage&) = delete;
 
-		uint8_t* getOutputBuffer() {
-			return buffer + outputBufferStart;
-		}
+		// get buffer start
+		uint8_t* getOutputBuffer() noexcept { return buffer + outputBufferStart; }
 
-		void writeMessageLength() {
-			add_header(length);
-		}
+		// write msg length
+		void writeMessageLength() { add_header(length); }
 
-		void addCryptoHeader(bool addChecksum) {
-			if (addChecksum) {
+		// crypto header
+		void addCryptoHeader(bool addChecksum)
+		{
+			if (addChecksum)
+			{
 				add_header(adlerChecksum(buffer + outputBufferStart, length));
 			}
+
 			writeMessageLength();
 		}
 
-		inline void append(const NetworkMessage& msg) {
-			auto msgLen = msg.getLength();
-			memcpy(buffer + position, msg.getBuffer() + 8, msgLen);
+		// append network msg
+		inline void append(const NetworkMessage& msg) noexcept
+		{
+			const auto msgLen = msg.getLength();
+
+			if (!canAdd(msgLen))
+			{
+				return;
+			}
+
+			std::memcpy(buffer + position, msg.getBuffer() + 8, msgLen);
 			length += msgLen;
 			position += msgLen;
 		}
 
-		inline void append(const OutputMessage_ptr& msg) {
-			auto msgLen = msg->getLength();
-			memcpy(buffer + position, msg->getBuffer() + 8, msgLen);
+		// append output msg
+		inline void append(const OutputMessage_ptr& msg) noexcept
+		{
+			const auto msgLen = msg->getLength();
+
+			if (!canAdd(msgLen))
+			{
+				return;
+			}
+
+			std::memcpy(buffer + position, msg->getBuffer() + 8, msgLen);
 			length += msgLen;
 			position += msgLen;
 		}
 
 	protected:
-		template <typename T>
-		inline void add_header(T add) {
-			assert(outputBufferStart >= sizeof(T));
+		// add header
+		template <typename T> inline void add_header(T add)
+		{
+			if (outputBufferStart < sizeof(T))
+			{
+				return;
+			}
+
 			outputBufferStart -= sizeof(T);
-			memcpy(buffer + outputBufferStart, &add, sizeof(T));
-			//added header size to the message size
+			std::memcpy(buffer + outputBufferStart, &add, sizeof(T));
 			length += sizeof(T);
 		}
 
 		MsgSize_t outputBufferStart;
 };
 
-class OutputMessagePool
+class OutputMessagePool final
 {
 	public:
 		// non-copyable
 		OutputMessagePool(const OutputMessagePool&) = delete;
 		OutputMessagePool& operator=(const OutputMessagePool&) = delete;
 
-		static OutputMessagePool& getInstance() {
+		static OutputMessagePool& getInstance()
+		{
 			static OutputMessagePool instance;
 			return instance;
 		}
@@ -98,7 +114,9 @@ class OutputMessagePool
 
 	private:
 		OutputMessagePool() = default;
+
+		// buffer list
 		std::vector<Protocol_ptr> bufferedProtocols;
 };
 
-#endif
+#endif // OTX_OUTPUTMESSAGE_H

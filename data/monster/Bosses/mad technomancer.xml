@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mad Technomancer" nameDescription="mad technomancer" race="blood" experience="55" speed="200" manacost="0">
-	<health now="1000" max="1000"/>
+<monster name="Mad Technomancer" nameDescription="mad technomancer" race="blood" experience="55" speed="255" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #4 name="combat" type="COMBAT_MANADRAIN"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="1800" max="1800"/>
 	<look type="66" corpse="6015"/>
 	<targetchange interval="500" chance="25"/>
 	<strategy attack="100" defense="0"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="150"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="50" attack="40"/>
@@ -45,11 +49,13 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="I'm going to make them an offer they can't refuse."/>
+		<voice sentence="I&#x27;m going to make them an offer they can&#x27;t refuse."/>
 		<voice sentence="My masterplan cannot fail!"/>
-		<voice sentence="Gentlemen, you can't fight here! This is the War Room!"/>
+		<voice sentence="Gentlemen, you can&#x27;t fight here! This is the War Room!"/>
+		<voice sentence="I love the smell of firebombs in the morning."/>
 	</voices>
 	<loot>
 		<item id="7699" chance="1000000"/><!-- beard -->
 	</loot>
+	<!-- Canary pending: loot: ID 396; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

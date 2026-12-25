@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-change-gender" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Change gender -->
+	<config name="change-gender-config"><![CDATA[
+		costPremiumDays = 3
+	]]></config>
+
+	<!-- TALKACTION: !changender -->
+	<talkaction words="!changender" event="script"><![CDATA[
+		domodlib('change-gender-config')
+
+		local config = {
+			cost = costPremiumDays,
+			exhaust = 5,
+			storage = SYSTEM_STORAGE.GENDER_COOLDOWN
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			if getPlayerSex(cid) >= 2 then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"You cannot change your gender.")
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_POFF)
+				return true
+			end
+
+			local prem = getPlayerPremiumDays(cid)
+			if prem < config.cost then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Changing gender costs " .. config.cost .. " premium days.")
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_POFF)
+				return true
+			end
+
+			local charged = prem < 65535
+			if charged and not doPlayerAddPremiumDays(cid, -config.cost) then
+				doPlayerSendCancel(cid, "The premium payment failed. Your gender was not changed.")
+				return true
+			end
+
+			local newSex = (getPlayerSex(cid) == PLAYERSEX_FEMALE)
+				and PLAYERSEX_MALE or PLAYERSEX_FEMALE
+			if not doPlayerSetSex(cid, newSex) then
+				if charged and not doPlayerAddPremiumDays(cid, config.cost) then
+					print("[Error - command-change-gender] Could not restore premium days for " .. getPlayerName(cid) .. ".")
+					doPlayerSendCancel(cid, "The gender change and premium refund failed. Contact an administrator.")
+				else
+					doPlayerSendCancel(cid, "The gender change failed. Your premium days were not charged.")
+				end
+				return true
+			end
+
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				charged and ("You changed your gender and lost " .. config.cost .. " premium days.")
+					or "You changed your gender. Your unlimited premium time was not reduced.")
+			doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_RED)
+
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

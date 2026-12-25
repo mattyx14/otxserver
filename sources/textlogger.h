@@ -1,23 +1,21 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * TextLogger: Handles admin/output/assertion logging, stream redirection,
+ * timestamp formatting, and safe file writing for server diagnostics.
+ */
 
-#ifndef __TEXTLOGGER__
-#define __TEXTLOGGER__
+#ifndef OTX_TEXTLOGGER_H
+#define OTX_TEXTLOGGER_H
+
 #include "otsystem.h"
+#include <cstdio>
+#include <string>
+#include <sstream>
+#include <streambuf>
 
 enum LogFile_t
 {
@@ -39,7 +37,8 @@ enum LogType_t
 class Logger
 {
 	public:
-		virtual ~Logger() {close();}
+		virtual ~Logger() { close(); }
+
 		static Logger* getInstance()
 		{
 			static Logger instance;
@@ -49,23 +48,23 @@ class Logger
 		void open();
 		void close();
 
-		bool isLoaded() const {return m_loaded;}
+		bool isLoaded() const { return m_loaded; }
 
-		void iFile(LogFile_t file, std::string output, bool newLine);
-		void eFile(std::string file, std::string output, bool newLine);
+		void iFile(LogFile_t file, const std::string& output, bool newLine);
+		void eFile(const std::string& file, const std::string& output, bool newLine);
 
-		void log(const char* func, LogType_t type, std::string message, std::string channel = "", bool newLine = true);
+		void log(const char* func, LogType_t type, const std::string& message, const std::string& channel = "", bool newLine = true);
 
 	private:
-		Logger() {m_loaded = false;}
-		void internal(FILE* file, std::string output, bool newLine);
+		Logger();
+
+		void internal(FILE* file, const std::string& output, bool newLine);
 
 		FILE* m_files[LOGFILE_LAST + 1];
 		bool m_loaded;
 };
 
-#define LOG_MESSAGE(type, message, channel) \
-	Logger::getInstance()->log(__PRETTY_FUNCTION__, type, message, channel);
+#define LOG_MESSAGE(type, message, channel) Logger::getInstance()->log(__PRETTY_FUNCTION__, type, message, channel);
 
 class OutputHandler : public std::streambuf
 {
@@ -76,6 +75,7 @@ class OutputHandler : public std::streambuf
 			static OutputHandler instance;
 			return &instance;
 		}
+		void writePlain(const std::string& text);
 
 	protected:
 		OutputHandler();
@@ -85,4 +85,5 @@ class OutputHandler : public std::streambuf
 		std::streambuf* err;
 		std::string m_cache;
 };
-#endif
+
+#endif // OTX_TEXTLOGGER_H

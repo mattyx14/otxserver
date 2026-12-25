@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<npc name="Helmut" floorchange="0" walkinterval="7500">
+	<health now="150" max="150"/>
+	<look type="133" head="20" body="120" legs="75" feet="13"/>
+	<interaction range="3" idletime="300" defaultpublic="0">
+		<include file="helmut_catalog.xml"/>
+	</interaction>
+</npc>

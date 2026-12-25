@@ -18,26 +18,27 @@
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="5"/>
-		<attack name="energy" interval="1000" chance="7" range="7" min="-15" max="-45">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-5"/>
+		<attack name="energy" interval="2000" chance="5" range="7" min="-15" max="-45">
 			<attribute key="shootEffect" value="energy"/>
 		</attack>
-		<attack name="fire" interval="2000" chance="7" range="7" min="-25" max="-45">
+		<attack name="fire" interval="2000" chance="5" range="7" min="-25" max="-45">
 			<attribute key="shootEffect" value="fire"/>
 		</attack>
-		<attack name="physical" interval="2000" chance="8" range="7" min="-30" max="-50">
+		<attack name="death" interval="2000" chance="5" range="7" min="-30" max="-50">
 			<attribute key="shootEffect" value="suddendeath"/>
-			<attribute key="areaEffect" value="mortarea"/>
+			<attribute key="areaEffect" value="smallclouds"/>
 		</attack>
-		<attack name="poison" interval="2000" chance="8" range="7" min="-5" max="-45">
+		<attack name="earth" interval="2000" chance="5" range="7" min="-5" max="-45">
 			<attribute key="shootEffect" value="poison"/>
 		</attack>
-		<attack name="lifedrain" interval="3000" chance="6" range="7" min="-35" max="-45">
+		<attack name="death" interval="2000" chance="5" range="7" min="-5" max="-50">
+			<attribute key="shootEffect" value="death"/>
+		</attack>
+		<attack name="lifedrain" interval="2000" chance="5" range="7" min="0" max="-45">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
-		<attack name="manadrain" interval="1000" chance="5" range="7" min="-5" max="-25">
-			<attribute key="areaEffect" value="redshimmer"/>
-		</attack>
+		<attack name="manadrain" interval="2000" chance="5" range="7" min="-5" max="-35"/>
 	</attacks>
 	<defenses armor="15" defense="10"/>
 	<elements>

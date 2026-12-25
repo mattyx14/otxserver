@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Goblin Assassin" nameDescription="a goblin assassin" race="blood" experience="52" speed="220" manacost="360">
+<monster name="Goblin Assassin" nameDescription="a goblin assassin" race="blood" experience="52" speed="180" manacost="360"><!-- Canary source spells (defense migration pending): attacks #1 name="melee"; attacks #2 name="drunk"; attacks #3 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="invisible"; defenses #2 name="speed" -->
+	<!-- Canary mitigation and target selection are not adapted. -->
 	<health now="75" max="75"/>
 	<look type="296" corpse="6002"/>
 	<targetchange interval="10000" chance="0"/>
 	<flags>
-		<flag summonable="1"/>
+		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="1"/>
@@ -15,34 +16,46 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="15"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="15"/>
-		<attack name="drunk" interval="5000" chance="15" duration="10000">
+		<!-- Canary attack #1: name=melee; timing and damage distribution differ. -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-15"/>
+		<!-- Canary attack #2: name=drunk; timing and condition behavior may differ. -->
+		<attack name="drunk" interval="2000" chance="10" duration="10000">
 			<attribute key="shootEffect" value="poison"/>
-			<attriubte key="shootEffect" value="poison"/>
 		</attack>
-		<attack name="physical" interval="1000" chance="9" range="6" min="-15" max="-25">
+		<!-- Canary attack #3: name=combat type=COMBAT_PHYSICALDAMAGE; timing and damage distribution differ. -->
+		<attack name="physical" interval="2000" chance="10" range="6" min="0" max="-35">
 			<attribute key="shootEffect" value="throwingknife"/>
 		</attack>
 	</attacks>
-	<defenses armor="1">
+	<defenses armor="6" defense="15">
+		<!-- Canary defense #1: name=invisible; OTX parameters retained. -->
 		<defense name="invisible" interval="7500" chance="10" duration="5000">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
+		<!-- Canary defense #2: name=speed; not added without a verified equivalent. -->
 	</defenses>
 	<elements>
-		<element energyPercent="10"/>
+		<element energyPercent="20"/>
 		<element earthPercent="-10"/>
-		<element holyPercent="5"/>
-		<element deathPercent="-15"/>
+		<element holyPercent="20"/>
+		<element deathPercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
 		<voice sentence="Goblin Powahhh!"/>
+		<voice sentence="Me kill you!"/>
+		<voice sentence="Me green menace!"/>
+		<voice sentence="Gobabunga!"/>
+		<voice sentence="Gooobliiiins!"/>
 	</voices>
 	<loot>
+		<!-- Existing OTX loot retained; Canary item 3115 has different stack behavior and remaining differences require review. -->
 		<item id="2148" countmax="9" chance="30000"/><!-- gold coin -->
-		<item id="2667"  chance="13750"/><!-- fish -->
+		<item id="2667"  chance="12400"/><!-- fish -->
 		<item id="2449" chance="5000"/><!-- bone club -->
 		<item id="2406" chance="10000"/><!-- short sword -->
 		<item id="2230" chance="15000"/><!-- bone -->

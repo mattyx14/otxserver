@@ -1,19 +1,14 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ConfigManager system: centralized handling of server configuration,
+ * reading configuration files, providing access to global parameters,
+ * and supporting dynamic options at runtime.
+ */
+
 #include "otpch.h"
 #include <iostream>
 
@@ -23,14 +18,18 @@
 
 ConfigManager::ConfigManager()
 {
-	L = NULL;
+	L = nullptr;
 	m_loaded = false;
 	m_startup = true;
+	std::fill(std::begin(m_confString), std::end(m_confString), std::string());
+	std::fill(std::begin(m_confBool), std::end(m_confBool), false);
+	std::fill(std::begin(m_confNumber), std::end(m_confNumber), int64_t(0));
+	std::fill(std::begin(m_confDouble), std::end(m_confDouble), 0.0);
 
 	m_confNumber[ENCRYPTION] = ENCRYPTION_SHA1;
 	m_confString[CONFIG_FILE] = getFilePath(FILE_TYPE_CONFIG, "config.lua");
 
-	m_confNumber[LOGIN_PORT] = m_confNumber[ADMIN_PORT] = m_confNumber[MANAGER_PORT] = m_confNumber[STATUS_PORT] = 0;
+	m_confNumber[LOGIN_PORT] = m_confNumber[STATUS_PORT] = 0;
 	m_confString[DATA_DIRECTORY] = m_confString[LOGS_DIRECTORY] = m_confString[IP] = m_confString[RUNFILE] = m_confString[OUTPUT_LOG] = "";
 	m_confBool[LOGIN_ONLY_LOGINSERVER] = m_confBool[START_CLOSED] = m_confBool[DAEMONIZE] = false;
 	m_confBool[SCRIPT_SYSTEM] = true;
@@ -38,63 +37,89 @@ ConfigManager::ConfigManager()
 
 bool ConfigManager::load()
 {
-	if(L)
-		lua_close(L);
-
-	L = luaL_newstate();
-	if(!L)
-		return false;
-
-	luaL_openlibs(L);
-	if(luaL_dofile(L, m_confString[CONFIG_FILE].c_str()))
+	lua_State* newState = luaL_newstate();
+	if (!newState)
 	{
-		lua_close(L);
-		L = NULL;
+		std::clog << "[Error - ConfigManager::load] Cannot create new Lua state." << std::endl;
 		return false;
 	}
 
-	if(!m_loaded) //info that must be loaded one time- unless we reset the modules involved
+	luaL_openlibs(newState);
+	if (luaL_dofile(newState, m_confString[CONFIG_FILE].c_str()))
 	{
-		if(m_confString[DATA_DIRECTORY] == "")
+		const char* msg = lua_tostring(newState, -1);
+		if (msg)
+			std::clog << "[Error - ConfigManager::load] Failed to load " << m_confString[CONFIG_FILE] << ": " << msg << std::endl;
+		else
+			std::clog << "[Error - ConfigManager::load] Failed to load " << m_confString[CONFIG_FILE] << std::endl;
+
+		lua_close(newState);
+		return false;
+	}
+
+	lua_getglobal(newState, "outfitAttributesMode");
+	const int modeType = lua_type(newState, -1);
+	std::string modeValue = modeType == LUA_TNIL ? "lua" : "";
+	if (modeType == LUA_TSTRING)
+	{
+		size_t length = 0;
+		const char* value = lua_tolstring(newState, -1, &length);
+		modeValue.assign(value, length);
+	}
+	lua_pop(newState, 1);
+	OutfitAttributesMode requestedMode;
+	if (!parseOutfitAttributesMode(modeValue, requestedMode))
+	{
+		std::clog << "[Error - ConfigManager::load] outfitAttributesMode must be \"lua\", \"xml\", or \"none\"." << std::endl;
+		lua_close(newState);
+		return false;
+	}
+	m_outfitAttributesModeRestartRequired = m_loaded && requestedMode != m_outfitAttributesMode;
+	if (m_outfitAttributesModeRestartRequired)
+	{
+		std::clog << "[Warning - ConfigManager::load] outfitAttributesMode changes require a server restart." << std::endl;
+		lua_pushstring(newState, outfitAttributesModeName(m_outfitAttributesMode));
+		lua_setglobal(newState, "outfitAttributesMode");
+	}
+	else if (!m_loaded)
+		m_outfitAttributesMode = requestedMode;
+
+	if (L)
+		lua_close(L);
+	L = newState;
+
+	if (!m_loaded)
+	{
+		if (m_confString[DATA_DIRECTORY].empty())
 			m_confString[DATA_DIRECTORY] = getGlobalString("dataDirectory", "data/");
 
-		if(m_confString[LOGS_DIRECTORY] == "")
-			m_confString[LOGS_DIRECTORY] = getGlobalString("logsDirectory", "logs/");
+		if (m_confString[LOGS_DIRECTORY].empty())
+			m_confString[LOGS_DIRECTORY] = getGlobalString("logsDirectory", "server-runtime/logs/");
 
-		if(m_confString[IP] == "")
+		if (m_confString[IP].empty())
 			m_confString[IP] = getGlobalString("ip", "127.0.0.1");
 
-		if(m_confNumber[LOGIN_PORT] == 0)
+		if (m_confNumber[LOGIN_PORT] == 0)
 			m_confNumber[LOGIN_PORT] = getGlobalNumber("loginPort", 7171);
 
-		if(m_confString[GAME_PORT] == "")
+		if (m_confString[GAME_PORT].empty())
 			m_confString[GAME_PORT] = getGlobalString("gamePort", "7172");
 
-		if(m_confNumber[ADMIN_PORT] == 0)
-			m_confNumber[ADMIN_PORT] = getGlobalNumber("adminPort", 7171);
-
-		if(m_confNumber[MANAGER_PORT] == 0)
-			m_confNumber[MANAGER_PORT] = getGlobalNumber("managerPort", 7171);
-
-		if(m_confNumber[STATUS_PORT] == 0)
+		if (m_confNumber[STATUS_PORT] == 0)
 			m_confNumber[STATUS_PORT] = getGlobalNumber("statusPort", 7171);
 
-		if(m_confString[RUNFILE] == "")
+		if (m_confString[RUNFILE].empty())
 			m_confString[RUNFILE] = getGlobalString("runFile", "");
 
-		if(m_confString[OUTPUT_LOG] == "")
+		if (m_confString[OUTPUT_LOG].empty())
 			m_confString[OUTPUT_LOG] = getGlobalString("outputLog", "");
 
 		m_confBool[TRUNCATE_LOG] = getGlobalBool("truncateLogOnStartup", true);
-		#ifdef MULTI_SQL_DRIVERS
-		m_confString[SQL_TYPE] = getGlobalString("sqlType", "sqlite");
-		#endif
 		m_confString[SQL_HOST] = getGlobalString("sqlHost", "localhost");
 		m_confNumber[SQL_PORT] = getGlobalNumber("sqlPort", 3306);
 		m_confString[SQL_DB] = getGlobalString("sqlDatabase", "theotxserver");
 		m_confString[SQL_USER] = getGlobalString("sqlUser", "root");
 		m_confString[SQL_PASS] = getGlobalString("sqlPass", "");
-		m_confString[SQL_FILE] = getGlobalString("sqlFile", "otxserver.s3db");
 		m_confNumber[SQL_KEEPALIVE] = getGlobalNumber("sqlKeepAlive", 0);
 		m_confNumber[MYSQL_READ_TIMEOUT] = getGlobalNumber("mysqlReadTimeout", 10);
 		m_confNumber[MYSQL_WRITE_TIMEOUT] = getGlobalNumber("mysqlWriteTimeout", 10);
@@ -110,20 +135,17 @@ bool ConfigManager::load()
 		m_confString[DEFAULT_PRIORITY] = getGlobalString("defaultPriority", "high");
 		m_confBool[BIND_ONLY_GLOBAL_ADDRESS] = getGlobalBool("bindOnlyGlobalAddress", false);
 		m_confBool[GUILD_HALLS] = getGlobalBool("guildHalls", false);
-		#ifndef __LOGIN_SERVER__
 		m_confBool[LOGIN_ONLY_LOGINSERVER] = getGlobalBool("loginOnlyWithLoginServer", false);
-		#endif
+		m_confBool[SERIAL_REVIEW_MODE] = getGlobalBool("serialReviewMode", false);
 		m_confString[ENCRYPTION_TYPE] = getGlobalString("encryptionType", "sha1");
 	}
 
-	m_confString[AUTOLOOT_BLOCKIDS] = getGlobalString("AutoLoot_BlockIDs", "");
-	m_confString[AUTOLOOT_MONEYIDS] = getGlobalString("AutoLoot_MoneyIDs", "2148;2152;2160;9971");
-	m_confNumber[AUTOLOOT_MAXITEM] = getGlobalNumber("AutoLoot_MaxItem", 5);
-	m_confNumber[AUTOLOOT_MAXPREMIUM] = getGlobalNumber("AutoLoot_MaxItemPremium", 5);
-	m_confNumber[AUTOLOOT_MAXFREE] = getGlobalNumber("AutoLoot_MaxItemFree", 3);
-	m_confBool[AUTOLOOT_ENABLE_SYSTEM] = getGlobalBool("Autoloot_enabled", false);
-	m_confBool[CAST_EXP_ENABLED] = getGlobalBool("expInCast", false);
-	m_confNumber[CAST_EXP_PERCENT] = getGlobalNumber("expPercentIncast", 5.0);
+	m_confString[AUTOLOOT_BLOCKIDS] = getGlobalString("AutoLootBlockIDs", "");
+	m_confString[AUTOLOOT_MONEYIDS] = getGlobalString("AutoLootMoneyIDs", "2148;2152;2160;9971");
+	m_confNumber[AUTOLOOT_MAXITEM] = getGlobalNumber("AutoLootMaxItem", 5);
+	m_confNumber[AUTOLOOT_MAXPREMIUM] = getGlobalNumber("AutoLootMaxItemPremium", 5);
+	m_confNumber[AUTOLOOT_MAXFREE] = getGlobalNumber("AutoLootMaxItemFree", 3);
+	m_confBool[AUTOLOOT_ENABLE_SYSTEM] = getGlobalBool("AutolootEnabled", true);
 	m_confBool[LIFE_IN_PERCENTUAL] = getGlobalBool("lifeAndManaInPercentual", false);
 	m_confBool[MAXIP_USECONECT] = getGlobalBool("UseMaxIpConnect", false);
 	m_confBool[RESET_SYSTEM_ENABLE] = getGlobalBool("resetSystemEnable", false);
@@ -136,12 +158,10 @@ bool ConfigManager::load()
 	m_confDouble[MAX_ABSORB_PERCENT] = getGlobalDouble("maxAbsorbPercent", 80.0);
 	m_confString[FORBIDDEN_NAMES] = getGlobalString("forbiddenNames", "gm;adm;cm;support;god;tutor");
 	m_confBool[DELETE_PLAYER_MONSTER_NAME] = getGlobalBool("deletePlayersWithMonsterName", false);
-	m_confBool[POTION_CAN_EXHAUST_ITEM] = getGlobalBool("exhaustItemAtUsePotion", false);
+	m_confBool[ITEM_CAN_EXHAUST] = getGlobalBool("exhaustItemAtUse", false);
 	m_confBool[USEDAMAGE_IN_K] = getGlobalBool("modifyDamageInK", false);
 	m_confBool[USEEXP_IN_K] = getGlobalBool("modifyExperienceInK", false);
 	m_confBool[DISPLAY_BROADCAST] = getGlobalBool("displayBroadcastLog", true);
-	m_confNumber[EXHAUST_POTION] = getGlobalNumber("exhaustPotionMiliSeconds", 1500);
-	// exhaust to spectator say
 	m_confNumber[EXHAUST_SPECTATOR_SAY] = getGlobalNumber("exhaust_spectatorSay", 3);
 	m_confBool[MONSTER_CAN_WALK_FIELDS] = getGlobalBool("monstersCanWalkInFields", true);
 	m_confBool[ALWAYS_IGNORE_EQUIPPED_SELLING] = getGlobalBool("alwaysIgnoreEquippedWhenSelling", false);
@@ -156,7 +176,7 @@ bool ConfigManager::load()
 	m_confNumber[DEFAULT_DESPAWNRADIUS] = getGlobalNumber("deSpawnRadius", 50);
 	m_confNumber[PZ_LOCKED] = getGlobalNumber("pzLocked", 60000);
 	m_confNumber[HUNTING_DURATION] = getGlobalNumber("huntingDuration", 60000);
-	m_confString[SERVER_NAME] = getGlobalString("serverName");
+	m_confString[SERVER_NAME] = getGlobalString("worldName", getGlobalString("serverName"));
 	m_confString[OWNER_NAME] = getGlobalString("ownerName");
 	m_confString[OWNER_EMAIL] = getGlobalString("ownerEmail");
 	m_confString[URL] = getGlobalString("url");
@@ -187,6 +207,7 @@ bool ConfigManager::load()
 	m_confNumber[START_MAGICLEVEL] = getGlobalNumber("newPlayerMagicLevel", 0);
 	m_confBool[START_CHOOSEVOC] = getGlobalBool("newPlayerChooseVoc", false);
 	m_confNumber[HOUSE_PRICE] = getGlobalNumber("housePriceEachSquare", 1000);
+	m_confNumber[HOUSE_SALE_COMMISSION] = getGlobalNumber("houseSaleCommissionPercent", 10);
 	m_confNumber[WHITE_SKULL_TIME] = getGlobalNumber("whiteSkullTime", 900000);
 	m_confBool[ON_OR_OFF_CHARLIST] = getGlobalBool("displayOnOrOffAtCharlist", false);
 	m_confBool[ALLOW_CHANGEOUTFIT] = getGlobalBool("allowChangeOutfit", true);
@@ -198,8 +219,8 @@ bool ConfigManager::load()
 	m_confNumber[CUSTOM_ACTIONS_DELAY_INTERVAL] = getGlobalNumber("timeBetweenCustomActions", 500);
 	m_confNumber[CRITICAL_HIT_CHANCE] = getGlobalNumber("criticalHitChance", 5);
 	m_confBool[REMOVE_WEAPON_AMMO] = getGlobalBool("removeWeaponAmmunition", true);
-	m_confBool[REMOVE_WEAPON_CHARGES] = getGlobalBool("removeWeaponCharges", true);
-	m_confBool[REMOVE_RUNE_CHARGES] = getGlobalBool("removeRuneCharges", true);
+	m_confBool[REMOVE_ITEM_CHARGES] = getGlobalBool("removeItemCharges", true);
+	m_confBool[REMOVE_RUNES_ON_USE] = getGlobalBool("removeRunesOnUse", true);
 	m_confDouble[RATE_PVP_EXPERIENCE] = getGlobalDouble("rateExperienceFromPlayers", 0);
 	m_confDouble[EFP_MIN_THRESHOLD] = getGlobalDouble("minLevelThresholdForKilledPlayer", 0.9f);
 	m_confDouble[EFP_MAX_THRESHOLD] = getGlobalDouble("maxLevelThresholdForKilledPlayer", 1.1f);
@@ -214,6 +235,14 @@ bool ConfigManager::load()
 	m_confBool[INGAME_GUILD_MANAGEMENT] = getGlobalBool("ingameGuildManagement", true);
 	m_confBool[EXTERNAL_GUILD_WARS_MANAGEMENT] = getGlobalBool("externalGuildWarsManagement", false);
 	m_confNumber[LEVEL_TO_FORM_GUILD] = getGlobalNumber("levelToFormGuild", 8);
+	m_confNumber[LEVEL_TO_SEND_PRIVATE_MESSAGE] = getGlobalNumber("levelToSendPrivateMessage", 20);
+
+	if (m_confNumber[LEVEL_TO_SEND_PRIVATE_MESSAGE] < 1)
+	{
+		std::clog << "[Warning - ConfigManager::load] levelToSendPrivateMessage must be at least 1; using 20." << std::endl;
+		m_confNumber[LEVEL_TO_SEND_PRIVATE_MESSAGE] = 20;
+	}
+
 	m_confNumber[MIN_GUILDNAME] = getGlobalNumber("guildNameMinLength", 4);
 	m_confNumber[MAX_GUILDNAME] = getGlobalNumber("guildNameMaxLength", 20);
 	m_confNumber[LEVEL_TO_BUY_HOUSE] = getGlobalNumber("levelToBuyHouse", 1);
@@ -223,7 +252,6 @@ bool ConfigManager::load()
 	m_confBool[HOUSE_NEED_PREMIUM] = getGlobalBool("houseNeedPremium", true);
 	m_confBool[HOUSE_RENTASPRICE] = getGlobalBool("houseRentAsPrice", false);
 	m_confBool[HOUSE_PRICEASRENT] = getGlobalBool("housePriceAsRent", false);
-	m_confString[HOUSE_STORAGE] = getGlobalString("houseDataStorage", "binary");
 	m_confNumber[RED_SKULL_LENGTH] = getGlobalNumber("redSkullLength", 2592000);
 	m_confNumber[MAX_VIOLATIONCOMMENT_SIZE] = getGlobalNumber("maxViolationCommentSize", 60);
 	m_confNumber[BLACK_SKULL_LENGTH] = getGlobalNumber("blackSkullLength", 3888000);
@@ -251,7 +279,7 @@ bool ConfigManager::load()
 	m_confBool[SAVE_PLAYER_DATA] = getGlobalBool("savePlayerData", true);
 	m_confBool[FORCE_CLOSE_SLOW_CONNECTION] = getGlobalBool("forceSlowConnectionsToDisconnect", false);
 	m_confBool[BLESSINGS] = getGlobalBool("blessings", true);
-	m_confBool[BLESSING_ONLY_PREMIUM] = getGlobalBool("blessingOnlyPremium", true);
+	m_confBool[BLESSING_ONLY_PREMIUM] = getGlobalBool("blessingsOnlyPremium", false);
 	m_confBool[BED_REQUIRE_PREMIUM] = getGlobalBool("bedsRequirePremium", true);
 	m_confNumber[FIELD_OWNERSHIP] = getGlobalNumber("fieldOwnershipDuration", 5000);
 	m_confBool[ALLOW_CHANGECOLORS] = getGlobalBool("allowChangeColors", true);
@@ -261,6 +289,10 @@ bool ConfigManager::load()
 	m_confBool[DISABLE_OUTFITS_PRIVILEGED] = getGlobalBool("disableOutfitsForPrivilegedPlayers", false);
 	m_confBool[TRACER_BOX] = getGlobalBool("promptExceptionTracerErrorBox", true);
 	m_confNumber[LOGIN_PROTECTION] = getGlobalNumber("loginProtectionPeriod", 10000);
+	m_confNumber[XLOG_DISCONNECT_PROTECTION] = getGlobalNumber("xlogDisconnectProtection", 30000);
+	m_confNumber[XLOG_LOGOUT_DEFAULT] = getGlobalNumber("xlogLogoutDefault", 40000);
+	m_confNumber[XLOG_LOGOUT_PALADIN] = getGlobalNumber("xlogLogoutPaladin", 50000);
+	m_confNumber[XLOG_LOGOUT_KNIGHT] = getGlobalNumber("xlogLogoutKnight", 60000);
 	m_confBool[STORE_DIRECTION] = getGlobalBool("storePlayerDirection", false);
 	m_confNumber[PLAYER_DEEPNESS] = getGlobalNumber("playerQueryDeepness", -1);
 	m_confDouble[CRITICAL_HIT_MUL] = getGlobalDouble("criticalHitMultiplier", 1);
@@ -278,6 +310,7 @@ bool ConfigManager::load()
 	m_confNumber[BLESS_REDUCTION_DECREMENT] = getGlobalNumber("blessingReductionDecrement", 5);
 	m_confBool[ALLOW_CHANGEADDONS] = getGlobalBool("allowChangeAddons", true);
 	m_confNumber[BLESS_REDUCTION] = getGlobalNumber("eachBlessReduction", 8);
+	m_confNumber[DEATH_LOST_PERCENT] = getGlobalNumber("deathLostPercent", 10);
 	m_confDouble[FORMULA_LEVEL] = getGlobalDouble("formulaLevel", 5.0);
 	m_confDouble[FORMULA_MAGIC] = getGlobalDouble("formulaMagic", 1.0);
 	m_confString[PREFIX_CHANNEL_LOGS] = getGlobalString("prefixChannelLogs", "");
@@ -293,7 +326,7 @@ bool ConfigManager::load()
 	m_confNumber[PUSH_CREATURE_DELAY] = getGlobalNumber("pushCreatureDelay", 2000);
 	m_confNumber[DEATH_CONTAINER] = getGlobalNumber("deathContainerId", 1987);
 	m_confBool[PREMIUM_SKIP_WAIT] = getGlobalBool("premiumPlayerSkipWaitList", false);
-	m_confNumber[MAXIMUM_DOOR_LEVEL] = getGlobalNumber("maximumDoorLevel", 500);
+	m_confNumber[MAXIMUM_DOOR_LEVEL] = getGlobalNumber("maximumDoorLevel", 9999);
 	m_confBool[DEATH_LIST] = getGlobalBool("deathListEnabled", true);
 	m_confNumber[DEATH_ASSISTS] = getGlobalNumber("deathAssistCount", 1);
 	m_confNumber[FRAG_LIMIT] = getGlobalNumber("fragsLimit", 86400);
@@ -333,26 +366,15 @@ bool ConfigManager::load()
 	m_confDouble[RATE_MONSTER_MANA] = getGlobalDouble("rateMonsterMana", 1);
 	m_confDouble[RATE_MONSTER_ATTACK] = getGlobalDouble("rateMonsterAttack", 1);
 	m_confDouble[RATE_MONSTER_DEFENSE] = getGlobalDouble("rateMonsterDefense", 1);
-	m_confBool[MANAGER_LOCALHOST_ONLY] = getGlobalBool("managerLocalhostOnly", true);
-	m_confNumber[MANAGER_CONNECTIONS_LIMIT] = getGlobalNumber("managerConnectionsLimit", 1);
-	m_confString[MANAGER_PASSWORD] = getGlobalString("managerPassword", "");
-	m_confBool[MANAGER_LOGS] = getGlobalBool("managerLogs", false);
-	m_confBool[ADMIN_LOGS] = getGlobalBool("adminLogs", false);
-	m_confString[ADMIN_PASSWORD] = getGlobalString("adminPassword", "");
-	m_confNumber[ADMIN_CONNECTIONS_LIMIT] = getGlobalNumber("adminConnectionsLimit", 1);
-	m_confBool[ADMIN_LOCALHOST_ONLY] = getGlobalBool("adminLocalhostOnly", true);
-	m_confBool[ADMIN_REQUIRE_LOGIN] = getGlobalBool("adminRequireLogin", true);
-	m_confString[ADMIN_ENCRYPTION] = getGlobalString("adminEncryption", "");
-	m_confString[ADMIN_ENCRYPTION_DATA] = getGlobalString("adminEncryptionData", "");
 	m_confBool[ADDONS_PREMIUM] = getGlobalBool("addonsOnlyPremium", true);
 	m_confBool[UNIFIED_SPELLS] = getGlobalBool("unifiedSpells", true);
 	m_confBool[OPTIONAL_WAR_ATTACK_ALLY] = getGlobalBool("optionalWarAttackableAlly", false);
 	m_confNumber[VIPLIST_DEFAULT_LIMIT] = getGlobalNumber("vipListDefaultLimit", 20);
-	m_confNumber[VIPLIST_DEFAULT_PREMIUM_LIMIT]	= getGlobalNumber("vipListDefaultPremiumLimit", 100);
+	m_confNumber[VIPLIST_DEFAULT_PREMIUM_LIMIT] = getGlobalNumber("vipListDefaultPremiumLimit", 100);
 	m_confNumber[STAMINA_DESTROY_LOOT] = getGlobalNumber("staminaLootLimit", 840);
 	m_confNumber[FIST_BASE_ATTACK] = getGlobalNumber("fistBaseAttack", 7);
 	m_confBool[MONSTER_SPAWN_WALKBACK] = getGlobalBool("monsterSpawnWalkback", true);
-	m_confNumber[PVP_BLESSING_THRESHOLD] = getGlobalNumber("pvpBlessingThreshold", 40);
+	m_confNumber[PVP_BLESSING_THRESHOLD] = getGlobalNumber("pvpBlessingThreshold", 20);
 	m_confNumber[FAIRFIGHT_TIMERANGE] = getGlobalNumber("fairFightTimeRange", 60);
 	m_confNumber[DEFAULT_DEPOT_SIZE_PREMIUM] = getGlobalNumber("defaultDepotSizePremium", 2000);
 	m_confNumber[DEFAULT_DEPOT_SIZE] = getGlobalNumber("defaultDepotSize", 2000);
@@ -363,6 +385,9 @@ bool ConfigManager::load()
 	m_confNumber[MAIL_ATTEMPTS] = getGlobalNumber("mailMaxAttempts", 20);
 	m_confNumber[MAIL_BLOCK] = getGlobalNumber("mailBlockPeriod", 3600000);
 	m_confNumber[MAIL_ATTEMPTS_FADE] = getGlobalNumber("mailAttemptsFadeTime", 600000);
+	m_confNumber[MAILBOX_MAX_LABEL_TEXT] = getGlobalNumber("mailbox_max_label_text", 1024);
+	m_confNumber[MAILBOX_MAX_ITEMS_IN_PARCEL] = getGlobalNumber("mailbox_max_items_in_parcel", 128);
+	m_confNumber[MAILBOX_INBOX_LIMIT] = getGlobalNumber("mailboxInboxLimit", 30);
 	m_confBool[ROOK_SYSTEM] = getGlobalBool("useRookSystem", false);
 	m_confNumber[ROOK_TOWN] = getGlobalNumber("rookTownId", 1);
 	m_confNumber[ROOK_LEVELTO] = getGlobalNumber("rookLevelToGetRooked", 5);
@@ -371,7 +396,7 @@ bool ConfigManager::load()
 	m_confBool[HOUSE_PROTECTION] = getGlobalBool("houseProtection", false);
 	m_confBool[HOUSE_OWNED_BY_ACCOUNT] = getGlobalBool("houseOwnedByAccount", true);
 	m_confBool[FAIRFIGHT_REDUCTION] = getGlobalBool("useFairfightReduction", true);
-	m_confNumber[MYSQL_RECONNECTION_ATTEMPTS] = getGlobalNumber("mysqlReconnectionAttempts", 3);
+	m_confNumber[MYSQL_RECONNECTION_ATTEMPTS] = getGlobalNumber("mysqlReconnectionAttempts", 5);
 	m_confBool[ALLOW_BLOCK_SPAWN] = getGlobalBool("allowBlockSpawn", true);
 	m_confNumber[FOLLOW_EXHAUST] = getGlobalNumber("playerFollowExhaust", 2000);
 	m_confBool[MULTIPLE_NAME] = getGlobalBool("multipleNames", false);
@@ -392,7 +417,6 @@ bool ConfigManager::load()
 	m_confDouble[TWO_VOCATION_PARTY] = getGlobalDouble("twoVocationExpMultiplier", 1.4);
 	m_confDouble[THREE_VOCATION_PARTY] = getGlobalDouble("threeVocationExpMultiplier", 1.6);
 	m_confDouble[FOUR_VOCATION_PARTY] = getGlobalDouble("fourVocationExpMultiplier", 2.0);
-	m_confBool[NO_ATTACKHEALING_SIMULTANEUS] = getGlobalBool("noAttackHealingSimultaneus", false);
 	m_confBool[OPTIONAL_PROTECTION] = getGlobalBool("optionalProtection", true);
 	m_confBool[MONSTER_ATTACK_MONSTER] = getGlobalBool("monsterAttacksOnlyDamagePlayers", true);
 	m_confBool[ALLOW_CORPSE_BLOCK] = getGlobalBool("allowCorpseBlock", false);
@@ -400,6 +424,20 @@ bool ConfigManager::load()
 	m_confBool[DIAGONAL_PUSH] = getGlobalBool("diagonalPush", true);
 	m_confBool[PZLOCK_ON_ATTACK_SKULLED_PLAYERS] = getGlobalBool("pzlockOnAttackSkulledPlayers", false);
 	m_confBool[PUSH_IN_PZ] = getGlobalBool("pushInProtectZone", true);
+	m_confNumber[BATCH_INSERT_LIMIT] = getGlobalNumber("batchInsertLimit", 1000);
+	m_confBool[SHOP_DROP_ON_NO_CAPACITY] = getGlobalBool("shopDropOnNoCapacity", true);
+	m_confBool[GOD_INVISIBLE_TO_MONSTERS] = getGlobalBool("godInvisibleToMonsters", true);
+	m_confBool[AUTO_RESTART] = getGlobalBool("autoRestart", true);
+	m_confNumber[AUTO_RESTART_MAX_ATTEMPTS] = getGlobalNumber("autoRestartMaxAttempts", 3);
+	m_confNumber[AUTO_RESTART_COOLDOWN] = getGlobalNumber("autoRestartCooldown", 30);
+	m_confBool[USE_SERVER_LOGS] = getGlobalBool("useServerLogs", false);
+	m_confNumber[RESET_BACK_LEVEL] = getGlobalNumber("resetBackLevel", 8);
+	m_confBool[RESET_USE_BACK_LEVEL] = getGlobalBool("resetUseBackLevel", true);
+	m_confNumber[RESET_MAX_RESETS] = getGlobalNumber("resetMaxResets", 10);
+	m_confBool[RESET_USE_DYNAMIC_TABLE] = getGlobalBool("resetUseDynamicTable", false);
+	m_confNumber[RESET_FIRST_LEVEL] = getGlobalNumber("resetFirstLevel", 1500);
+	m_confNumber[RESET_INCREMENT] = getGlobalNumber("resetIncrement", 250);
+	m_confBool[MONSTER_IDLE_SPELLS] = getGlobalBool("monsterIdleSpells", true);
 
 	m_loaded = true;
 	return true;
@@ -407,32 +445,31 @@ bool ConfigManager::load()
 
 bool ConfigManager::reload()
 {
-	if(!m_loaded)
+	if (!m_loaded)
 		return false;
 
 	uint32_t tmp = m_confNumber[HOUSE_PRICE];
-	if(!load())
+	if (!load())
 		return false;
 
-	if((uint32_t)m_confNumber[HOUSE_PRICE] == tmp)
+	if ((uint32_t)m_confNumber[HOUSE_PRICE] == tmp)
 		return true;
 
-	for(HouseMap::iterator it = Houses::getInstance()->getHouseBegin();
-		it != Houses::getInstance()->getHouseEnd(); ++it)
+	for (HouseMap::iterator it = Houses::getInstance()->getHouseBegin(); it != Houses::getInstance()->getHouseEnd(); ++it)
 	{
 		uint32_t price = it->second->getTilesCount() * m_confNumber[HOUSE_PRICE];
-		if(m_confBool[HOUSE_RENTASPRICE])
+		if (m_confBool[HOUSE_RENTASPRICE])
 		{
 			uint32_t rent = it->second->getRent();
-			if(!m_confBool[HOUSE_PRICEASRENT] && it->second->getPrice() != rent)
+			if (!m_confBool[HOUSE_PRICEASRENT] && it->second->getPrice() != rent)
 				price = rent;
 		}
 
 		it->second->setPrice(price);
-		if(m_confBool[HOUSE_PRICEASRENT])
+		if (m_confBool[HOUSE_PRICEASRENT])
 			it->second->setRent(price);
 
-		if(!it->second->getOwner())
+		if (!it->second->getOwner())
 			it->second->updateDoorDescription();
 	}
 
@@ -441,80 +478,81 @@ bool ConfigManager::reload()
 
 const std::string& ConfigManager::getString(uint32_t _what) const
 {
-	if((m_loaded && _what < LAST_STRING_CONFIG) || _what <= CONFIG_FILE)
+	// return string only if index is valid and either loaded or asking for CONFIG_FILE
+	if (_what < LAST_STRING_CONFIG && (m_loaded || _what == CONFIG_FILE))
 		return m_confString[_what];
 
-	if(!m_startup)
-		std::clog << "[Warning - ConfigManager::getString] " << _what << std::endl;
+	if (!m_startup)
+		std::clog << "[Warning - ConfigManager::getString] invalid index: " << _what << std::endl;
 
 	return m_confString[DUMMY_STR];
 }
 
 bool ConfigManager::getBool(uint32_t _what) const
 {
-	if(m_loaded && _what < LAST_BOOL_CONFIG)
+	if (m_loaded && _what < LAST_BOOL_CONFIG)
 		return m_confBool[_what];
 
-	if(!m_startup)
-		std::clog << "[Warning - ConfigManager::getBool] " << _what << std::endl;
+	if (!m_startup)
+		std::clog << "[Warning - ConfigManager::getBool] invalid index: " << _what << std::endl;
 
 	return false;
 }
 
 int64_t ConfigManager::getNumber(uint32_t _what) const
 {
-	if(m_loaded && _what < LAST_NUMBER_CONFIG)
+	if (m_loaded && _what < LAST_NUMBER_CONFIG)
 		return m_confNumber[_what];
 
-	if(!m_startup)
-		std::clog << "[Warning - ConfigManager::getNumber] " << _what << std::endl;
+	if (!m_startup)
+		std::clog << "[Warning - ConfigManager::getNumber] invalid index: " << _what << std::endl;
 
 	return 0;
 }
 
 double ConfigManager::getDouble(uint32_t _what) const
 {
-	if(m_loaded && _what < LAST_DOUBLE_CONFIG)
+	if (m_loaded && _what < LAST_DOUBLE_CONFIG)
 		return m_confDouble[_what];
 
-	if(!m_startup)
-		std::clog << "[Warning - ConfigManager::getDouble] " << _what << std::endl;
+	if (!m_startup)
+		std::clog << "[Warning - ConfigManager::getDouble] invalid index: " << _what << std::endl;
 
 	return 0;
 }
 
 bool ConfigManager::setString(uint32_t _what, const std::string& _value)
 {
-	if(_what < LAST_STRING_CONFIG)
+	if (_what < LAST_STRING_CONFIG)
 	{
 		m_confString[_what] = _value;
 		return true;
 	}
 
-	std::clog << "[Warning - ConfigManager::setString] " << _what << std::endl;
+	std::clog << "[Warning - ConfigManager::setString] invalid index: " << _what << std::endl;
 	return false;
 }
 
 bool ConfigManager::setNumber(uint32_t _what, int64_t _value)
 {
-	if(_what < LAST_NUMBER_CONFIG)
+	if (_what < LAST_NUMBER_CONFIG)
 	{
 		m_confNumber[_what] = _value;
 		return true;
 	}
 
-	std::clog << "[Warning - ConfigManager::setNumber] " << _what << std::endl;
+	std::clog << "[Warning - ConfigManager::setNumber] invalid index: " << _what << std::endl;
 	return false;
 }
 
 bool ConfigManager::setBool(uint32_t _what, bool _value)
 {
-	if(_what < LAST_BOOL_CONFIG)
+	if (_what < LAST_BOOL_CONFIG)
 	{
 		m_confBool[_what] = _value;
 		return true;
 	}
 
-	std::clog << "[Warning - ConfigManager::setBool] " << _what << std::endl;
+	std::clog << "[Warning - ConfigManager::setBool] invalid index: " << _what << std::endl;
 	return false;
 }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Foreman Kneebiter" nameDescription="foreman kneebiter" race="blood" experience="570" speed="200">
-	<health now="445" max="445"/>
+<monster name="Foreman Kneebiter" nameDescription="foreman kneebiter" race="blood" experience="445" speed="255" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
+	<health now="570" max="570"/>
 	<look type="70" corpse="6013"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -10,6 +10,16 @@
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
+		<flag summonable="0"/>
+		<flag illusionable="0"/>
+		<flag convinceable="0"/>
+		<flag pushable="0"/>
+		<flag canpushcreatures="0"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" min="-60" max="-200"/>
@@ -29,4 +39,8 @@
 		<item id="2148" countmax="100" chance="90000"/><!-- gold coin -->
 		<item id="2513" chance="6666"/><!-- battle shield -->
 	</loot>
+	<voices interval="5000" chance="10">
+		<voice sentence="By Durin's beard!" yell="1"/>
+	</voices>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot 5880, 3031 and 3413 verified against item names and properties. -->
 </monster>

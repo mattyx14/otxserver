@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Drasilla" nameDescription="drasilla" race="blood" experience="700" speed="170" manacost="0">
-	<health now="1320" max="1320"/>
+<monster name="Drasilla" nameDescription="drasilla" race="blood" experience="700" speed="218" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="1260" max="1260"/>
 	<look type="34" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -13,9 +13,15 @@
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="100"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="60"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-120"/>
 		<attack name="fire" interval="6000" chance="60" min="-100" max="-180" length="8" spread="3">
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
@@ -38,10 +44,11 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
-		<voice sentence="FCHHHHHHHH!"/>
-		<voice sentence="GROOOOAAAAAAAAR!"/>
-		<voice sentence="DIRTY LITTLE HUMANS"/>
-		<voice sentence="YOU CAN'T KEEP ME HERE FOREVER"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="FCHHHHHHHH" yell="1"/>
+		<voice sentence="GROOOOAAAAAAAAR" yell="1"/>
+		<voice sentence="DIRTY LITTLE HUMANS" yell="1"/>
+		<voice sentence="YOU CAN'T KEEP ME HERE FOREVER" yell="1"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="event-killed-monsters-counter" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- EVENT: onKill -->
+	<event type="kill" name="killed-monsters-counter-event" event="script"><![CDATA[
+		local monsters = {
+			['rat'] = {
+				[2395] = {kills = 3,   extraAttack = 1, extraAttackLimit = 3,  storage = SYSTEM_STORAGE.MONSTER_KILLS_FIRST}
+			},
+			['dragon'] = {
+				[2383] = {kills = 500, extraAttack = 1, extraAttackLimit = 20, storage = SYSTEM_STORAGE.MONSTER_KILLS_SECOND}
+			}
+		}
+
+		function onKill(cid, target, damage, flags)
+			if not isMonster(target) or not isInArray({1, 2, 3}, flags) then
+				return true
+			end
+
+			local name = getCreatureName(target):lower()
+			local monsterData = monsters[name]
+			if not monsterData then
+				return true
+			end
+
+			local weapon = getPlayerWeapon(cid, true)
+			if weapon.itemid == 0 then
+				return true
+			end
+
+			local weaponConfig = monsterData[weapon.itemid]
+			if not weaponConfig then
+				return true
+			end
+
+			local currentExtra = getItemAttribute(weapon.uid, "extraattack") or 0
+			local currentKills = getCreatureStorage(cid, weaponConfig.storage)
+
+			doCreatureSetStorage(cid, weaponConfig.storage, math.max(1, currentKills + 1))
+
+			if getCreatureStorage(cid, weaponConfig.storage) >= weaponConfig.kills
+			   and currentExtra < weaponConfig.extraAttackLimit then
+
+				doCreatureSetStorage(cid, weaponConfig.storage, 0)
+
+				local newExtra = currentExtra + weaponConfig.extraAttack
+				doItemSetAttribute(weapon.uid, "extraattack", newExtra)
+
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"Congratulations! Your weapon received +" .. weaponConfig.extraAttack ..
+					" attack points and now has +" .. newExtra .. " total extra damage!")
+
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_GREEN)
+			end
+
+			return true
+		end
+	]]></event>
+
+	<!-- LOGIN: register kill event -->
+	<event type="login" name="killed-monsters-counter-login" event="buffer"><![CDATA[
+		registerCreatureEvent(cid, "killed-monsters-counter-event")
+		_result = true
+	]]></event>
+</mod>

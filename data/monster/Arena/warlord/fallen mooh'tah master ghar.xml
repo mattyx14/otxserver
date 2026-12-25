@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Fallen Mooh'tah Master Ghar" nameDescription="fallen mooh'tah master ghar" race="blood" experience="4400" speed="190" manacost="0">
-	<health now="8000" max="8000"/>
+<monster name="Fallen Mooh'tah Master Ghar" nameDescription="fallen mooh'tah master ghar" race="blood" experience="4400" speed="243" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #5 name="condition" type="CONDITION_POISON"; attacks #6 name="combat" type="COMBAT_EARTHDAMAGE" -->
+	<health now="7990" max="7990"/>
 	<look type="29" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -12,14 +12,22 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="60" attack="150" poison="18"/>
-		<attack name="fire" interval="6000" chance="30" min="-80" max="-300" length="8" spread="3">
+		<attack name="fire" interval="6000" chance="30" min="-80" max="-300" length="8" spread="0">
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 		<attack name="fire" interval="3000" chance="45" radius="5" target="1" min="-80" max="-400">
 			<attribute key="shootEffect" value="fire"/>
+			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 		<attack name="death" interval="4000" chance="30" min="-80" max="-270">
 			<attribute key="shootEffect" value="death"/>
@@ -28,7 +36,7 @@
 		<attack name="poisoncondition" interval="4500" chance="40" min="-10" max="-200" range="10">
 			<attribute key="shootEffect" value="poison"/>
 		</attack>
-		<attack name="poison" interval="5000" chance="30" length="8" spread="3" min="-60" max="-300">
+		<attack name="poison" interval="5000" chance="30" length="8" spread="0" min="-60" max="-300">
 			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
@@ -38,9 +46,10 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="I will finish you!"/>
 		<voice sentence="You are no match for a master of the Mooh'Tha!"/>
 		<voice sentence="I might be fallen but you will fall before me!"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

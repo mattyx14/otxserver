@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Spirit of Earth" nameDescription="the spirit of earth" race="undead" experience="800" speed="180" manacost="0">
-	<health now="1285" max="1285"/>
+<monster name="Spirit of Earth" nameDescription="the spirit of earth" race="undead" experience="800" speed="231" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
+	<health now="1200" max="1200"/>
 	<look type="67" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -12,11 +12,18 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="50" attack="60"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-180"/>
 	</attacks>
-	<defenses armor="30" defense="32"/>
+	<defenses armor="0" defense="0"/>
 	<elements>
 		<element energyPercent="50"/>
 		<element firePercent="-10"/>
@@ -26,7 +33,10 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="5000" chance="5">
-		<voice sentence="Show your strengh ... or perish."/>
+	<voices interval="5000" chance="10">
+		<voice sentence="Show your strength ... or perish."/>
+		<voice sentence="You're so soft and vulnerable."/>
+		<voice sentence="When the dust settles there will only be one."/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

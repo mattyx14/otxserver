@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="General Murius" nameDescription="the general Murius" race="blood" experience="300" speed="240" manacost="0">
+<monster name="General Murius" nameDescription="the general Murius" race="blood" experience="450" speed="312" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
 	<health now="550" max="550"/>
 	<look type="202" corpse="5983"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,13 +16,17 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="70" attack="55"/>
-		<attack name="physical" interval="1000" chance="12" range="7" min="-50" max="-120">
+		<attack name="melee" interval="2000" min="0" max="-170"/>
+		<attack name="physical" interval="1000" chance="12" range="7" min="0" max="-120">
 			<attribute key="shootEffect" value="bolt"/>
 		</attack>
-		<attack name="physical" interval="1000" chance="10" radius="3" target="0" min="-50" max="-80">
+		<attack name="physical" interval="1000" chance="10" radius="3" target="0" min="0" max="-80">
 			<attribute key="areaEffect" value="blackspark"/>
 		</attack>
 	</attacks>
@@ -39,12 +43,12 @@
 		<summon name="Minotaur Guard" interval="1000" chance="12" max="2"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="Feel the power of the Mooh'Tah!"/>
 		<voice sentence="You will get what you deserve!"/>
+		<voice sentence="Feel the power of the Mooh'Tah!"/>
 		<voice sentence="For the king!"/>
+		<voice sentence="Guards!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="30" chance="100000"/><!-- gold coin -->
 		<item id="2410" countmax="2" chance="50000"/><!-- throwing knife -->
 		<item id="2419" chance="10000"/><!-- scimitar -->
 		<item id="2510" chance="5000"/><!-- plate shield -->
@@ -52,14 +56,26 @@
 		<item id="2647" chance="1818"/><!-- plate legs -->
 		<item id="2413" chance="2857"/><!-- broadsword -->
 		<item id="3976" countmax="10" chance="50000"/><!-- worm -->
-		<item id="2148" countmax="1" chance="2857"/><!-- gold coin -->
 		<item id="2207" chance="2000"/><!-- sword ring -->
-		<item id="2666" countmax="2" chance="33333"/><!-- meat -->
 		<item id="2379" chance="6666"/><!-- dagger -->
 		<item id="2475" chance="1000"/><!-- warrior helmet -->
 		<item id="2397" chance="10000"/><!-- longsword -->
 		<item id="2652" chance="2500"/><!-- green tunic -->
 		<item id="2478" chance="2857"/><!-- brass legs -->
 		<item id="2463" chance="1818"/><!-- plate armor -->
+		<item id="12428" chance="100000" countmax="2"/><!-- minotaur horn -->
+		<item id="5878" chance="100000"/><!-- minotaur leather -->
+		<item id="2148" chance="92310" countmax="97"/><!-- gold coin -->
+		<item id="2152" chance="92310" countmax="3"/><!-- platinum coin -->
+		<item id="2465" chance="76920"/><!-- brass armor -->
+		<item id="2387" chance="76920"/><!-- double axe -->
+		<item id="7363" chance="38460" countmax="11"/><!-- piercing bolt -->
+		<item id="2666" chance="30770"/><!-- meat -->
+		<item id="2513" chance="23080"/><!-- battle shield -->
+		<item id="2648" chance="23080"/><!-- chain legs -->
+		<item id="2547" chance="23080" countmax="7"/><!-- power bolt -->
+		<item id="2580" chance="7690"/><!-- fishing rod -->
+		<item id="7588" chance="7690"/><!-- strong health potion -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 7401; existing OTX loot retained where not matched. -->
 </monster>

@@ -1,51 +1,56 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Account system: player account data, character lists,
+ * and login server integration.
+ */
 
-#ifndef __ACCOUNT__
-#define __ACCOUNT__
+#ifndef OTX_ACCOUNT_H
+#define OTX_ACCOUNT_H
+
 #include "otsystem.h"
-#ifndef __LOGIN_SERVER__
 
-typedef std::list<std::string> Characters;
-#else
 class GameServer;
+
 struct Character
 {
-	Character(): server(NULL), status(0) {}
-	Character(const std::string& _name, GameServer* _server, int8_t _status):
-		name(_name), server(_server), status(_status) {}
+	Character() = default;
+
+	Character(const std::string& _name, GameServer* _server, int8_t _status) :
+		name(_name),
+		server(_server),
+		status(_status)
+	{
+	}
 
 	std::string name;
-	GameServer* server;
-	int8_t status;
+	GameServer* server = nullptr;
+	int8_t status = 0;
 };
 
-typedef std::map<std::string, Character> Characters;
-#endif
+using Characters = std::map<std::string, Character>;
 
 class Account
 {
 	public:
-		Account() {premiumDays = warnings = number = lastDay = 0;}
-		virtual ~Account() {charList.clear();}
+		Account() = default;
+		virtual ~Account() = default;
 
-		uint16_t premiumDays, warnings;
-		uint32_t number, lastDay;
-		std::string name, password, recoveryKey, salt;
+		uint16_t premiumDays = 0;
+		uint16_t warnings = 0;
+
+		uint32_t number = 0;
+		uint32_t lastDay = 0;
+
+		std::string name;
+		std::string password;
+		std::string recoveryKey;
+		std::string salt;
+
 		Characters charList;
 };
-#endif
+
+#endif // OTX_ACCOUNT_H

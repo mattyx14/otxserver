@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Grynch Clan Goblin" nameDescription="a Grynch Clan Goblin" race="blood" experience="4" speed="870" manacost="0">
+<monster name="Grynch Clan Goblin" nameDescription="a Grynch Clan Goblin" race="blood" experience="4" speed="255" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="speed" -->
+	<!-- Canary mitigation, target selection and prey exclusivity are not adapted. -->
 	<health now="80" max="80"/>
 	<look type="61" corpse="6002"/>
 	<targetchange interval="5000" chance="0"/>
@@ -8,22 +9,27 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="0"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
-		<flag canpushitems="0"/>
+		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="11"/>
 		<flag staticattack="0"/>
 		<flag runonhealth="80"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 	</attacks>
-	<defenses armor="10" defense="12">
+	<defenses armor="5" defense="12">
+		<!-- Canary defense #1: name=speed -->
 		<defense name="speed" interval="1000" chance="15" speedchange="500" duration="5000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Existing OTX fire and invisible immunities retained; Canary values differ. -->
 	<immunities>
 		<immunity fire="1"/>
 		<immunity invisible="1"/>
@@ -31,7 +37,7 @@
 	<voices interval="5000" chance="10">
 		<voice sentence="T'was not me hand in your pocket!"/>
 		<voice sentence="Look! Cool stuff in house. Let's get it!"/>
-		<voice sentence="Uhh! Nobody home!"/>
+		<voice sentence="Uhh! Nobody home! &lt;chuckle&gt;"/>
 		<voice sentence="Me just borrowed it!"/>
 		<voice sentence="Me no steal! Me found it!"/>
 		<voice sentence="Me had it for five minutes. It's family heirloom now!"/>
@@ -56,6 +62,7 @@
 		<voice sentence="Catch me if you can!"/>
 	</voices>
 	<loot>
+		<!-- Existing OTX loot retained; Canary numeric IDs, names and remaining differences require review. -->
 		<item id="2148" countmax="22" chance="22500"/><!-- gold coin -->
 		<item id="6497" chance="7000"/><!-- present bag -->
 		<item id="2111" countmax="5" chance="7000"/><!-- snowball -->

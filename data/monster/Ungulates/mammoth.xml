@@ -1,30 +1,37 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mammoth" nameDescription="a mammoth" race="blood" experience="110" speed="220" manacost="0">
-	<health now="190" max="190"/>
+<monster name="Mammoth" nameDescription="a mammoth" race="blood" experience="160" speed="243" manacost="500"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
+	<health now="320" max="320"/>
 	<look type="199" corpse="6074"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary strategiesTarget: nearest=100; no verified OTX equivalent. -->
+	<!-- Canary isBlockable=false and mitigation=0.41 have no equivalent here. -->
+	<!-- Canary raceId=260 and Bestiary metadata are not used by OTX. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="0"/>
-		<flag convinceable="0"/>
-		<flag pushable="1"/>
+		<flag convinceable="1"/>
+		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="45" attack="40"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-110"/>
 	</attacks>
-	<defenses armor="40" defense="57"/>
+	<defenses armor="20" defense="25"/>
 	<elements>
 		<element earthPercent="20"/>
 		<element icePercent="20"/>
-		<element physicalPercent="17"/>
+		<element physicalPercent="10"/>
 		<element firePercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
@@ -33,11 +40,13 @@
 		<voice sentence="Tooooot."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="20" chance="16000"/><!-- gold -->
+		<item id="2148" countmax="40" chance="90000"/><!-- gold coin -->
+		<item id="2666" chance="39000"/><!-- meat -->
 		<item id="2671" countmax="3" chance="30000"/><!-- ham -->
-		<item id="2666" countmax="4" chance="15000"/><!-- meat -->
-		<item id="3956" countmax="2" chance="750"/><!-- elephant tusk -->
-		<item id="7432" chance="550"/><!-- furry club -->
-		<item id="3973" chance="200"/><!-- tusk shield -->
+		<item id="3973" chance="500"/><!-- tusk shield -->
+		<item id="7381" chance="2800"/><!-- mammoth whopper -->
+		<item id="7432" chance="500"/><!-- furry club -->
+		<item id="11224" chance="7280"/><!-- thick fur -->
+		<item id="11238" countmax="2" chance="7500"/><!-- mammoth tusk -->
 	</loot>
 </monster>

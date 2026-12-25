@@ -1,29 +1,29 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * IOMap system: file-backed map and tile management.
+ * Handles loading and saving of game maps (OTBM/XML), including tiles, items,
+ * spawns, and houses. Ensures persistence, legacy compatibility, and integrity
+ * of world data across sessions.
+ */
 
-#ifndef __IOMAP__
-#define __IOMAP__
+#ifndef OTX_IOMAP_H
+#define OTX_IOMAP_H
+
 #include "status.h"
 
 #include "map.h"
 #include "house.h"
-
 #include "spawn.h"
 #include "item.h"
+#include "tile.h"
+#include "game.h"
+
+#include <string>
+#include <cstdint>
 
 enum OTBM_AttrTypes_t
 {
@@ -99,31 +99,41 @@ struct OTBM_HouseTile_coords
 };
 #pragma pack()
 
+enum class LogLevel
+{
+	Info,
+	Warning,
+	Error
+};
+
 class IOMap
 {
 	public:
-		IOMap() {}
-		virtual ~IOMap() {}
+		IOMap() = default;
+		virtual ~IOMap() = default;
 
 		static Tile* createTile(Item*& ground, Item* item, uint16_t px, uint16_t py, uint16_t pz);
+		static void placeItemOnTileOrGround(Item* item, Tile*& tile, Item*& ground, House* house, uint16_t px, uint16_t py, uint16_t pz);
+		static uint32_t mapTileFlags(uint32_t srcFlags, House* house, uint16_t px, uint16_t py, uint16_t pz);
+
+		static std::string getBaseFolder(const std::string& path);
+
 		bool loadMap(Map* map, const std::string& identifier);
-
-		/* Load the spawns
-		 * \param map pointer to the Map class
-		 * \returns Returns true if the spawns were loaded successfully
-		 */
 		bool loadSpawns(Map* map);
-
-		/* Load the houses (not house tile-data)
-		 * \param map pointer to the Map class
-		 * \returns Returns true if the houses were loaded successfully
-		 */
 		bool loadHouses(Map* map);
 
-		const std::string& getLastErrorString() const {return errorString;}
-		void setLastErrorString(const std::string& _errorString) {errorString = _errorString;}
+		const std::string& getLastErrorString() const { return errorString; }
+		void setLastErrorString(const std::string& _errorString) { errorString = _errorString; }
+
+		static void logMessage(LogLevel level, uint16_t x, uint16_t y, uint16_t z, const std::string& msg);
+
+		bool parseMapDataAttributes(FileLoader& f, NODE nodeMap, Map& map, const std::string& identifier);
+		bool parseTileArea(FileLoader& f, NODE nodeMapData, Map& map, uint32_t headerVersion);
+		bool parseTowns(FileLoader& f, NODE nodeMapData, Map& map);
+		bool parseWaypoints(FileLoader& f, NODE nodeMapData, Map& map, uint32_t headerVersion);
 
 	protected:
 		std::string errorString;
 };
-#endif
+
+#endif // OTX_IOMAP_H

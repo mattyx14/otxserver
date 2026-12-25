@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Draken Elite" nameDescription="a draken elite" race="blood" experience="4200" speed="260" manacost="0">
+<monster name="Draken Elite" nameDescription="a draken elite" race="blood" experience="4750" speed="398" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #5 name="soulfire rune"; attacks #6 name="condition" type="CONDITION_POISON"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 <health now="5550" max="5550"/>
 <look type="362" corpse="12609"/>
 <targetchange interval="5000" chance="10"/>
@@ -8,7 +8,7 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,6 +16,9 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="110" attack="50"/>
@@ -34,17 +37,16 @@
 			<attribute key="shootEffect" value="fire"/>
 		</attack>
 	</attacks>
-	<defenses armor="16" defense="19">
+	<defenses armor="60" defense="60">
 		<defense name="healing" interval="2000" chance="15" min="510" max="600">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, mitigation, immunities, corpse and target selection require separate equivalence review. -->
 	<elements>
-		<element physicalPercent="15"/>
 		<element holyPercent="30"/>
 		<element deathPercent="30"/>
 		<element energyPercent="40"/>
-		<element icePercent="25"/>
 	</elements>
 	<immunities>
 		<immunity fire="1"/>
@@ -53,25 +55,30 @@
 	</immunities>
 	<voices interval="5000" chance="10">
 		<voice sentence="For ze emperor!"/>
+		<voice sentence="You will die zhouzandz deazhz!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="100" chance="40625" /><!-- gold coin -->
-		<item id="2148" countmax="100" chance="40625" /><!-- gold coin -->
-		<item id="12617" chance="22300" /><!-- broken slicer -->
-		<item id="2666" chance="30175" /><!-- meat -->
-		<item id="2152" countmax="8" chance="28275" /><!-- platinum coin -->
-		<item id="7590" countmax="3" chance="6600" /><!-- great mana potion -->
-		<item id="2145" countmax="4" chance="1800" /><!-- small diamond -->
-		<item id="12615" chance="9250" /><!-- draken wristbands -->
-		<item id="12616" chance="18025" /><!-- broken draken mail -->
-		<item id="8473" countmax="3" chance="6350" /><!-- ultimate health potion -->
-		<item id="12614" chance="8400" /><!-- draken sulphur -->
-		<item id="12613" chance="1250" /><!-- twiceslicer -->
-		<item id="5904" chance="250" /><!-- magic sulphur -->
-		<item id="7404" chance="800" /><!-- assassin dagger -->
-		<item id="11307" chance="1025" /><!-- zaoan sword -->
-		<item id="12646" chance="735" /><!-- draken boots -->
-		<item id="12649" chance="200" /><!-- blade of corruption -->
-		<item id="12630" chance="200" /><!-- cobra crown -->
+		<item id="2148" countmax="187" chance="97220"/><!-- gold coin -->
+		<item id="2152" countmax="8" chance="49070"/><!-- platinum coin -->
+		<item id="2666" countmax="4" chance="34260"/><!-- meat -->
+		<item id="12616" chance="25000"/><!-- broken draken mail -->
+		<item id="12617" chance="25000"/><!-- broken slicer -->
+		<item id="8473" countmax="3" chance="12040"/><!-- ultimate health potion -->
+		<item id="7590" countmax="3" chance="9260"/><!-- great mana potion -->
+		<item id="12614" chance="6480"/><!-- draken sulphur -->
+		<item id="12615" chance="6480"/><!-- draken wristbands -->
+		<item id="2145" countmax="2" chance="1850"/><!-- small diamond -->
+		<item id="11304" chance="1850"/><!-- zaoan legs -->
+		<item id="5904" chance="1850"/><!-- magic sulphur -->
+		<item id="12646" chance="930"/><!-- draken boots -->
+		<item id="7404" chance="930"/><!-- assassin dagger -->
+		<item id="12613" chance="930"/><!-- twiceslicer -->
+		<item id="11301" chance="650"/><!-- zaoan armor -->
+		<item id="11307" chance="550"/><!-- zaoan sword -->
+		<item id="11302" chance="220"/><!-- zaoan helmet -->
+		<item id="12607" chance="110"/><!-- elite draken mail -->
+		<item id="12649" chance="60"/><!-- blade of corruption -->
+		<item id="12647" chance="40"/><!-- snake god's wristguard -->
+		<!-- Canary loot: cobra crown, item 11674, maps to OTX 12630 but has zero chance and is not active. -->
 	</loot>
 </monster>

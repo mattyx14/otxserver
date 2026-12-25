@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dragon Lord" nameDescription="a dragon lord" race="blood" experience="2100" speed="240" manacost="0">
+<monster name="Dragon Lord" nameDescription="a dragon lord" race="blood" experience="2100" speed="255" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="firefield"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1900" max="1900"/>
 	<look type="39" corpse="5984"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,8 +13,11 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="80"/>
 		<flag runonhealth="300"/>
 	</flags>
 	<attacks>
@@ -46,31 +49,29 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="ZCHHHHH" yell="1"/>
 		<voice sentence="YOU WILL BURN!" yell="1"/>
+		<voice sentence="ZCHHHHHHH" yell="1"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="90" chance="33750"/><!-- gold coin -->
-		<item id="2148" countmax="80" chance="33750"/><!-- gold coin -->
-		<item id="2148" countmax="60" chance="33750"/><!-- gold coin -->
-		<item id="1976" chance="10000"/><!-- gemmed book -->
-		<item id="2672" countmax="5" chance="11500"/><!-- dragon ham -->
-		<item id="7399" chance="200"/><!-- dragon lord trophy -->
-		<item id="2167" chance="5250"/><!-- energy ring -->
-		<item id="2392" chance="750"/><!-- fire sword -->
-		<item id="2033" chance="2650"/><!-- golden mug -->
-		<item id="2796" chance="12000"/><!-- green mushroom -->
-		<item id="2177" chance="950"/><!-- life crystal -->
-		<item id="2547" countmax="7" chance="2500"/><!-- power bolt -->
-		<item id="5948" chance="750"/><!-- red dragon leather -->
-		<item id="5882" chance="1750"/><!-- red dragon scale -->
-		<item id="2498" chance="250"/><!-- royal helmet -->
-		<item id="7378" countmax="3" chance="5500"/><!-- royal spear -->
-		<item id="2146" chance="5300"/><!-- small sapphire -->
-		<item id="2479" chance="250"/><!-- strange helmet -->
-		<item id="7588" chance="950"/><!-- strong health potion -->
-		<item id="2528" chance="950"/><!-- tower shield -->
-		<item id="7402" chance="150"/><!-- dragon slayer -->
-		<item id="2492" chance="200"/><!-- dragon scale mail -->
+		<item id="2148" countmax="237" chance="95300"/><!-- gold coin -->
+		<item id="2672" countmax="2" chance="79790"/><!-- dragon ham -->
+		<item id="2796" chance="12030"/><!-- green mushroom -->
+		<item id="1976" chance="9590"/><!-- book -->
+		<item id="7378" countmax="3" chance="9380"/><!-- royal spear -->
+		<item id="2547" countmax="7" chance="5920"/><!-- power bolt -->
+		<item id="2146" chance="5590"/><!-- small sapphire -->
+		<item id="2167" chance="4550"/><!-- energy ring -->
+		<item id="2033" chance="3310"/><!-- golden mug -->
+		<item id="5882" chance="1940"/><!-- red dragon scale -->
+		<item id="5948" chance="1150"/><!-- red dragon leather -->
+		<item id="7588" chance="800"/><!-- strong health potion -->
+		<item id="2177" chance="650"/><!-- life crystal -->
+		<item id="2479" chance="520"/><!-- strange helmet -->
+		<item id="2528" chance="410"/><!-- tower shield -->
+		<item id="2392" chance="350"/><!-- fire sword -->
+		<item id="2498" chance="260"/><!-- royal helmet -->
+		<item id="7402" chance="220"/><!-- dragon slayer -->
+		<item id="7399" chance="130"/><!-- dragon lord trophy -->
+		<item id="2492" chance="90"/><!-- dragon scale mail -->
 	</loot>
 </monster>

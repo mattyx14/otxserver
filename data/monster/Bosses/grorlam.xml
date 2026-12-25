@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Grorlam" nameDescription="Grorlam" race="blood" experience="2400" speed="240" manacost="0">
+<monster name="Grorlam" nameDescription="Grorlam" race="blood" experience="2400" speed="301" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
 	<health now="3000" max="3000"/>
 	<look type="205" corpse="6005"/>
 	<targetchange interval="5000" chance="3"/>
@@ -16,9 +16,13 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="75" attack="60"/>
+		<attack name="melee" interval="2000" min="0" max="-255"/>
 		<attack name="physical" interval="1000" chance="15" range="7" min="-150" max="-200">
 			<attribute key="shootEffect" value="largerock"/>
 		</attack>
@@ -53,4 +57,5 @@
 		<item id="2050" chance="20000"/><!-- torch -->
 		<item id="2580" chance="5000"/><!-- fishing rod -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot 3031, 3377, 1781 and 3283 verified against item names and properties; other existing OTX loot retained. -->
 </monster>

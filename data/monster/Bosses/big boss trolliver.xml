@@ -1,25 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Big Boss Trolliver" nameDescription="big boss trolliver" race="blood" experience="105" speed="140">
+<monster name="Big Boss Trolliver" nameDescription="big boss trolliver" race="blood" experience="105" speed="243" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
 	<health now="150" max="150"/>
 	<look type="281" corpse="7926"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="2000" chance="5"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
-		<flag convinceable="1"/>
-		<flag pushable="1"/>
-		<flag canpushitems="0"/>
+		<flag illusionable="0"/>
+		<flag convinceable="0"/>
+		<flag pushable="0"/>
+		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
-		<flag runonhealth="20"/>
+		<flag runonhealth="0"/>
+		<flag staticattack="95"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="35" attack="40"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-45"/>
 	</attacks>
-	<defenses armor="10" defense="12"/>
+	<defenses armor="25" defense="25"/>
 	<elements>
 		<element energyPercent="22"/>
 		<element holyPercent="11"/>
@@ -27,9 +32,17 @@
 		<element deathPercent="-4"/>
 	</elements>
 	<loot>
-		<item id="2148" countmax="57" chance="6000"/><!-- gold coin -->
-		<item id="2666" countmax="3" chance="1500"/><!-- meat -->
-		<item id="2389" countmax="2" chance="2000"/><!-- spear -->
-		<item id="2448" chance="5000"/><!-- studded club -->
+		<item id="2148" chance="100000" countmax="64"/><!-- gold coin -->
+		<item id="2666" chance="25000"/><!-- meat -->
+		<item id="2380" chance="9650"/><!-- hand axe -->
+		<item id="2643" chance="9000"/><!-- leather boots -->
+		<item id="2170" chance="5450"/><!-- silver amulet -->
+		<item id="2448" chance="5450"/><!-- studded club -->
+		<item id="2389" chance="100000"/><!-- spear -->
 	</loot>
+	<voices interval="5000" chance="10">
+		<voice sentence="Me big nauti! Hehehe!"/>
+		<voice sentence="Frind or day?!"/>
+	</voices>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Existing OTX loot not matched to Canary names retained pending review. -->
 </monster>

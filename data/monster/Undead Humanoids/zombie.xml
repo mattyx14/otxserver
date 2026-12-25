@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Zombie" nameDescription="a zombie" race="undead" experience="280" speed="180" manacost="0">
+<monster name="Zombie" nameDescription="a zombie" race="undead" experience="280" speed="231" manacost="0"><!-- Canary source spells (attacks adapted; mechanics pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_MANADRAIN"; attacks #3 name="combat" type="COMBAT_LIFEDRAIN"; attacks #4 name="combat" type="COMBAT_DEATHDAMAGE" -->
 	<health now="500" max="500"/>
+	<!-- Canary corpse 8961 is not an OTB corpse; retain the existing corpse. -->
 	<look type="311" corpse="9875"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target weights (nearest 80, health 10, damage 10) have no verified direct mapping here. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,15 +18,27 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
+	<!-- Canary attacks: values adapted; scheduling, damage distributions and effect ordering differ. -->
 	<attacks>
-		<attack name="melee" interval="2000" skill="42" attack="50"/>
-		<attack name="manadrain" interval="1000" chance="13" range="1" min="-0" max="-45"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-130"/>
+		<attack name="manadrain" interval="2000" chance="10" range="1" min="-14" max="-23"/>
+		<attack name="lifedrain" interval="2000" chance="15" range="7" min="-15" max="-24">
+			<attribute key="areaEffect" value="redshimmer"/>
+		</attack>
+		<attack name="death" interval="2000" chance="15" range="1" min="-30" max="-49">
+			<attribute key="areaEffect" value="smallclouds"/>
+		</attack>
 	</attacks>
-	<defenses armor="15" defense="10"/>
+	<defenses armor="20" defense="15"/>
 	<elements>
-		<element firePercent="-40"/>
+		<element firePercent="50"/>
+		<element drownPercent="100"/>
 	</elements>
+	<!-- OTX damage immunities also grant condition immunities; retain pending equivalence review. -->
 	<immunities>
 		<immunity death="1"/>
 		<immunity energy="1"/>
@@ -39,18 +53,20 @@
 		<voice sentence="Dnnnt... cmmm... clsrrr...."/>
 		<voice sentence="Httt.... hmnnsss..."/>
 	</voices>
+	<!-- Other existing loot retained pending individual review. -->
 	<loot>
 		<item id="2148" countmax="64" chance="24000"/><!-- gold coin -->
 		<item id="2227" chance="45000"/><!-- rotten meat -->
 		<item id="2050" chance="46250"/><!-- torch -->
-		<item id="2460" chance="8700"/><!-- brass helmet -->
-		<item id="2457" chance="8700"/><!-- steel helmet -->
+		<item id="2460" chance="9400"/><!-- brass helmet -->
+		<item id="2457" chance="4600"/><!-- steel helmet -->
 		<item id="2398" chance="7250"/><!-- mace -->
 		<item id="9808" chance="7250"/><!-- rusty armor -->
 		<item id="2381" chance="2900"/><!-- battle hammer -->
 		<item id="2381" chance="4350"/><!-- halberd -->
 		<item id="2205" chance="2900"/><!-- life ring -->
 		<item id="7620" chance="1450"/><!-- mana potion -->
-		<item id="2657" chance="900"/><!-- simple dress -->
+		<item id="2657" chance="560"/><!-- simple dress -->
+		<item id="10576" chance="10000"/><!-- half-eaten brain -->
 	</loot>
 </monster>

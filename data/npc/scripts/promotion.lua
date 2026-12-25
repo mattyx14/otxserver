@@ -1,21 +1,78 @@
 local keywordHandler = KeywordHandler:new()
 local npcHandler = NpcHandler:new(keywordHandler)
+
 NpcSystem.parseParameters(npcHandler)
+npcHandler:setMessage(MESSAGE_GREET, "Welcome, |PLAYERNAME|. Ask me about {promotion} to learn the requirements and price.")
 
-function onCreatureAppear(cid)				npcHandler:onCreatureAppear(cid) 			end
-function onCreatureDisappear(cid) 			npcHandler:onCreatureDisappear(cid) 		end
-function onCreatureSay(cid, type, msg) 		npcHandler:onCreatureSay(cid, type, msg) 	end
-function onThink() 							npcHandler:onThink() 						end
-function onPlayerEndTrade(cid)				npcHandler:onPlayerEndTrade(cid)			end
-function onPlayerCloseChannel(cid)			npcHandler:onPlayerCloseChannel(cid)		end
+-- Cache handler methods (faster)
+local onAppear = npcHandler.onCreatureAppear
+local onDisappear = npcHandler.onCreatureDisappear
+local onSay = npcHandler.onCreatureSay
+local onThinkHandler = npcHandler.onThink
+local onEndTrade = npcHandler.onPlayerEndTrade
+local onCloseChannel = npcHandler.onPlayerCloseChannel
 
-local node1 = keywordHandler:addKeyword({'promot'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I can promote you for 20000 gold coins. Do you want me to promote you?'})
-	node1:addChildKeyword({'yes'}, StdModule.promotePlayer, {npcHandler = npcHandler, cost = 20000, level = 20, promotion = 1, text = 'Congratulations! You are now promoted.'})
-	node1:addChildKeyword({'no'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'Alright then, come back when you are ready.', reset = true})
---[[
-local node2 = keywordHandler:addKeyword({'epic'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I can epicize you for 200000 gold coins. Do you want me to epicize you?'})
-	node2:addChildKeyword({'yes'}, StdModule.promotePlayer, {npcHandler = npcHandler, cost = 200000, level = 120, promotion = 2, text = 'Congratulations! You are now epicized.'})
-	node2:addChildKeyword({'no'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'Alright then, come back when you are ready.', reset = true})
-]]--
+function onCreatureAppear(cid)
+	onAppear(npcHandler, cid)
+end
+
+function onCreatureDisappear(cid)
+	onDisappear(npcHandler, cid)
+end
+
+function onCreatureSay(cid, type, msg)
+	onSay(npcHandler, cid, type, msg)
+end
+
+function onThink()
+	-- Optimization: only process think when NPC has focus
+	if (type(npcHandler.focuses) == "table" and next(npcHandler.focuses) ~= nil) or
+		(type(npcHandler.focuses) == "number" and npcHandler.focuses ~= 0) or
+		(npcHandler.focus and npcHandler.focus ~= 0) then
+		onThinkHandler(npcHandler)
+	end
+end
+
+function onPlayerEndTrade(cid)
+	onEndTrade(npcHandler, cid)
+end
+
+function onPlayerCloseChannel(cid)
+	onCloseChannel(npcHandler, cid)
+end
+
+-- Promotion keyword
+local node1 = keywordHandler:addKeyword(
+	{ "promot" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I can promote eligible players from level 20 for 20000 gold coins. Do you want a promotion? {yes} or {no}?"
+	}
+)
+
+node1:addChildKeyword(
+	{ "yes" },
+	StdModule.promotePlayer,
+	{
+		npcHandler = npcHandler,
+		cost = 20000,
+		level = 20,
+		promotion = 1,
+		text = "Congratulations! You are now promoted."
+	}
+)
+
+node1:addChildKeyword(
+	{ "no" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "Alright then, come back when you are ready.",
+		reset = true
+	}
+)
 
 npcHandler:addModule(FocusModule:new())

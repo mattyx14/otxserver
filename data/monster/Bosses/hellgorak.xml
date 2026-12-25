@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Hellgorak" nameDescription="a hellgorak" race="blood" experience="10000" speed="360" manacost="0">
-	<health now="40000" max="40000"/>
+<monster name="Hellgorak" nameDescription="a hellgorak" race="blood" experience="10000" speed="396" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_MANADRAIN"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; attacks #5 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="25850" max="25850"/>
 	<look type="12" head="19" body="96" legs="21" feet="81" corpse="6068"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -16,10 +16,14 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="85"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="130" attack="130"/>
-		<attack name="energy" interval="1000" chance="11" length="8" spread="0" min="-250" max="-819">
+		<attack name="melee" interval="2000" min="0" max="-910"/>
+		<attack name="energy" interval="1000" chance="11" length="8" spread="3" min="-250" max="-819">
 			<attribute key="areaEffect" value="purpleenergy"/>
 		</attack>
 		<attack name="manadrain" interval="2000" chance="14" radius="5" target="0" min="-90" max="-500">
@@ -51,9 +55,9 @@
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="5000" chance="0">
-		<voice sentence="I'll sacrifice yours souls to seven!"/>
-		<voice sentence="I'm bad news for you mortals!"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="I&#x27;ll sacrifice yours souls to seven!"/>
+		<voice sentence="I&#x27;m bad news for you mortals!"/>
 		<voice sentence="No man can defeat me!"/>
 		<voice sentence="Your puny skills are no match for me."/>
 		<voice sentence="I smell your fear."/>
@@ -69,5 +73,19 @@
 		<item id="7591" chance="7000"/><!-- great health potion -->
 		<item id="2148" countmax="83" chance="60000"/><!-- gold coin -->
 		<item id="7368" countmax="25" chance="100000"/><!-- assassin star -->
+		<item id="9813" chance="49920"/><!-- slightly rusted legs -->
+		<item id="9810" chance="30560"/><!-- slightly rusted armor -->
+		<item id="8472" chance="21180"/><!-- great spirit potion -->
+		<item id="8473" countmax="2" chance="41750"/><!-- ultimate health potion -->
+		<item id="2152" countmax="30" chance="21790"/><!-- platinum coin -->
+		<item id="2144" countmax="25" chance="14070"/><!-- black pearl -->
+		<item id="2145" countmax="25" chance="12860"/><!-- small diamond -->
+		<item id="2147" countmax="5" chance="13010"/><!-- small ruby -->
+		<item id="2150" countmax="25" chance="12410"/><!-- small amethyst -->
+		<item id="2146" countmax="25" chance="11650"/><!-- small sapphire -->
+		<item id="9970" countmax="25" chance="11200"/><!-- small topaz -->
+		<item id="2149" countmax="25" chance="10740"/><!-- small emerald -->
+		<item id="5954" countmax="2" chance="9230"/><!-- demon horn -->
 	</loot>
+	<!-- Canary pending: loot: ID 3031, ID 8073, ID 3344, ID 239, ID 3381, ID 238, ID 3026, ID 7456, ID 3008, ID 3016, ID 821, ID 3554, ID 8043, ID 3382, ID 8042, ID 3013, ID 3371, ID 8074, ID 8075, ID 3567, ID 3360, ID 7412, ID 7388, ID 8076, ID 7453, ID 8098, ID 3364, ID 8051, ID 8090, ID 3019, ID 3303; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Fernfang" nameDescription="Fernfang" race="blood" experience="400" speed="240" manacost="0">
+<monster name="Fernfang" nameDescription="Fernfang" race="blood" experience="600" speed="301" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_HOLYDAMAGE"; attacks #3 name="combat" type="COMBAT_MANADRAIN"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed"; defenses #3 name="outfit" -->
 	<health now="400" max="400"/>
 	<look type="206" corpse="6080"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,18 +16,19 @@
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="50" attack="40"/>
-		<attack name="manadrain" interval="1000" chance="25" range="7" min="-25" max="-45">
+		<attack name="melee" interval="2000" min="0" max="-50"/>
+		<attack name="holy" interval="1000" chance="13" range="7" min="-65" max="-180">
+			<attribute key="shootEffect" value="smallholy"/>
+			<attribute key="areaEffect" value="holydamage"/>
+		</attack>
+		<attack name="manadrain" interval="1000" chance="25" range="7" min="-20" max="-45">
 			<attribute key="areaEffect" value="redshimmer"/>
-		</attack>
-		<attack name="energy" interval="1000" chance="13" range="7" min="-70" max="-90">
-			<attribute key="shootEffect" value="energy"/>
-			<attribute key="areaEffect" value="energy"/>
-		</attack>
-		<attack name="physical" interval="1000" chance="10" range="7" min="-140" max="-180">
-			<attribute key="shootEffect" value="suddendeath"/>
 		</attack>
 	</attacks>
 	<defenses armor="15" defense="10">
@@ -56,9 +57,9 @@
 	</summons>
 	<voices interval="5000" chance="10">
 		<voice sentence="You desecrated this place!"/>
+		<voice sentence="Yoooohuuuu!"/>
 		<voice sentence="I will cleanse this isle!"/>
 		<voice sentence="Grrrrrrr"/>
-		<voice sentence="Yoooohhuuuu!" yell="1"/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="20" chance="100000"/><!-- gold coin -->
@@ -71,4 +72,5 @@
 		<item id="2401" chance="3333"/><!-- staff -->
 		<item id="2166" chance="1428"/><!-- power ring -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 9646, 3031, 3035, 3736, 11492, 3050, 11493, 3037, 2885, 237, 2914, 3289, 5786, 3147, 3600, 3563, 3061, 3738, 3012; existing OTX loot retained where not matched. -->
 </monster>

@@ -43,7 +43,7 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<summons maxSummons="4">
-		<summon name="dragon hatchlings" interval="4000" chance="40" max="4"/>
+		<summon name="Dragon Hatchling" interval="4000" chance="40" max="4"/>
 	</summons>
 	<voices interval="5000" chance="10">
 		<voice sentence="GROOAAARRR" yell="1"/>

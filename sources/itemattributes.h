@@ -1,25 +1,24 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ItemAttributes system: C++14 refactored implementation for dynamic item attributes.
+ * Provides creation, modification, serialization, and deserialization of custom
+ * properties such as text, charges, unique IDs, and gameplay modifiers.
+ * Includes safe accessors for string, integer, float, and boolean values,
+ * ensuring type safety and compatibility with legacy data formats.
+ */
 
-#ifndef __ITEM_ATTRIBUTES__
-#define __ITEM_ATTRIBUTES__
+#ifndef OTX_ITEM_ATTRIBUTES_H
+#define OTX_ITEM_ATTRIBUTES_H
+
 #include "otsystem.h"
-#include <boost/any.hpp>
 #include <unordered_map>
+#include <memory>
+#include <string>
+#include "compatibility.h"
 
 class PropWriteStream;
 class PropStream;
@@ -27,79 +26,69 @@ class PropStream;
 class ItemAttribute
 {
 	public:
-		ItemAttribute() {}
-		ItemAttribute(const ItemAttribute& o) {*this = o;}
-		~ItemAttribute() {}
+		typedef otx::attribute_value Value;
 
-		ItemAttribute(const std::string& s) {m_data = s;}
-		ItemAttribute(int32_t i) {m_data = i;}
-		ItemAttribute(float f) {m_data = f;}
-		ItemAttribute(bool b) {m_data = b;}
+		ItemAttribute() : m_data(otx::blank()) {}
+		ItemAttribute(const std::string& s) : m_data(s) {}
+		ItemAttribute(int32_t i) : m_data(i) {}
+		ItemAttribute(float f) : m_data(f) {}
+		ItemAttribute(bool b) : m_data(b) {}
 
-		ItemAttribute& operator=(const ItemAttribute& o);
+		void set(const std::string& s) { m_data = s; }
+		void set(int32_t v) { m_data = v; }
+		void set(float v) { m_data = v; }
+		void set(bool v) { m_data = v; }
+		void set(const Value& v) { m_data = v; }
+
+		std::string getString(bool& ok) const;
+		int32_t getInteger(bool& ok) const;
+		float getFloat(bool& ok) const;
+		bool getBoolean(bool& ok) const;
 
 		void serialize(PropWriteStream& stream) const;
 		bool unserialize(PropStream& stream);
+		bool equals(const ItemAttribute& other) const;
 
-		void set(const std::string& s) { m_data = s; }
-		void set(int32_t i) { m_data = i; }
-		void set(float f) { m_data = f; }
-		void set(bool b) { m_data = b; }
-		void set(boost::any a) { m_data = a; }
-
-		std::string getString(bool &ok) const;
-		int32_t getInteger(bool &ok) const;
-		float getFloat(bool &ok) const;
-		bool getBoolean(bool &ok) const;
-		boost::any get() const { return m_data; }
+		const Value& getRaw() const { return m_data; }
 
 	private:
-		enum Type
-		{
-			NONE = 0,
-			STRING = 1,
-			INTEGER = 2,
-			FLOAT = 3,
-			BOOLEAN = 4
-		};
-
-		boost::any m_data;
+		Value m_data;
 };
 
 class ItemAttributes
 {
 	public:
-		ItemAttributes(): attributes(NULL) {}
-		ItemAttributes(const ItemAttributes &i);
-		virtual ~ItemAttributes() {delete attributes;}
+		ItemAttributes() = default;
+		ItemAttributes(const ItemAttributes& i);
+		virtual ~ItemAttributes() = default;
 
 		void serializeMap(PropWriteStream& stream) const;
 		bool unserializeMap(PropStream& stream);
 
 		void eraseAttribute(const char* key);
-		void setAttribute(const char* key, boost::any value);
-		boost::any getAttribute(const char* key) const;
+
+		void setAttribute(const char* key, const ItemAttribute::Value& value);
+		ItemAttribute::Value getAttribute(const char* key) const;
+
+		void setAttribute(const char* key, const otx::any& value);
 
 		void setAttribute(const char* key, const std::string& value);
 		void setAttribute(const char* key, int32_t value);
 		void setAttribute(const char* key, float value);
 		void setAttribute(const char* key, bool value);
 
-		std::string getStringAttribute(const std::string& key, bool &ok) const;
-		int32_t getIntegerAttribute(const std::string& key, bool &ok) const;
-		float getFloatAttribute(const std::string& key, bool &ok) const;
-		bool getBooleanAttribute(const std::string& key, bool &ok) const;
+		std::string getStringAttribute(const std::string& key, bool& ok) const;
+		int32_t getIntegerAttribute(const std::string& key, bool& ok) const;
+		float getFloatAttribute(const std::string& key, bool& ok) const;
+		bool getBooleanAttribute(const std::string& key, bool& ok) const;
 
-		bool hasStringAttribute(const std::string& key)  const { bool ok; getStringAttribute(key, ok); return ok; }
-		bool hasIntegerAttribute(const std::string& key) const { bool ok; getIntegerAttribute(key, ok); return ok; }
-		bool hasFloatAttribute(const std::string& key)   const { bool ok; getFloatAttribute(key, ok); return ok; }
-		bool hasBooleanAttribute(const std::string& key) const { bool ok; getBooleanAttribute(key, ok); return ok; }
+		using AttributeMap = std::unordered_map<std::string, ItemAttribute>;
 
 	protected:
 		void createAttributes();
-
-		typedef std::unordered_map<std::string, ItemAttribute> AttributeMap;
-		AttributeMap* attributes;
+		bool hasSafeStackAttributes() const;
+		bool hasEqualAttributes(const ItemAttributes& other) const;
+		std::unique_ptr<AttributeMap> attributes;
 };
 
-#endif
+#endif // OTX_ITEM_ATTRIBUTES_H

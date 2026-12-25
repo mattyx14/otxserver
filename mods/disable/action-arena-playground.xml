@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="action-arena-playground" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Arena settings -->
+	<config name="arena-config"><![CDATA[
+		config = {
+			oldPosition = {
+				{x = 1017, y = 1020, z = 7},
+				{x = 1017, y = 1021, z = 7}
+			},
+			newPosition = {
+				{x = 1017, y = 1007, z = 7},
+				{x = 1025, y = 1016, z = 7}
+			},
+			arena = {
+				fromPos = {x = 1017, y = 1007, z = 7},
+				toPos = {x = 1025, y = 1016, z = 7}
+			}
+		}
+	]]></config>
+
+	<!-- LOGIN: register arena death event -->
+	<event type="login" name="arena-login" event="script"><![CDATA[
+		return registerCreatureEvent(cid, "arena-dead")
+	]]></event>
+
+	<!-- EVENT: onStatsChange (arena death handler) -->
+	<event type="statschange" name="arena-dead" event="script"><![CDATA[
+		domodlib("arena-config")
+
+		if type == 1 and getCreatureHealth(cid) <= value and isCreature(attacker) and isPlayer(cid) then
+			if isInRange(getThingPos(cid), config.arena.fromPos, config.arena.toPos) then
+				doCreatureAddHealth(cid, getCreatureMaxHealth(cid), false)
+				doCreatureAddMana(cid, getCreatureMaxMana(cid), false)
+				doTeleportThing(cid, getTownTemplePosition(getPlayerTown(cid)), true)
+				return false
+			end
+		end
+
+		return true
+	]]></event>
+
+	<!-- ACTION: Arena start lever -->
+	<action uniqueid="1981" event="script"><![CDATA[
+		domodlib("arena-config")
+
+		if item.itemid == 1945 then
+			return doTransformItem(item.uid, 1946)
+		end
+
+		local players = {}
+		for _, pos in ipairs(config.oldPosition) do
+			local creature = getTopCreature(pos).uid
+			if isPlayer(creature) then
+				table.insert(players, creature)
+			end
+		end
+
+		if #players ~= 2 then
+			return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You need 2 players to start.")
+		end
+
+		for i, player in ipairs(players) do
+			doSendMagicEffect(getThingPos(player), CONST_ME_POFF)
+			doTeleportThing(player, config.newPosition[i], true)
+			doSendMagicEffect(config.newPosition[i], CONST_ME_TELEPORT)
+		end
+
+		doTransformItem(item.uid, 1945)
+		return true
+	]]></action>
+</mod>

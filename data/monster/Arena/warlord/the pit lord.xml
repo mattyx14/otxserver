@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="The Pit Lord" nameDescription="the pit lord" race="blood" experience="2500" speed="270" manacost="0">
-	<health now="4500" max="4500"/>
+<monster name="The Pit Lord" nameDescription="the pit lord" race="blood" experience="2500" speed="334" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="speed"; defenses #2 name="combat" type="COMBAT_HEALING" -->
+	<health now="5270" max="5270"/>
 	<look type="55" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -12,9 +12,16 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="85" attack="80"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-380"/>
 		<attack name="physical" interval="7500" chance="100" min="-100" max="-250">
 			<attribute key="shootEffect" value="largerock"/>
 		</attack>
@@ -36,9 +43,10 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
-		<voice sentence="I'LL GET YOU ALL!" yell="1"/>
+	<voices interval="5000" chance="10">
 		<voice sentence="I won't let you escape!"/>
+		<voice sentence="I'LL GET YOU ALL!" yell="1"/>
 		<voice sentence="I'll crush you beneath my feet!"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Chakoya Toolshaper" nameDescription="a chakoya toolshaper" race="blood" experience="40" speed="270" manacost="0">
+<monster name="Chakoya Toolshaper" nameDescription="a chakoya toolshaper" race="blood" experience="40" speed="175" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE" -->
 	<health now="80" max="80"/>
 	<look type="259" corpse="7320"/>
 	<targetchange interval="60000" chance="0"/>
@@ -9,22 +9,26 @@
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="0"/>
-		<flag convinceable="0"/>
+		<flag convinceable="1"/>
 		<flag pushable="0"/>
-		<flag canpushitems="1"/>
-		<flag staticattack="50"/>
+		<flag canpushitems="0"/>
+		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
+		<flag staticattack="80"/>
 		<flag lightlevel="0"/>
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="25" attack="20"/>
-		<attack name="physical" interval="1000" chance="34" range="7" radius="3" target="1" min="-5" max="-15">
-			<attribute key="shootEffect" value="snowball"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-35"/>
+		<attack name="physical" interval="2000" chance="10" range="7" radius="1" target="1" min="0" max="-45">
+			<attribute key="shootEffect" value="smallstone"/>
 		</attack>
 	</attacks>
-	<defenses armor="30" defense="30"/>
+	<defenses armor="7" defense="10"/>
 	<elements>
 		<element icePercent="100"/>
 		<element firePercent="40"/>
@@ -32,23 +36,25 @@
 		<element energyPercent="-15"/>
 		<element deathPercent="-5"/>
 	</elements>
-	<voices interval="2000" chance="5">
-		<voice sentence="Chikuva!!"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="Chikuva!"/>
 		<voice sentence="Jinuma jamjam!"/>
 		<voice sentence="Suvituka siq chuqua!"/>
 		<voice sentence="Kiyosa sipaju!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="29" chance="20000"/><!-- gold coin -->
+		<item id="2148" countmax="20" chance="77810"/><!-- gold coin -->
+		<!-- OTX meat is retained; it is absent from Canary loot. -->
 		<item id="2666" chance="22500"/><!-- meat -->
-		<item id="2667" countmax="2" chance="10000"/><!-- fish -->
-		<item id="2398" chance="9000"/><!-- mace-->
-		<item id="2553" chance="7500"/><!-- pick -->
-		<item id="2541" chance="7000"/><!-- bone shield -->
-		<item id="7381" chance="2500"/><!-- mammoth whopper -->
-		<item id="7441" chance="1000"/><!-- ice cube -->
-		<item id="7159" chance="900"/><!-- green perch -->
-		<item id="2669" chance="700"/><!-- northern pike -->
-		<item id="7158" chance="750"/><!-- rainbow trout -->
+		<item id="2667" countmax="2" chance="25060"/><!-- fish -->
+		<item id="2398" chance="5300"/><!-- mace-->
+		<item id="2553" chance="1100"/><!-- pick: unique local name -->
+		<item id="2541" chance="720"/><!-- bone shield -->
+		<item id="7381" chance="160"/><!-- mammoth whopper -->
+		<item id="7441" chance="450"/><!-- ice cube: matching local ID and name -->
+		<item id="7159" chance="70"/><!-- green perch -->
+		<item id="2669" chance="70"/><!-- northern pike -->
+		<item id="7158" chance="140"/><!-- rainbow trout -->
+		<!-- Canary fireproof horn has no verified local item. -->
 	</loot>
 </monster>

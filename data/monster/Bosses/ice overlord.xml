@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Ice Overlord" nameDescription="an ice overlord" race="undead" experience="1950" speed="390" manacost="0">
-	<health now="4000" max="2800"/>
+<monster name="Ice Overlord" nameDescription="an ice overlord" race="undead" experience="2800" speed="455" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="speed"; attacks #3 name="combat" type="COMBAT_ICEDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="4000" max="4000"/>
 	<look type="11" corpse="8965"/>
 	<targetchange interval="20000" chance="15"/>
 	<strategy attack="100" defense="0"/>
@@ -17,9 +17,14 @@
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="1"/>
+		<flag canpushcreatures="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="70" attack="100"/>
+		<attack name="melee" interval="2000" min="0" max="-400"/>
 		<attack name="speed" interval="2000" chance="18" radius="6" target="0" speedchange="-800" duration="5000">
 			<attribute key="areaEffect" value="icetornado"/>
 		</attack>
@@ -46,10 +51,10 @@
 		<immunity drown="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="60" chance="27500"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="27500"/><!-- gold coin -->
-		<item id="2152" countmax="3" chance="45750"/><!-- platinum coin -->
 		<item id="8878" chance="1500"/><!-- cristalline armor -->
+		<item id="2148" countmax="38" chance="50000"/><!-- gold coin -->
+		<item id="2152" countmax="3" chance="50000"/><!-- platinum coin -->
 		<item id="8300" chance="100000"/><!-- flawless ice crystal -->
 	</loot>
+	<!-- Canary pending: loot (no unresolved source entries); unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

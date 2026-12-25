@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<monster name="Crab" namedescription="a crab" race="blood" experience="30" speed="180" manacost="305">
+<monster name="Crab" namedescription="a crab" race="undead" experience="30" speed="255" manacost="305">
 	<health now="55" max="55"/>
 	<look type="112" corpse="6039"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,14 +13,18 @@
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="20"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-20"/>
 	</attacks>
-	<defenses armor="5" defense="5"/>
+	<defenses armor="28" defense="10"/>
+	<!-- Canary elements include 100% earth and drowning resistance; conversion pending because immunity behavior differs. -->
 	<elements>
 		<element earthPercent="100"/>
 		<element icePercent="1"/>
@@ -28,8 +32,8 @@
 		<element energyPercent="-10"/>
 	</elements>
 	<loot>
-		<item id="2148" countmax="10" chance="100000"/><!-- gold coin -->
-		<item id="11189" chance="20000"/> <!-- crab pincers -->
+		<item name="gold coin" countmax="10" chance="80000"/>
 		<item id="2667" chance="20000"/><!-- fish -->
+		<item name="crab pincers" chance="20000"/>
 	</loot>
 </monster>

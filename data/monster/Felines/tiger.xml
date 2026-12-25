@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Tiger" nameDescription="a tiger" race="blood" experience="40" speed="240" manacost="420">
+<monster name="Tiger" nameDescription="a tiger" race="blood" experience="40" speed="255" manacost="420"><!-- Canary source spells (migration pending): defenses #1 name="speed" -->
 	<health now="75" max="75"/>
+	<!-- Canary speed 100 converts approximately to 255. -->
 	<look type="125" corpse="6051"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="0"/>
+	<!-- Canary strategiesTarget nearest=70, damage=30, isBlockable=false and mitigation=0.38 have no verified OTX equivalent. -->
+	<!-- Canary raceId=125 and Bestiary metadata are not used by OTX. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,25 +16,30 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="70"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="1500" skill="30" attack="20"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-40"/>
 	</attacks>
+	<!-- Canary defenses: armor=5 defense=15; mitigation is not equivalent. -->
 	<defenses armor="5" defense="15">
+		<!-- Canary defense #1: speed interval=2000 chance=15 speedChange=200 effect=CONST_ME_MAGIC_RED target=false duration=5000; conversion pending, existing OTX defense retained. -->
 		<defense name="speed" interval="1000" chance="12" speedchange="567" duration="3000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element deathPercent="-10"/>
-		<element icePercent="-8"/>
+		<element icePercent="-10"/>
 	</elements>
 	<loot>
-		<item id="2671" countmax="4" chance="8500"/><!-- ham -->
-		<item id="2666" countmax="4" chance="16750"/><!-- meat -->
-		<item id="11210" chance="12400"/> <!-- striped fur -->
+		<item id="2666" countmax="4" chance="35190"/><!-- meat -->
+		<item id="11210" chance="10830"/><!-- striped fur -->
 	</loot>
 </monster>

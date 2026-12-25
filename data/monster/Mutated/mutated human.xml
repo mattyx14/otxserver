@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mutated Human" nameDescription="a mutated human" race="blood" experience="150" speed="245" manacost="0">
+<monster name="Mutated Human" nameDescription="a mutated human" race="blood" experience="150" speed="198" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #3 name="condition" type="CONDITION_POISON"; attacks #4 name="speed"; defenses #1 name="speed" -->
 	<health now="240" max="240"/>
 	<look type="323" corpse="9107"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,6 +16,9 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="50" attack="30" poison="300"/>
@@ -23,7 +26,8 @@
 			<attribute key="areaEffect" value="poison"/>
 		</attack> 
 	</attacks>
-	<defenses armor="30" defense="30"/>
+	<defenses armor="14" defense="15"/>
+	<!-- Canary 100% elemental resistances and condition immunities require separate behavior verification. -->
 	<elements>
 		<element icePercent="20"/>
 		<element holyPercent="-25"/>
@@ -37,29 +41,32 @@
 		<immunity drown="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2500" chance="10">
-		<voice sentence="Take that creature off my back!! I can fell it!"/>
-		<voice sentence="HEEEEEEEELP!"/>
-		<voice sentence="You will be the next infected one... GRAAAAAAAAARRR!"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="Take that creature off my back!! I can feel it!"/>
+		<voice sentence="You will regret interrupting my studies!"/>
+		<voice sentence="You will be the next infected one... CRAAAHHH!"/>
 		<voice sentence="Science... is a curse."/>
 		<voice sentence="Run as fast as you can."/>
 		<voice sentence="Oh by the gods! What is this... aaaaaargh!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="80" chance="27000"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="27000"/><!-- gold coin -->
-		<item id="3976" countmax="3" chance="44000"/><!-- worm -->
-		<item id="2226" chance="11000"/><!-- fishbone -->
+		<!-- Distinct legacy loot variants are retained. -->
+		<item id="2148" countmax="80" chance="44000"/><!-- gold coin -->
+		<item id="2148" countmax="50" chance="44000"/><!-- gold coin -->
+		<item id="3976" countmax="2" chance="7110"/><!-- worm -->
+		<item id="2226" chance="10050"/><!-- fishbone -->
 		<item id="2696" chance="6500"/><!-- cheese -->
+		<item id="8368" chance="8000"/><!-- cheese; Canary variant -->
 		<item id="2406" chance="10000"/><!-- short sword -->
 		<item id="2484" chance="9000"/><!-- studded armor -->
-		<item id="2161" chance="4600"/><!-- strange talisman -->
+		<item id="2161" chance="4980"/><!-- strange talisman -->
 		<item id="2460" chance="6825"/><!-- brass helmet -->
-		<item id="2483" chance="5900"/><!-- scale armor -->
-		<item id="2376" chance="4500"/><!-- sword -->
-		<item id="9808" chance="2250"/><!-- rusty armor -->
-		<item id="7910" chance="600"/><!-- peanut -->
-		<item id="2801" chance="350"/><!-- fern -->
-		<item id="2170" chance="100"/><!-- silver amulet -->
+		<item id="2483" chance="8080"/><!-- scale armor -->
+		<item id="2376" chance="5030"/><!-- sword -->
+		<item id="9808" chance="190"/><!-- heavily rusted armor -->
+		<item id="7910" chance="580"/><!-- peanut -->
+		<item id="2801" chance="420"/><!-- fern -->
+		<item id="2170" chance="70"/><!-- silver amulet -->
+		<item id="11225" chance="19940"/><!-- mutated flesh -->
 	</loot>
 </monster>

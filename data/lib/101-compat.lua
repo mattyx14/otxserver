@@ -1,6 +1,7 @@
 --[[
  * File containing deprecated functions and constants used by alot of scripts and other engines
-]]--
+]]
+--
 
 TRUE = true
 FALSE = false
@@ -81,9 +82,6 @@ GUILDLEVEL_LEADER = GUILD_LEADER
 
 DATABASE_ENGINE_NONE = DATABASE_NONE
 DATABASE_ENGINE_MYSQL = DATABASE_MYSQL
-DATABASE_ENGINE_SQLITE = DATABASE_SQLITE
-DATABASE_ENGINE_POSTGRESQL = DATABASE_POSTGRESQL
-DATABASE_ENGINE_ODBC = DATABASE_ODBC
 
 CHANNEL_STAFF = 4
 CHANNEL_COUNSELOR = 2
@@ -194,8 +192,6 @@ isNumber = isNumeric
 doSetItemActionId = doItemSetActionId
 getOnlinePlayers = getPlayersOnlineEx
 addDialog = doPlayerAddDialog
-getTileThingByPos = getThingFromPosition
-
 
 PlayerFlag_CannotUseCombat = 0
 PlayerFlag_CannotAttackPlayer = 1
@@ -248,7 +244,7 @@ PlayerFlag_HideHealth = 47
 PlayerFlag_CanPassThroughAllCreatures = 48
 
 PlayerCustomFlag_AllowIdle = 0
-PlayerCustomFlag_CanSeePosition	= 1
+PlayerCustomFlag_CanSeePosition = 1
 PlayerCustomFlag_CanSeeItemDetails = 2
 PlayerCustomFlag_CanSeeCreatureDetails = 3
 PlayerCustomFlag_NotSearchable = 4

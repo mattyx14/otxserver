@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<npc name="Cityguard" script="|CATALOG|/events/cityguard.lua" walkinterval="0" floorchange="0" speed="900">
+	<health now="150" max="150"/>
+	<look type="131" head="19" body="19" legs="19" feet="19"/>
+	<interaction range="3" idletime="300" defaultpublic="0">
+		<include file="cityguard_catalog.xml"/>
+	</interaction>
+</npc>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Norgle Glacierbeard" nameDescription="norgle glacierbeard" race="blood" experience="2100" speed="195" manacost="0">
-	<health now="4300" max="4300"/>
+<monster name="Norgle Glacierbeard" nameDescription="norgle glacierbeard" race="blood" experience="2100" speed="247" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
+	<health now="4280" max="4280"/>
 	<look type="257" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
@@ -12,9 +12,16 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="80" attack="50"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-225"/>
 		<!--<attack name="smoke wave" interval="1000" chance="35"/> -->
 	</attacks>
 	<defenses armor="25" defense="27"/>
@@ -27,11 +34,12 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="I'll extinguish you warmbloods."/>
-		<voice sentence="REVENGE!"/>
+		<voice sentence="REVENGE!" yell="1"/>
 		<voice sentence="Far too hot."/>
-		<voice sentence="DISGUSTING WARMBLOODS!"/>
+		<voice sentence="DISGUSTING WARMBLOODS!" yell="1"/>
 		<voice sentence="Revenge is sweetest when served cold."/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

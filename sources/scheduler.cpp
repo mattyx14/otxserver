@@ -1,56 +1,72 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Manages timed events and delayed execution inside the game engine.
+ * Responsible for:
+ *  - scheduling delayed tasks
+ *  - executing timed callbacks
+ *  - maintaining heartbeat signals for the freeze watchdog
+ */
 
 #include "otpch.h"
 
 #include "scheduler.h"
+#include "otsystem.h" // Needed for OTSYS_TIME()
+
+// Global heartbeat for watchdog
+std::atomic<uint64_t> g_lastSchedulerTick{0};
 
 void Scheduler::threadMain()
 {
 	std::unique_lock<std::mutex> eventLockUnique(eventLock, std::defer_lock);
-	while (getState() != THREAD_STATE_TERMINATED) {
+
+	while (getState() != THREAD_STATE_TERMINATED)
+	{
+		// Watchdog heartbeat update
+		g_lastSchedulerTick.store(OTSYS_TIME());
+
 		std::cv_status ret = std::cv_status::no_timeout;
 
 		eventLockUnique.lock();
-		if (eventList.empty()) {
+		if (getState() == THREAD_STATE_TERMINATED)
+		{
+			eventLockUnique.unlock();
+			break;
+		}
+
+		if (eventList.empty())
+		{
 			eventSignal.wait(eventLockUnique);
-		} else {
+		}
+		else
+		{
 			ret = eventSignal.wait_until(eventLockUnique, eventList.top()->getCycle());
 		}
 
-		// the mutex is locked again now...
-		if (ret == std::cv_status::timeout && !eventList.empty()) {
-			// ok we had a timeout, so there has to be an event we have to execute...
+		if (ret == std::cv_status::timeout && !eventList.empty())
+		{
 			SchedulerTask* task = eventList.top();
 			eventList.pop();
 
-			// check if the event was stopped
 			auto it = eventIds.find(task->getEventId());
-			if (it == eventIds.end()) {
+			if (it == eventIds.end())
+			{
 				eventLockUnique.unlock();
 				delete task;
 				continue;
 			}
+
 			eventIds.erase(it);
 			eventLockUnique.unlock();
 
 			task->setDontExpire();
 			g_dispatcher.addTask(task, true);
-		} else {
+		}
+		else
+		{
 			eventLockUnique.unlock();
 		}
 	}
@@ -60,36 +76,34 @@ uint32_t Scheduler::addEvent(SchedulerTask* task)
 {
 	eventLock.lock();
 
-	if (getState() != THREAD_STATE_RUNNING) {
+	if (getState() != THREAD_STATE_RUNNING)
+	{
 		eventLock.unlock();
 		delete task;
 		return 0;
 	}
 
-	// check if the event has a valid id
-	if (task->getEventId() == 0) {
-		// if not generate one
-		if (++lastEventId == 0) {
+	if (task->getEventId() == 0)
+	{
+		if (++lastEventId == 0)
+		{
 			lastEventId = 1;
 		}
 
 		task->setEventId(lastEventId);
 	}
 
-	// insert the event id in the list of active events
 	uint32_t eventId = task->getEventId();
 	eventIds.insert(eventId);
 
-	// add the event to the queue
 	eventList.push(task);
 
-	// if the list was empty or this event is the top in the list
-	// we have to signal it
 	bool do_signal = (task == eventList.top());
 
 	eventLock.unlock();
 
-	if (do_signal) {
+	if (do_signal)
+	{
 		eventSignal.notify_one();
 	}
 
@@ -98,15 +112,16 @@ uint32_t Scheduler::addEvent(SchedulerTask* task)
 
 bool Scheduler::stopEvent(uint32_t eventId)
 {
-	if (eventId == 0) {
+	if (eventId == 0)
+	{
 		return false;
 	}
 
 	std::lock_guard<std::mutex> lockClass(eventLock);
 
-	// search the event id..
 	auto it = eventIds.find(eventId);
-	if (it == eventIds.end()) {
+	if (it == eventIds.end())
+	{
 		return false;
 	}
 
@@ -119,8 +134,8 @@ void Scheduler::shutdown()
 	setState(THREAD_STATE_TERMINATED);
 	eventLock.lock();
 
-	//this list should already be empty
-	while (!eventList.empty()) {
+	while (!eventList.empty())
+	{
 		delete eventList.top();
 		eventList.pop();
 	}
@@ -130,7 +145,8 @@ void Scheduler::shutdown()
 	eventSignal.notify_one();
 }
 
-SchedulerTask* createNewSchedulerTask(uint32_t delay, std::function<void(void)> f, const std::string& description, const std::string& extraDescription)
+SchedulerTask* createNewSchedulerTask(
+	uint32_t delay, std::function<void(void)> f, const std::string& description, const std::string& extraDescription)
 {
 	return new SchedulerTask(delay, std::move(f), description, extraDescription);
 }

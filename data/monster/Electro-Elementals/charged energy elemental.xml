@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Charged Energy Elemental" nameDescription="a charged energy Elemental" race="undead" experience="450" speed="270" manacost="0">
+<monster name="Charged Energy Elemental" nameDescription="a charged energy elemental" race="undead" experience="450" speed="334" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="condition" type="CONDITION_ENERGY"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="500" max="500"/>
 	<look type="293" corpse="8966"/>
 	<targetchange interval="20000" chance="15"/>
+	<!-- Canary target-selection weights and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -17,6 +18,9 @@
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="1"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="30" attack="50"/>
@@ -42,9 +46,9 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="80" chance="25000"/><!-- gold coin -->
-		<item id="2148" countmax="44" chance="25000"/><!-- gold coin -->
-		<item id="7838" countmax="3" chance="3750"/><!-- flash arrow -->
-		<item id="8303" chance="3000"/><!-- energy soil -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="22" chance="50000"/><!-- gold coin -->
+		<item id="7838" countmax="3" chance="6250"/><!-- flash arrow -->
+		<item id="8303" chance="2063"/><!-- energy soil -->
 	</loot>
 </monster>

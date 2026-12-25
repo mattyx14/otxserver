@@ -1,30 +1,48 @@
 function onSay(cid, words, param, channel)
-	if(param == '') then
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Command param required.")
+	-- Basic validation
+	if param == "" then
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"Command param required. Use a player name or account number.")
 		return true
 	end
 
-	local ret = getAccountIdByName(param)
-	if(ret == 0) then
-		ret = getAccountIdByAccount(param)
-		if(ret == 0) then
-			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Player or account '" .. param .. "' does not exists.")
+	-- Try to resolve account ID by player name
+	local accountId = getAccountIdByName(param)
+
+	-- If not found, try direct account number
+	if accountId == 0 then
+		accountId = getAccountIdByAccount(param)
+		if accountId == 0 then
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Player or account '" .. param .. "' does not exist.")
 			return true
 		end
 	end
 
-	local list = getBanList(BAN_NOTATION, ret)
-	if(type(list) ~= 'table' or table.maxn(list) <= 0) then
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Such account or player does not have any notation.")
+	-- Fetch notations
+	local list = getBanList(BAN_NOTATION, accountId)
+
+	if type(list) ~= "table" or #list == 0 then
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"This account has no notations.")
 		return true
 	end
 
-	ret = "Notations for account " .. ret .. "\n"
-	for i, ban in ipairs(list) do
-		local tmp = ban.adminId ~= 0 and getPlayerNameByGUID(ban.adminId) or "unknown"
-		ret = ret .. "\nAdded at " .. os.date("%c", ban.added) .. " by " .. tmp .. " with comment: " .. ban.comment .. "."
+	-- Build output
+	local text = "Notations for account " .. accountId .. ":\n"
+
+	for _, ban in ipairs(list) do
+		local adminName = (ban.adminId ~= 0)
+			and getPlayerNameByGUID(ban.adminId)
+			or "unknown"
+
+		text = text ..
+			"\nAdded at " .. os.date("%c", ban.added) ..
+			" by " .. adminName ..
+			" with comment: " .. ban.comment .. "."
 	end
 
-	doPlayerPopupFYI(cid, ret)
+	-- Show popup
+	doPlayerPopupFYI(cid, text)
 	return true
 end

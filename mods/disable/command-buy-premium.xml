@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-buy-premium" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Buy premium -->
+	<config name="buy-premium-config"><![CDATA[
+		days = 90
+		cost = 10000
+		maxDays = 360
+	]]></config>
+
+	<!-- TALKACTION: !buypremium -->
+	<talkaction words="!buypremium" event="script"><![CDATA[
+		domodlib('buy-premium-config')
+
+		local config = {
+			days = days,
+			cost = cost,
+			maxDays = maxDays,
+			exhaust = 5,
+			storage = SYSTEM_STORAGE.PREMIUM_COOLDOWN
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			local currentPremium = getPlayerPremiumDays(cid)
+
+			if currentPremium >= 65535 then
+				doPlayerSendCancel(cid, "Your account already has unlimited premium time.")
+				return true
+			end
+
+			if (currentPremium + config.days) > config.maxDays then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"You cannot exceed " .. config.maxDays .. " premium days.")
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_POFF)
+				return true
+			end
+
+			if getPlayerMoney(cid) < config.cost then
+				doPlayerSendCancel(cid,
+					"You don't have enough money. " .. config.days .. " days cost " .. config.cost .. " gold.")
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_POFF)
+				return true
+			end
+
+			if not doPlayerRemoveMoney(cid, config.cost, true, true) then
+				doPlayerSendCancel(cid, "Transaction failed.")
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_POFF)
+				return true
+			end
+
+			if not doPlayerAddPremiumDays(cid, config.days) then
+				print("[Error - command-buy-premium] Could not grant premium days to " .. getPlayerName(cid) .. " after charging " .. config.cost .. " gold.")
+				doPlayerSendCancel(cid, "Payment was taken, but premium could not be granted. Contact an administrator.")
+				return true
+			end
+
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"You bought " .. config.days .. " days of premium account.")
+			doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_GREEN)
+
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

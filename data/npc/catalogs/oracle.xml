@@ -1,0 +1,8 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<npc name="The Catalog Oracle" floorchange="0" walkinterval="0">
+	<health now="150" max="150"/>
+	<look typeex="1448"/>
+	<interaction range="3" idletime="300" defaultpublic="0">
+		<include file="oracle_catalog.xml"/>
+	</interaction>
+</npc>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Blazing Fire Elemental" nameDescription="a blazing fire elemental" race="fire" experience="580" speed="220" manacost="0">
-	<health now="580" max="580"/>
+<monster name="Blazing Fire Elemental" nameDescription="a blazing fire elemental" race="fire" experience="450" speed="278" manacost="0">
+	<health now="650" max="650"/>
 	<look type="49" corpse="8964"/>
 	<targetchange interval="5000" chance="8"/>
+	<!-- Canary target-selection weights and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,9 +17,14 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag lightlevel="0"/>
+		<flag lightcolor="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="50"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100"/>
 		<attack name="fire" interval="1000" chance="13" radius="5" target="0" min="-65" max="-205">
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>

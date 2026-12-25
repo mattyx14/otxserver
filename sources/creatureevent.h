@@ -1,26 +1,25 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * CreatureEvent system: manages scripted events
+ * bound to creatures, enabling Lua-driven logic
+ * for login, logout, combat, movement, and other
+ * interactions with the game world.
+ */
 
-#ifndef __CREATUREEVENT__
-#define __CREATUREEVENT__
+#ifndef OTX_CREATUREEVENT_H
+#define OTX_CREATUREEVENT_H
+
 #include "enums.h"
-
 #include "baseevents.h"
 #include "tile.h"
+
+#include <array>
+#include <unordered_map>
+#include <map>
 
 enum CreatureEventType_t
 {
@@ -57,9 +56,10 @@ enum CreatureEventType_t
 	CREATURE_EVENT_KILL,
 	CREATURE_EVENT_DEATH,
 	CREATURE_EVENT_PREPAREDEATH,
-	CREATURE_EVENT_EXTENDED_OPCODE, // otclient additional network opcodes
+	CREATURE_EVENT_EXTENDED_OPCODE,
 	CREATURE_EVENT_MOVEITEM,
-	CREATURE_EVENT_NOCOUNTFRAG
+	CREATURE_EVENT_NOCOUNTFRAG,
+	CREATURE_EVENT_ACCOUNTMANAGER
 };
 
 enum StatsChange_t
@@ -79,51 +79,51 @@ class CreatureEvents : public BaseEvents
 		CreatureEvents();
 		virtual ~CreatureEvents();
 
-		// global events
 		bool playerLogin(Player* player);
 		bool playerLogout(Player* player, bool forceLogout);
 		bool monsterSpawn(Monster* monster);
 		uint32_t executeMoveItems(Creature* actor, Item* item, const Position& frompos, const Position& pos);
+		bool accountManager(Player* player, const std::string* text);
 
 		CreatureEvent* getEventByName(const std::string& name);
 		CreatureEventType_t getType(const std::string& type);
 
 	protected:
-		virtual std::string getScriptBaseName() const {return "creaturescripts";}
+		virtual std::string getScriptBaseName() const { return "creaturescripts"; }
 		virtual void clear();
 
 		virtual Event* getEvent(const std::string& nodeName);
-		virtual bool registerEvent(Event* event, xmlNodePtr p, bool override);
+		virtual bool registerEvent(Event* event, pugi::xml_node p, bool override);
 
-		virtual LuaInterface& getInterface() {return m_interface;}
+		virtual LuaInterface& getInterface() { return m_interface; }
 		LuaInterface m_interface;
 
-		//creature events
-		typedef std::vector<CreatureEvent*> CreatureEventList;
+		using CreatureEventList = std::vector<CreatureEvent*>;
 		CreatureEventList m_creatureEvents;
+		std::array<CreatureEventList, CREATURE_EVENT_ACCOUNTMANAGER + 1> m_eventsByType;
+		std::unordered_map<std::string, CreatureEvent*> m_eventsByName;
 };
 
 struct DeathEntry;
-typedef std::vector<DeathEntry> DeathList;
+using DeathList = std::vector<DeathEntry>;
+using UsersMap = std::map<uint32_t, Player*>;
 
-typedef std::map<uint32_t, Player*> UsersMap;
 class CreatureEvent : public Event
 {
 	public:
-		CreatureEvent(LuaInterface* _interface);
+		explicit CreatureEvent(LuaInterface* interface);
 		CreatureEvent(const CreatureEvent* copy);
-		virtual ~CreatureEvent() {}
+		virtual ~CreatureEvent() = default;
 
-		virtual bool configureEvent(xmlNodePtr p);
+		virtual bool configureEvent(pugi::xml_node p);
 
-		bool isLoaded() const {return m_loaded;}
-		const std::string& getName() const {return m_eventName;}
-		CreatureEventType_t getEventType() const {return m_type;}
+		bool isLoaded() const { return m_loaded; }
+		const std::string& getName() const { return m_eventName; }
+		CreatureEventType_t getEventType() const { return m_type; }
 
-		void copyEvent(CreatureEvent* creatureEvent);
+		// Clears runtime state only. LuaInterface is owned by CreatureEvents.
 		void clearEvent();
 
-		//scripting
 		uint32_t executePlayer(Player* player);
 		uint32_t executeLogout(Player* player, bool forceLogout);
 		uint32_t executeSpawn(Monster* monster);
@@ -148,21 +148,22 @@ class CreatureEvent : public Event
 		uint32_t executeThrow(Player* player, Item* item, const Position& fromPosition, const Position& toPosition);
 		uint32_t executeCombat(Creature* creature, Creature* target, bool aggressive);
 		uint32_t executeAction(Creature* creature, Creature* target);
-		uint32_t executeCast(Creature* creature, Creature* target = NULL);
+		uint32_t executeCast(Creature* creature, Creature* target = nullptr);
 		uint32_t executeKill(Creature* creature, Creature* target, const DeathEntry& entry);
 		uint32_t executeDeath(Creature* creature, Item* corpse, DeathList deathList);
 		uint32_t executePrepareDeath(Creature* creature, DeathList deathList);
 		uint32_t executeExtendedOpcode(Creature* creature, uint8_t opcode, const std::string& buffer);
 		uint32_t executeMoveItem(Creature* actor, Item* item, const Position& frompos, const Position& pos);
-		uint32_t executeNoCountFragArea(Creature* creature, Creature* target);		//by feetads
-		//
+		uint32_t executeNoCountFragArea(Creature* creature, Creature* target);
+		uint32_t executeAccountManager(Player* player, const std::string* text);
 
 	protected:
 		virtual std::string getScriptEventName() const;
 		virtual std::string getScriptEventParams() const;
 
-		bool m_loaded;
+		bool m_loaded{false};
 		std::string m_eventName;
-		CreatureEventType_t m_type;
+		CreatureEventType_t m_type{CREATURE_EVENT_NONE};
 };
-#endif
+
+#endif // OTX_CREATUREEVENT_H

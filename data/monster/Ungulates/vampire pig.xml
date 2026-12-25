@@ -18,11 +18,11 @@
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="1200" min="-0" max="-100"/>
-		<attack name="lifedrain" interval="2000" chance="30" radius="4" min="-15" max="-25">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100"/>
+		<attack name="lifedrain" interval="2000" chance="30" radius="4" target="1" min="-15" max="-25">
 			<attribute key="areaEffect" value="bats"/>
 		</attack>
-		<attack name="lifedrain" interval="1500" chance="30" range="3" min="-35" max="-55"/>
+		<attack name="lifedrain" interval="2000" chance="10" range="3" min="-35" max="-55"/>
 	</attacks>
 	<defenses armor="30" defense="35">
 		<defense name="outfit" interval="1500" chance="50" monster="mutated bat" duration="1500">

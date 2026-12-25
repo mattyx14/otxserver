@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-bank" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- TALKACTION: !bank -->
+	<talkaction words="!bank" event="script"><![CDATA[
+		function onSay(cid, words, param)
+			if words ~= "!bank" then
+				return false
+			end
+
+			param = param:trim()
+
+			if param == "" then
+				doPlayerPopupFYI(cid,
+					"Bank manual:\n\n" ..
+					"!bank balance\n" ..
+					"!bank deposit 100\n" ..
+					"!bank withdraw 50\n" ..
+					"!bank transfer 30 PlayerName\n\n" ..
+					"Tip: use 'all'\n" ..
+					"!bank deposit all\n" ..
+					"!bank withdraw all"
+				)
+				return true
+			end
+
+			local args = string.explode(param, " ", 3)
+			local command = args[1]:lower()
+
+			if not getBooleanFromString(getConfigInfo("bankSystem")) then
+				doPlayerSendCancel(cid, "Bank account services are currently disabled.")
+				return true
+			end
+
+			if command == "balance" then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Your account balance is " .. getPlayerBalance(cid) .. " gold.")
+				return true
+			end
+
+			if command == "deposit" then
+				if not args[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Amount required.")
+					return true
+				end
+
+				local amount = bank.getAmount(args[2]:lower(), cid, bank.getRealMoney)
+				if amount and amount ~= math.floor(amount) then amount = nil end
+				local ok, msg = bank.deposit(cid, amount)
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, msg)
+				return true
+			end
+
+			if command == "withdraw" then
+				if not args[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Amount required.")
+					return true
+				end
+
+				local amount = bank.getAmount(args[2]:lower(), cid, getPlayerBalance)
+				if amount and amount ~= math.floor(amount) then amount = nil end
+				local ok, msg = bank.withdraw(cid, amount)
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, msg)
+				return true
+			end
+
+			if command == "transfer" then
+				if not args[2] or not args[3] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Usage: !bank transfer amount player")
+					return true
+				end
+
+				local amount = tonumber(args[2])
+				if amount and amount ~= math.floor(amount) then amount = nil end
+				local target = args[3]
+
+				local ok, msg = bank.transfer(cid, amount, target)
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, msg)
+				return true
+			end
+
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Invalid command. Use '!bank' to view manual.")
+			return true
+		end
+	]]></talkaction>
+</mod>

@@ -1,5 +1,6 @@
 local combat = createCombatObject()
 setCombatParam(combat, COMBAT_PARAM_TYPE, COMBAT_PHYSICALDAMAGE)
+setCombatParam(combat, COMBAT_PARAM_BLOCKARMOR, true)
 setCombatParam(combat, COMBAT_PARAM_EFFECT, CONST_ME_GROUNDSHAKER)
 setCombatParam(combat, COMBAT_PARAM_USECHARGES, true)
 
@@ -7,9 +8,9 @@ local area = createCombatArea(AREA_CIRCLE3X3)
 setCombatArea(combat, area)
 
 function onGetFormulaValues(cid, level, skill, attack, element, factor)
-	local attackTotal, elementTotal, levelTotal = skill + attack, skill + element, level / 9
-	return -(attackTotal * 0.53 + levelTotal), -(attackTotal * 1.0 + levelTotal),
-		-math.random(math.ceil(elementTotal * 0.5), math.ceil(elementTotal * 0.9))
+	local min = (level / 5) + (skill + attack) * 0.5
+	local max = (level / 5) + (skill + attack) * 1.1
+	return -min * 1.28, -max * 1.28
 end
 
 setCombatCallback(combat, CALLBACK_PARAM_SKILLVALUE, "onGetFormulaValues")

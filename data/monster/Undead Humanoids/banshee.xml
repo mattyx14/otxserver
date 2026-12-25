@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Banshee" nameDescription="a banshee" race="blood" experience="900" speed="220" manacost="0">
+<monster name="Banshee" nameDescription="a banshee" race="undead" experience="900" speed="278" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #4 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1000" max="1000"/>
 	<look type="78" corpse="6019"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="500"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="30" attack="50" poison="150"/>
@@ -43,36 +47,38 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="Are you ready to rock?"/>
-		<voice sentence="That's what I call easy listening!"/>
+		<voice sentence="Dance for me your dance of death!"/>
 		<voice sentence="Let the music play!"/>
 		<voice sentence="I will mourn your death!"/>
-		<voice sentence="IIIIEEEeeeeeehhhHHHHH!" yell="1"/>
-		<voice sentence="Dance for me your dance of death!"/>
+		<voice sentence="Are you ready to rock?"/>
 		<voice sentence="Feel my gentle kiss of death."/>
+		<voice sentence="That's what I call easy listening!"/>
+		<voice sentence="IIIIEEEeeeeeehhhHHHH!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="60" chance="11250"/><!-- gold coin -->
-		<item id="2148" countmax="40" chance="11250"/><!-- gold coin -->
-		<item id="2144" chance="2000"/><!-- black pearl -->
-		<item id="2656" chance="650"/><!-- blue robe -->
-		<item id="2047" chance="70000"/><!-- candle stick -->
+		<!-- Canary 3059 spellbook appearance, 3098 healing timing, and sweet smelling bait remain pending; unmatched OTX loot retained. -->
+		<item id="2148" countmax="80" chance="30000"/><!-- gold coin -->
+		<item id="2144" chance="2030"/><!-- black pearl -->
+		<item id="2656" chance="700"/><!-- blue robe -->
+		<item id="2047" chance="70000"/><!-- candlestick -->
 		<item id="2237" chance="19000"/><!-- dirty cape -->
-		<item id="2177" chance="50"/><!-- life crystal -->
-		<item id="2071" chance="1333"/><!-- lyre -->
+		<item id="2177" chance="70"/><!-- life crystal -->
+		<item id="2071" chance="910"/><!-- lyre -->
 		<item id="2560" chance="7250"/><!-- mirror -->
-		<item id="2411" chance="1600"/><!-- poison dagger -->
-		<item id="2655" chance="800"/><!-- red robe -->
+		<item id="2411" chance="1350"/><!-- poison dagger -->
+		<item id="2655" chance="150"/><!-- red robe -->
 		<item id="2214" chance="860"/><!-- ring of healing -->
-		<item id="2170" chance="8300"/><!-- silver amulet -->
-		<item id="2134" chance="1750"/><!-- silver brooch -->
-		<item id="2657" chance="60000"/><!-- simple dress -->
-		<item id="2197" chance="1100"/><!-- stone skin amulet -->
-		<item id="7589" chance="650"/><!-- strong mana potion -->
+		<item id="2170" chance="8700"/><!-- silver amulet -->
+		<item id="2134" chance="1250"/><!-- silver brooch -->
+		<item id="2657" chance="6050"/><!-- simple dress -->
+		<item id="2197" chance="820"/><!-- stone skin amulet -->
+		<item id="7589" chance="680"/><!-- strong mana potion -->
 		<item id="2175" chance="900"/><!-- spellbook -->
-		<item id="2143" chance="410"/><!-- white pearl -->
-		<item id="7884" chance="240"/><!-- terra mantle -->
-		<item id="2121" chance="410"/><!-- wedding ring -->
-		<item id="2124" chance="100"/><!-- crystal ring -->
+		<item id="2143" chance="1010"/><!-- white pearl -->
+		<item id="7884" chance="340"/><!-- terra mantle -->
+		<item id="2121" chance="460"/><!-- wedding ring -->
+		<item id="2124" chance="60"/><!-- crystal ring -->
+		<item id="11337" chance="4150"/><!-- petrified scream -->
+		<item id="12402" chance="4810"/><!-- hair of a banshee -->
 	</loot>
 </monster>

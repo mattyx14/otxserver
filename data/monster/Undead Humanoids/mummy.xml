@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mummy" nameDescription="a mummy" race="undead" experience="150" speed="220" manacost="0">
+<monster name="Mummy" nameDescription="a mummy" race="undead" experience="150" speed="193" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #3 name="speed" -->
 	<health now="240" max="240"/>
 	<look type="65" corpse="6004"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,7 +16,11 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
+	<!-- Canary attacks: melee (CONDITION_POISON); combat (COMBAT_DEATHDAMAGE); speed. OTX spells retained pending behavioral equivalence. -->
 	<attacks>
 		<attack name="melee" interval="2000" skill="50" attack="28" poison="65"/>
 		<attack name="lifedrain" interval="1000" chance="15" range="1" min="-30" max="-40"/>
@@ -24,12 +28,13 @@
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="14" defense="20"/>
+	<defenses armor="14" defense="15"/>
 	<elements>
 		<element earthPercent="100"/>
 		<element deathPercent="100"/>
-		<element icePercent="22"/>
+		<element icePercent="20"/>
 		<element holyPercent="-25"/>
+		<element drownPercent="100"/>
 	</elements>
 	<immunities>
 		<immunity lifedrain="1"/>
@@ -44,6 +49,7 @@
 		<voice sentence="Ahkahra exura belil mort!"/>
 		<voice sentence="Yohag Sssetham!"/>
 	</voices>
+	<!-- Existing loot retained; Canary loot probabilities and existing entries need individual review. -->
 	<loot>
 		<item id="2148" countmax="46" chance="15000"/><!-- gold coin -->
 		<item id="2148" countmax="45" chance="15000"/><!-- gold coin -->
@@ -58,5 +64,8 @@
 		<item id="2170" chance="110"/><!-- silver amulet -->
 		<item id="5914" chance="250"/><!-- yellow piece of cloth -->
 		<item id="2529" chance="110"/><!-- black shield -->
+		<item id="10566" chance="10000"/><!-- gauze bandage -->
+		<item id="11207" chance="10"/><!-- mini mummy -->
+		<item id="12422" chance="11690"/><!-- flask of embalming fluid -->
 	</loot>
 </monster>

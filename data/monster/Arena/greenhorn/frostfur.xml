@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Frostfur" nameDescription="frostfur" race="blood" experience="35" speed="170" manacost="0">
+<monster name="Frostfur" nameDescription="frostfur" race="blood" experience="35" speed="218" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
 	<health now="65" max="65"/>
 	<look type="52" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
@@ -12,11 +12,18 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="30"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-30"/>
 	</attacks>
-	<defenses armor="2" defense="3"/>
+	<defenses armor="5" defense="3"/>
 	<elements>
 		<element firePercent="20"/>
 		<element energyPercent="-10"/>
@@ -26,4 +33,8 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="Grrr"/>
+	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Annihilon" nameDescription="annihilon" race="fire" experience="10000" speed="380" manacost="0">
-	<health now="60000" max="60000"/>
+<monster name="Annihilon" nameDescription="annihilon" race="fire" experience="15000" speed="170" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #3 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #4 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #5 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
+	<health now="46500" max="46500"/>
 	<look type="12" head="19" body="104" legs="96" feet="96" corpse="6068"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -16,10 +16,14 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="85"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="185" attack="175"/>
-		<attack name="death" interval="1000" chance="11" length="8" spread="0" min="0" max="-600">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-1707"/>
+		<attack name="death" interval="1000" chance="11" length="8" spread="3" min="0" max="-600">
 			<attribute key="areaEffect" value="mortarea"/>
 		</attack>
 		<attack name="death" interval="2000" chance="15" target="0" radius="4" min="-200" max="-700">
@@ -51,15 +55,51 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="Annihilation!" yell="1"/>
+		<voice sentence="Flee as long as you can!"/>
+		<voice sentence="Annihilon's might will crush you all!"/>
+		<voice sentence="I am coming for you!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="100" chance="100000"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="100000"/><!-- gold coin -->
 		<item id="2150" countmax="20" chance="5515"/><!-- small amethyst -->
-		<item id="2520" chance="7000"/><!-- fire axe -->
-		<item id="2158" chance="4300"/><!-- blue gem -->
-		<item id="2520" chance="7600"/><!-- demon shield -->
 		<item id="2165" chance="10000"/><!-- stealth ring -->
+		<item id="2127" chance="20000"/><!-- emerald bangle -->
+		<item id="2148" chance="100000" countmax="100"/><!-- gold coin -->
+		<item id="2152" chance="16666" countmax="30"/><!-- platinum coin -->
+		<item id="2153" chance="16666"/><!-- violet gem -->
+		<item id="2154" chance="20000"/><!-- yellow gem -->
+		<item id="2155" chance="12500"/><!-- green gem -->
+		<item id="2156" chance="20000"/><!-- red gem: Canary 3039 -->
+		<item id="2158" chance="20000"/><!-- blue gem -->
+		<item id="2381" chance="20000"/><!-- halberd -->
+		<item id="2427" chance="20000"/><!-- guardian halberd -->
+		<item id="2452" chance="25000"/><!-- heavy mace -->
+		<item id="2514" chance="4166"/><!-- mastermind shield -->
+		<item id="2515" chance="7692"/><!-- guardian shield -->
+		<item id="2519" chance="11111"/><!-- crown shield -->
+		<item id="2520" chance="4166"/><!-- demon shield -->
+		<item id="2528" chance="9090"/><!-- tower shield -->
+		<item id="2547" chance="16666" countmax="94"/><!-- power bolt -->
+		<item id="5944" chance="20000" countmax="5"/><!-- soul orb -->
+		<item id="5954" chance="12500" countmax="2"/><!-- demon horn -->
+		<item id="6529" chance="20000" countmax="46"/><!-- infernal bolt -->
+		<item id="7366" chance="16666" countmax="70"/><!-- viper star -->
+		<item id="7368" chance="16666" countmax="50"/><!-- assassin star -->
+		<item id="7387" chance="7142"/><!-- diamond sceptre -->
+		<item id="7421" chance="14285"/><!-- onyx flail -->
+		<item id="7431" chance="1234"/><!-- demonbone -->
+		<item id="7439" chance="16666"/><!-- berserk potion -->
+		<item id="7440" chance="14285"/><!-- mastermind potion -->
+		<item id="7590" chance="11111"/><!-- great mana potion -->
+		<item id="7591" chance="14285"/><!-- great health potion -->
+		<item id="7840" chance="20000" countmax="46"/><!-- flaming arrow -->
+		<item id="8472" chance="14285"/><!-- great spirit potion -->
+		<item id="8473" chance="14285"/><!-- ultimate health potion -->
+		<item id="8877" chance="1851"/><!-- lavos armor -->
+		<item id="8891" chance="10000"/><!-- paladin armor -->
+		<item id="8928" chance="1234"/><!-- obsidian truncheon -->
+		<item id="9808" chance="1234"/><!-- heavily rusted armor: Canary 8894 -->
+		<item id="9810" chance="50000"/><!-- slightly rusted armor: Canary 8896 -->
+		<item id="9971" chance="20000"/><!-- gold ingot -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot ID without proven local color equivalence: 281; existing OTX loot retained where not matched. -->
 </monster>

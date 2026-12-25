@@ -1,21 +1,18 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * RSA system: Handles server-side RSA key loading, decryption of
+ * login packets, and public key export for the client.
+ */
+
 #include "otpch.h"
 #include "rsa.h"
+
+#include <fstream>
+#include <cstring>
 
 RSA::RSA()
 {
@@ -26,6 +23,7 @@ RSA::RSA()
 	mpz_init2(m_dp, 1024);
 	mpz_init2(m_dq, 1024);
 	mpz_init2(m_mod, 1024);
+	m_initialized = false;
 }
 
 RSA::~RSA()
@@ -41,26 +39,40 @@ RSA::~RSA()
 
 bool RSA::initialize(const std::string& file)
 {
-	FILE* f = fopen(file.c_str(), "r");
-	if(!f)
+	std::ifstream in(file);
+	if (!in.is_open())
+	{
+		return false;
+	}
+
+	std::string pStr, qStr, dStr;
+
+	if (!std::getline(in, pStr))
 		return false;
 
-	char p[512], q[512], d[512];
-	delete fgets(p, 512, f);
-	delete fgets(q, 512, f);
-	delete fgets(d, 512, f);
+	if (!std::getline(in, qStr))
+		return false;
 
-	initialize(p, q, d);
-	return true;
+	if (!std::getline(in, dStr))
+		return false;
+
+	return initialize(pStr.c_str(), qStr.c_str(), dStr.c_str());
 }
 
-void RSA::initialize(const char* p, const char* q, const char* d)
+bool RSA::initialize(const char* p, const char* q, const char* d)
 {
-	boost::recursive_mutex::scoped_lock lockClass(rsaLock);
+	std::lock_guard<std::recursive_mutex> lockClass(rsaLock);
+	m_initialized = false;
+	if (!p || !q || !d)
+	{
+		return false;
+	}
 
-	mpz_set_str(m_p, p, 10);
-	mpz_set_str(m_q, q, 10);
-	mpz_set_str(m_d, d, 10);
+	if (mpz_set_str(m_p, p, 10) != 0 || mpz_set_str(m_q, q, 10) != 0 || mpz_set_str(m_d, d, 10) != 0 || mpz_cmp_ui(m_p, 1) <= 0 ||
+		mpz_cmp_ui(m_q, 1) <= 0 || mpz_cmp_ui(m_d, 0) <= 0 || mpz_cmp(m_p, m_q) == 0)
+	{
+		return false;
+	}
 
 	mpz_t pm1, qm1;
 	mpz_init2(pm1, 520);
@@ -68,21 +80,39 @@ void RSA::initialize(const char* p, const char* q, const char* d)
 
 	mpz_sub_ui(pm1, m_p, 1);
 	mpz_sub_ui(qm1, m_q, 1);
-	mpz_invert(m_u, m_p, m_q);
+
+	if (mpz_invert(m_u, m_p, m_q) == 0)
+	{
+		mpz_clear(pm1);
+		mpz_clear(qm1);
+		return false;
+	}
 
 	mpz_mod(m_dp, m_d, pm1);
 	mpz_mod(m_dq, m_d, qm1);
 	mpz_mul(m_mod, m_p, m_q);
+	if (mpz_sizeinbase(m_mod, 2) > 1024)
+	{
+		mpz_clear(pm1);
+		mpz_clear(qm1);
+		return false;
+	}
 
 	mpz_clear(pm1);
 	mpz_clear(qm1);
+	m_initialized = true;
+	return true;
 }
 
-void RSA::decrypt(char* msg)
+bool RSA::decrypt(char* msg, std::size_t length)
 {
-	boost::recursive_mutex::scoped_lock lockClass(rsaLock);
-	mpz_t c, v1, v2, u2, tmp;
+	std::lock_guard<std::recursive_mutex> lockClass(rsaLock);
+	if (!m_initialized || !msg || length != 128)
+	{
+		return false;
+	}
 
+	mpz_t c, v1, v2, u2, tmp;
 	mpz_init2(c, 1024);
 	mpz_init2(v1, 1024);
 	mpz_init2(v2, 1024);
@@ -93,6 +123,7 @@ void RSA::decrypt(char* msg)
 
 	mpz_mod(tmp, c, m_p);
 	mpz_powm(v1, tmp, m_dp, m_p);
+
 	mpz_mod(tmp, c, m_q);
 	mpz_powm(v2, tmp, m_dq, m_q);
 
@@ -100,7 +131,7 @@ void RSA::decrypt(char* msg)
 	mpz_mul(tmp, u2, m_u);
 
 	mpz_mod(u2, tmp, m_q);
-	if(mpz_cmp_si(u2, 0) < 0)
+	if (mpz_cmp_si(u2, 0) < 0)
 	{
 		mpz_add(tmp, u2, m_q);
 		mpz_set(u2, tmp);
@@ -110,20 +141,50 @@ void RSA::decrypt(char* msg)
 	mpz_set_ui(c, 0);
 	mpz_add(c, v1, tmp);
 
-	size_t count = (mpz_sizeinbase(c, 2) + 7)/8;
-	memset(msg, 0, 128 - count);
-	mpz_export(&msg[128 - count], NULL, 1, 1, 0, 0, c);
+	const std::size_t count = (mpz_sizeinbase(c, 2) + 7) / 8;
+	if (count > length)
+	{
+		mpz_clear(c);
+		mpz_clear(v1);
+		mpz_clear(v2);
+		mpz_clear(u2);
+		mpz_clear(tmp);
+		return false;
+	}
+
+	std::memset(msg, 0, length - count);
+	if (count != 0)
+	{
+		mpz_export(&msg[length - count], nullptr, 1, 1, 0, 0, c);
+	}
 
 	mpz_clear(c);
 	mpz_clear(v1);
 	mpz_clear(v2);
 	mpz_clear(u2);
 	mpz_clear(tmp);
+	return true;
 }
 
-void RSA::getPublicKey(char* buffer)
+bool RSA::getPublicKey(char* buffer, std::size_t length) const
 {
-	size_t count = (mpz_sizeinbase(m_mod, 2) + 7) / 8;
-	memset(buffer, 0, 128 - count);
-	mpz_export(&buffer[128 - count], NULL, 1, 1, 0, 0, m_mod);
+	std::lock_guard<std::recursive_mutex> lockClass(rsaLock);
+	if (!m_initialized || !buffer || length != 128)
+	{
+		return false;
+	}
+
+	const std::size_t count = (mpz_sizeinbase(m_mod, 2) + 7) / 8;
+	if (count > length)
+	{
+		return false;
+	}
+
+	std::memset(buffer, 0, length - count);
+	if (count != 0)
+	{
+		mpz_export(&buffer[length - count], nullptr, 1, 1, 0, 0, m_mod);
+	}
+
+	return true;
 }

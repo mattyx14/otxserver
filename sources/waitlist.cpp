@@ -1,24 +1,17 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * WaitingList: Handles login queue, premium priority, timeout cleanup,
+ * and slot calculation when the server is full.
+ */
+
 #include "otpch.h"
 #include "waitlist.h"
 
 #include "player.h"
-
 #include "configmanager.h"
 #include "game.h"
 
@@ -28,10 +21,21 @@ extern Game g_game;
 WaitList::iterator WaitingList::find(const Player* player, uint32_t& slot)
 {
 	slot = 1;
-	for(WaitList::iterator it = waitList.begin(); it != waitList.end(); ++it)
+
+	for (auto it = waitList.begin(); it != waitList.end(); ++it)
 	{
-		if((*it)->ip == player->getIP() && boost::algorithm::iequals((*it)->name, player->getName()))
+		const Wait* w = it->get();
+
+		if (!w)
+		{
+			++slot;
+			continue;
+		}
+
+		if (w->ip == player->getIP() && iequals(w->name, player->getName()))
+		{
 			return it;
+		}
 
 		++slot;
 	}
@@ -41,13 +45,16 @@ WaitList::iterator WaitingList::find(const Player* player, uint32_t& slot)
 
 int32_t WaitingList::getTime(int32_t slot)
 {
-	if(slot < 5)
+	if (slot < 5)
 		return 5;
-	else if(slot < 10)
+
+	if (slot < 10)
 		return 10;
-	else if(slot < 20)
+
+	if (slot < 20)
 		return 20;
-	else if(slot < 50)
+
+	if (slot < 50)
 		return 60;
 
 	return 120;
@@ -55,81 +62,88 @@ int32_t WaitingList::getTime(int32_t slot)
 
 bool WaitingList::login(const Player* player)
 {
-	uint32_t online = g_game.getPlayersOnline(), max = g_config.getNumber(ConfigManager::MAX_PLAYERS);
-	if(player->hasFlag(PlayerFlag_CanAlwaysLogin) || player->isAccountManager() || (waitList.empty()
-		&& online < max) || (g_config.getBool(ConfigManager::PREMIUM_SKIP_WAIT) && player->isPremium()))
+	const uint32_t online = g_game.getPlayersOnline();
+	const uint32_t max = g_config.getNumber(ConfigManager::MAX_PLAYERS);
+
+	if (player->hasFlag(PlayerFlag_CanAlwaysLogin) || player->isAccountManager() || (waitList.empty() && online < max) ||
+		(g_config.getBool(ConfigManager::PREMIUM_SKIP_WAIT) && player->isPremium()))
+	{
 		return true;
+	}
 
 	cleanup();
-	uint32_t slot = 0;
 
-	WaitList::iterator it = find(player, slot);
-	if(it != waitList.end())
+	uint32_t slot = 0;
+	auto it = find(player, slot);
+
+	if (it != waitList.end())
 	{
-		if((online + slot) > max)
+		if ((online + slot) > max)
 		{
-			//let them wait a bit longer
 			(*it)->timeout = OTSYS_TIME() + getTimeout(slot) * 1000;
+
 			return false;
 		}
 
-		//should be able to login now
-		delete *it;
 		waitList.erase(it);
 		return true;
 	}
 
-	Wait* wait = new Wait();
-	if(player->isPremium())
+	auto wait = std::make_unique<Wait>();
+
+	wait->name = player->getName();
+	wait->ip = player->getIP();
+	wait->premium = player->isPremium();
+
+	WaitList::iterator inserted;
+
+	if (player->isPremium())
 	{
 		slot = 1;
-		WaitList::iterator it = waitList.end();
-		for(WaitList::iterator wit = waitList.begin(); wit != it; ++wit)
+		auto insertPos = waitList.end();
+
+		for (auto wit = waitList.begin(); wit != waitList.end(); ++wit)
 		{
-			if(!(*wit)->premium)
+			if (!(*wit)->premium)
 			{
-				it = wit;
+				insertPos = wit;
 				break;
 			}
 
 			++slot;
 		}
 
-		waitList.insert(it, wait);
+		inserted = waitList.insert(insertPos, std::move(wait));
 	}
 	else
 	{
-		waitList.push_back(wait);
-		slot = waitList.size();
+		waitList.push_back(std::move(wait));
+		inserted = std::prev(waitList.end());
+		slot = static_cast<uint32_t>(waitList.size());
 	}
 
-	wait->name = player->getName();
-	wait->ip = player->getIP();
-	wait->premium = player->isPremium();
+	(*inserted)->timeout = OTSYS_TIME() + getTimeout(slot) * 1000;
 
-	wait->timeout = OTSYS_TIME() + getTimeout(slot) * 1000;
 	return false;
 }
 
 int32_t WaitingList::getSlot(const Player* player)
 {
 	uint32_t slot = 0;
-	WaitList::iterator it = find(player, slot);
-	if(it != waitList.end())
-		return slot;
 
-	return -1;
+	auto it = find(player, slot);
+
+	return (it != waitList.end() ? static_cast<int32_t>(slot) : -1);
 }
 
 void WaitingList::cleanup()
 {
-	for(WaitList::iterator it = waitList.begin(); it != waitList.end();)
+	const int64_t now = OTSYS_TIME();
+
+	for (auto it = waitList.begin(); it != waitList.end();)
 	{
-		if(((*it)->timeout - OTSYS_TIME()) <= 0)
-		{
-			delete *it;
+		if ((*it)->timeout <= now)
 			it = waitList.erase(it);
-		}
 		else
 			++it;
 	}

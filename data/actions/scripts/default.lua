@@ -1,6 +1,10 @@
 function onUse(cid, item, fromPosition, itemEx, toPosition)
-	local item = getItemInfo(item.itemid)
-	if(item.weaponType == WEAPON_SWORD or item.weaponType == WEAPON_CLUB or item.weaponType == WEAPON_AXE) then
+	local info = getItemInfo(item.itemid)
+	if info.isDoor and info.primaryType ~= "tables" and not isWindow(item.itemid) then
+		return doUseDoor(cid, item, fromPosition, itemEx, toPosition)
+	end
+
+	if info.weaponType == WEAPON_SWORD or info.weaponType == WEAPON_CLUB or info.weaponType == WEAPON_AXE then
 		return destroyItem(cid, itemEx, toPosition)
 	end
 

@@ -1,35 +1,24 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Position utilities: coordinate formatting and direction printing.
+ */
+
 #include "otpch.h"
-#include <iomanip>
 #include "position.h"
 
 std::ostream& operator<<(std::ostream& os, const Position& pos)
 {
-	os << "( " << std::setw(5) << std::setfill('0') << pos.x;
-	os << " / " << std::setw(5) << std::setfill('0') << pos.y;
-	os << " / " << std::setw(3) << std::setfill('0') << pos.z;
-	os << " )";
+	os << "( " << std::setw(5) << std::setfill('0') << pos.x << " / " << std::setw(5) << std::setfill('0') << pos.y << " / " << std::setw(3)
+		<< std::setfill('0') << pos.z << " )";
 	return os;
 }
 
 std::ostream& operator<<(std::ostream& os, const Direction& dir)
 {
-	switch(dir)
+	switch (dir)
 	{
 		case NORTH:
 			os << "North";
@@ -37,11 +26,11 @@ std::ostream& operator<<(std::ostream& os, const Direction& dir)
 		case EAST:
 			os << "East";
 			break;
-		case WEST:
-			os << "West";
-			break;
 		case SOUTH:
 			os << "South";
+			break;
+		case WEST:
+			os << "West";
 			break;
 		case SOUTHWEST:
 			os << "South-West";
@@ -56,6 +45,7 @@ std::ostream& operator<<(std::ostream& os, const Direction& dir)
 			os << "North-East";
 			break;
 		default:
+			os << "No Direction";
 			break;
 	}
 

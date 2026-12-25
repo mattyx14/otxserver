@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?> 
-<monster name="Chizzoron the Distorter" nameDescription="chizzoron the distorter" race="blood" experience="7500" speed="260" manacost="0"> 
-	<health now="8500" max="8500"/> 
+<monster name="Chizzoron the Distorter" nameDescription="chizzoron the distorter" race="blood" experience="4000" speed="323" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #5 name="combat" type="COMBAT_LIFEDRAIN" -->
+	<health now="16000" max="16000"/>
 	<look type="340" corpse="11316"/> 
 	<targetchange interval="2000" chance="10"/> 
 	<strategy attack="100" defense="0"/> 
@@ -16,14 +16,18 @@
 		<flag targetdistance="1"/> 
 		<flag staticattack="90"/> 
 		<flag runonhealth="0"/> 
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="60" attack="130"/>
+		<attack name="melee" interval="2000" min="0" max="-455"/>
 		<attack name="poison" interval="2000" chance="20" range="7" radius="1" target="1" max="-430">
 				<attribute key="shootEffect" value="poison"/>
 				<attribute key="areaEffect" value="poison"/>
 		</attack>
-		<attack name="fire" interval="2000" chance="10" lenght="8" spread="3" max="-874">
+		<attack name="fire" interval="2000" chance="10" max="-874">
 			<attribute key="shootEffect" value="fire"/>
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
@@ -48,7 +52,7 @@
 	<summons maxSummons="2"> 
 		<summon name="Lizard Dragon Priest" interval="2000" chance="10" max="2"/>
 	</summons>
-	<voices interval="2000" chance="10">
+	<voices interval="5000" chance="10">
 		<voice sentence="Humanzzz! Leave Zzaion at onzzzze!"/>
 		<voice sentence="I pray to my mazzterzz, the mighty dragonzzz!"/>
 		<voice sentence="You are not worzzy to touch zzizz zzacred ground!"/>
@@ -64,4 +68,5 @@
 		<item id="7591" chance="5750" /> <!-- great health potion -->
 		<item id="2492" chance="5750" /> <!-- dragon scale mail -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 9058, 3031, 3031, 3032, 5881, 3038, 3053, 239, 3386; existing OTX loot retained where not matched. -->
 </monster>

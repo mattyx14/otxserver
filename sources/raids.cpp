@@ -1,26 +1,20 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Raids: Handles timed raid scheduling, monster spawns,
+ * announcements, raid events, and XML raid configuration.
+ */
+
 #include "otpch.h"
 #include "raids.h"
 
 #include "player.h"
-
 #include "game.h"
 #include "configmanager.h"
+#include "platform.h"
 
 extern Game g_game;
 extern ConfigManager g_config;
@@ -29,34 +23,66 @@ LuaInterface ScriptEvent::m_interface("Raid Interface");
 
 Raids::Raids()
 {
-	running = NULL;
-	loaded = started = false;
-	lastRaidEnd = checkRaidsEvent = 0;
+	running = nullptr;
+	loaded = false;
+	started = false;
+	lastRaidEnd = 0;
+	checkRaidsEvent = 0;
 }
 
-bool Raids::parseRaidNode(xmlNodePtr raidNode, bool checkDuplicate, FileType_t pathing)
+bool Raids::parseRaidNode(pugi::xml_node raidNode, bool checkDuplicate, FileType_t pathing)
 {
-	if(xmlStrcmp(raidNode->name, (const xmlChar*)"raid"))
+	if (!raidNode || std::strcmp(raidNode.name(), "raid") != 0)
 		return false;
 
-	int32_t intValue;
+	int32_t intValue = 0;
 	std::string strValue;
-	if(!readXMLString(raidNode, "name", strValue))
+
+	if (!readXMLString(raidNode, "name", strValue))
 	{
 		std::clog << "[Error - Raids::parseRaidNode] name tag missing for raid." << std::endl;
 		return false;
 	}
 
 	std::string name = strValue;
-	if(!readXMLInteger(raidNode, "interval2", intValue) || intValue <= 0)
+
+	// Read interval (in minutes). Supports multiple tag names for flexibility.
+	// Priority: interval2 (legacy OTX/TFS), interval (common), intervalMinutes (explicit).
+	int32_t intervalMinutes = 0;
+
+	// Legacy tag used in older OTX/TFS distributions
+	if (readXMLInteger(raidNode, "interval2", intValue))
 	{
-		std::clog << "[Error - Raids::parseRaidNode] interval2 tag missing or divided by 0 for raid " << name << std::endl;
+		intervalMinutes = intValue;
+	}
+	// More intuitive and commonly used tag
+	else if (readXMLInteger(raidNode, "interval", intValue))
+	{
+		intervalMinutes = intValue;
+	}
+	// Explicit tag name for clarity
+	else if (readXMLInteger(raidNode, "intervalMinutes", intValue))
+	{
+		intervalMinutes = intValue;
+	}
+	else
+	{
+		std::clog << "[Error - Raids::parseRaidNode] Missing interval tag for raid " << name << std::endl;
 		return false;
 	}
 
-	uint32_t interval = intValue * 60;
+	// Validate interval value
+	if (intervalMinutes <= 0)
+	{
+		std::clog << "[Error - Raids::parseRaidNode] Interval must be greater than 0 for raid " << name << std::endl;
+		return false;
+	}
+
+	// Convert minutes to seconds (internal raid system uses seconds)
+	uint32_t interval = intervalMinutes * 60;
+
 	std::string file;
-	if(!readXMLString(raidNode, "file", strValue))
+	if (!readXMLString(raidNode, "file", strValue))
 	{
 		file = name + ".xml";
 		std::clog << "[Warning - Raids::parseRaidNode] file tag missing for raid " << name << ", using default: " << file << std::endl;
@@ -65,46 +91,57 @@ bool Raids::parseRaidNode(xmlNodePtr raidNode, bool checkDuplicate, FileType_t p
 		file = strValue;
 
 	file = getFilePath(pathing, "raids/" + file);
+
 	uint64_t margin = 0;
-	if(!readXMLInteger(raidNode, "margin", intValue))
-		std::clog << "[Warning - Raids::parseRaidNode] margin tag missing for raid " << name << ", using default: " << margin << std::endl;
+	if (!readXMLInteger(raidNode, "margin", intValue))
+	{
+		std::clog << "[Warning - Raids::parseRaidNode] margin tag missing for raid " << name << ", using default: 0" << std::endl;
+	}
 	else
 		margin = intValue * 60 * 1000;
 
 	RefType_t refType = REF_NONE;
-	if(readXMLString(raidNode, "reftype", strValue) || readXMLString(raidNode, "refType", strValue))
+	if (readXMLString(raidNode, "reftype", strValue) || readXMLString(raidNode, "refType", strValue))
 	{
-		std::string tmpStrValue = asLowerCaseString(strValue);
-		if(tmpStrValue == "single")
+		std::string tmp = asLowerCaseString(strValue);
+		if (tmp == "single")
 			refType = REF_SINGLE;
-		else if(tmpStrValue == "block")
+		else if (tmp == "block")
 			refType = REF_BLOCK;
-		else if(tmpStrValue != "none")
+		else if (tmp != "none")
 			std::clog << "[Warning - Raids::parseRaidNode] Unknown reftype \"" << strValue << "\" for raid " << name << std::endl;
 	}
 
 	bool ref = false;
-	if(readXMLString(raidNode, "ref", strValue))
+	if (readXMLString(raidNode, "ref", strValue))
 		ref = booleanString(strValue);
 
 	bool enabled = true;
-	if(readXMLString(raidNode, "enabled", strValue))
+	if (readXMLString(raidNode, "enabled", strValue))
 		enabled = booleanString(strValue);
 
 	Raid* raid = new Raid(name, interval, margin, refType, ref, enabled);
-	if(!raid || !raid->loadFromXml(file))
+	if (!raid || !raid->loadFromXml(file))
 	{
 		delete raid;
 		std::clog << "[Fatal - Raids::parseRaidNode] failed to load raid " << name << std::endl;
 		return false;
 	}
 
-	if(checkDuplicate)
+	// FIX: safely remove duplicates
+	if (checkDuplicate)
 	{
-		for(RaidList::iterator it = raidList.begin(); it != raidList.end(); ++it)
+		for (auto it = raidList.begin(); it != raidList.end();)
 		{
-			if((*it)->getName() == name)
+			if ((*it)->getName() == name)
+			{
 				delete *it;
+				it = raidList.erase(it);
+			}
+			else
+			{
+				++it;
+			}
 		}
 	}
 
@@ -114,41 +151,135 @@ bool Raids::parseRaidNode(xmlNodePtr raidNode, bool checkDuplicate, FileType_t p
 
 bool Raids::loadFromXml()
 {
-	if(isLoaded())
+	if (isLoaded())
 		return true;
 
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_OTHER, "raids/raids.xml").c_str());
-	if(!doc)
+	const std::string raidsPath = getFilePath(FILE_TYPE_OTHER, "raids");
+	std::vector<otx::platform::DirectoryEntry> entries;
+	if (!otx::platform::listDirectory(raidsPath, entries))
 	{
-		std::clog << "[Warning - Raids::loadFromXml] Could not load raids file."
-			<< std::endl << getLastXMLError() << std::endl;
+		std::clog << "[Warning - Raids::loadFromXml] Could not enumerate raids directory: " << raidsPath << std::endl;
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"raids"))
+	bool loadOk = true;
+	for (const auto& entry : entries)
 	{
-		std::clog << "[Error - Raids::loadFromXml] Malformed raids file." << std::endl;
-		xmlFreeDoc(doc);
+		if (entry.directory)
+			continue;
+
+		const std::string lowerName = asLowerCaseString(entry.name);
+		if (lowerName.size() < 4 || lowerName.substr(lowerName.size() - 4) != ".xml")
+			continue;
+
+		if (!parseRaidFile(entry.path))
+			loadOk = false;
+	}
+
+	loaded = loadOk;
+	return loaded;
+}
+
+bool Raids::parseRaidFile(const std::string& filename)
+{
+	pugi::xml_document doc;
+	const pugi::xml_parse_result parseResult = doc.load_file(filename.c_str());
+	if (!parseResult)
+	{
+		std::clog << "[Warning - Raids::parseRaidFile] Could not load raid file " << filename << "." << std::endl
+			<< parseResult.description() << std::endl;
 		return false;
 	}
 
-	for(xmlNodePtr p = root->children; p; p = p->next)
-		parseRaidNode(p, false, FILE_TYPE_OTHER);
+	pugi::xml_node root = doc.child("raid");
+	if (!root)
+	{
+		std::clog << "[Error - Raids::parseRaidFile] Malformed raid file " << filename << "." << std::endl;
+		return false;
+	}
 
-	xmlFreeDoc(doc);
-	loaded = true;
+	std::string name;
+	if (!readXMLString(root, "name", name) || name.empty())
+	{
+		std::clog << "[Error - Raids::parseRaidFile] Missing name in raid file " << filename << "." << std::endl;
+		return false;
+	}
+
+	int32_t intValue = 0;
+	int32_t intervalMinutes = 0;
+	if (readXMLInteger(root, "interval2", intValue) || readXMLInteger(root, "interval", intValue) ||
+		readXMLInteger(root, "intervalMinutes", intValue))
+	{
+		intervalMinutes = intValue;
+	}
+
+	if (intervalMinutes <= 0)
+	{
+		std::clog << "[Error - Raids::parseRaidFile] Invalid interval for raid " << name << "." << std::endl;
+		return false;
+	}
+
+	uint64_t margin = 0;
+	if (readXMLInteger(root, "margin", intValue))
+		margin = static_cast<uint64_t>(intValue) * 60 * 1000;
+
+	RefType_t refType = REF_NONE;
+	std::string strValue;
+	if (readXMLString(root, "reftype", strValue) || readXMLString(root, "refType", strValue))
+	{
+		const std::string type = asLowerCaseString(strValue);
+		if (type == "single")
+			refType = REF_SINGLE;
+		else if (type == "block")
+			refType = REF_BLOCK;
+	}
+
+	bool ref = false;
+	if (readXMLString(root, "ref", strValue))
+		ref = booleanString(strValue);
+
+	bool enabled = true;
+	if (readXMLString(root, "enabled", strValue))
+		enabled = booleanString(strValue);
+
+	Raid* raid = new Raid(name, static_cast<uint32_t>(intervalMinutes) * 60, margin, refType, ref, enabled);
+	if (!raid->loadFromXml(filename))
+	{
+		delete raid;
+		return false;
+	}
+
+	for (auto it = raidList.begin(); it != raidList.end();)
+	{
+		if (iequals((*it)->getName(), name))
+		{
+			delete *it;
+			it = raidList.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+
+	raidList.push_back(raid);
 	return true;
 }
 
 bool Raids::startup()
 {
-	if(!isLoaded() || isStarted())
+	if (!isLoaded() || isStarted())
 		return false;
 
 	setLastRaidEnd(OTSYS_TIME());
-	checkRaidsEvent = g_scheduler.addEvent(createSchedulerTask(
-		CHECK_RAIDS_INTERVAL * 1000, boost::bind(&Raids::checkRaids, this)));
+	lifetime = std::make_shared<uint8_t>(0);
+
+	auto check = [this, weak = std::weak_ptr<uint8_t>(lifetime)]()
+	{
+		if (!weak.expired())
+			checkRaids();
+	};
+	checkRaidsEvent = g_scheduler.addEvent(createSchedulerTask(CHECK_RAIDS_INTERVAL * 1000, std::move(check)));
 
 	started = true;
 	return true;
@@ -156,30 +287,41 @@ bool Raids::startup()
 
 void Raids::checkRaids()
 {
-	checkRaidsEvent = g_scheduler.addEvent(createSchedulerTask(
-		CHECK_RAIDS_INTERVAL * 1000, boost::bind(&Raids::checkRaids, this)));
-	if(running)
+	auto check = [this, weak = std::weak_ptr<uint8_t>(lifetime)]()
+	{
+		if (!weak.expired())
+			checkRaids();
+	};
+	checkRaidsEvent = g_scheduler.addEvent(createSchedulerTask(CHECK_RAIDS_INTERVAL * 1000, std::move(check)));
+
+	if (running)
 		return;
 
 	uint64_t now = OTSYS_TIME();
-	for(RaidList::iterator it = raidList.begin(); it != raidList.end(); ++it)
+
+	for (auto raid : raidList)
 	{
-		if((*it)->isEnabled() && !(*it)->hasRef() && now > (lastRaidEnd + (*it)->getMargin()) &&
-			(MAX_RAND_RANGE * CHECK_RAIDS_INTERVAL / (*it)->getInterval()) >= (
-			uint32_t)random_range(0, MAX_RAND_RANGE) && (*it)->startRaid())
+		if (raid->isEnabled() && !raid->hasRef() && now > (lastRaidEnd + raid->getMargin()) &&
+			(MAX_RAND_RANGE * CHECK_RAIDS_INTERVAL / raid->getInterval()) >= (uint32_t)random_range(0, MAX_RAND_RANGE) && raid->startRaid())
+		{
 			break;
+		}
 	}
 }
 
 void Raids::clear()
 {
+	lifetime.reset();
 	g_scheduler.stopEvent(checkRaidsEvent);
-	checkRaidsEvent = lastRaidEnd = 0;
-	loaded = started = false;
 
-	running = NULL;
-	for(RaidList::iterator it = raidList.begin(); it != raidList.end(); ++it)
-		delete (*it);
+	checkRaidsEvent = 0;
+	lastRaidEnd = 0;
+	loaded = false;
+	started = false;
+	running = nullptr;
+
+	for (auto raid : raidList)
+		delete raid;
 
 	raidList.clear();
 	ScriptEvent::m_interface.reInitState();
@@ -193,18 +335,16 @@ bool Raids::reload()
 
 Raid* Raids::getRaidByName(const std::string& name)
 {
-	RaidList::iterator it;
-	for(it = raidList.begin(); it != raidList.end(); ++it)
+	for (auto raid : raidList)
 	{
-		if(boost::algorithm::iequals((*it)->getName(), name))
-			return *it;
+		if (iequals(raid->getName(), name))
+			return raid;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
-Raid::Raid(const std::string& _name, uint32_t _interval, uint64_t _margin,
-	RefType_t _refType, bool _ref, bool _enabled)
+Raid::Raid(const std::string& _name, uint32_t _interval, uint64_t _margin, RefType_t _refType, bool _ref, bool _enabled)
 {
 	name = _name;
 	interval = _interval;
@@ -214,70 +354,77 @@ Raid::Raid(const std::string& _name, uint32_t _interval, uint64_t _margin,
 	enabled = _enabled;
 
 	loaded = false;
-	refCount = eventCount = nextEvent = 0;
+	refCount = 0;
+	eventCount = 0;
+	nextEvent = 0;
 }
 
 Raid::~Raid()
 {
 	stopEvents();
-	for(RaidEventVector::iterator it = raidEvents.begin(); it != raidEvents.end(); ++it)
-		delete *it;
+
+	for (auto event : raidEvents)
+		delete event;
 
 	raidEvents.clear();
 }
 
 bool Raid::loadFromXml(const std::string& _filename)
 {
-	if(isLoaded())
+	if (isLoaded())
 		return true;
 
-	xmlDocPtr doc = xmlParseFile(_filename.c_str());
-	if(!doc)
+	pugi::xml_document doc;
+	pugi::xml_parse_result parseResult = doc.load_file(_filename.c_str());
+	if (!parseResult)
 	{
 		std::clog << "[Error - Raid::loadFromXml] Could not load raid file " << _filename << std::endl;
-		std::clog << getLastXMLError() << std::endl;
+		std::clog << parseResult.description() << std::endl;
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"raid"))
+	pugi::xml_node root = doc.child("raid");
+	if (!root)
 	{
 		std::clog << "[Error - Raid::loadFromXml] Malformed raid file " << _filename << std::endl;
-		xmlFreeDoc(doc);
 		return false;
 	}
 
 	std::string strValue;
-	for(xmlNodePtr eventNode = root->children; eventNode; eventNode = eventNode->next)
+
+	for (pugi::xml_node eventNode = root.first_child(); eventNode; eventNode = eventNode.next_sibling())
 	{
-		RaidEvent* event = NULL;
-		if(!xmlStrcmp(eventNode->name, (const xmlChar*)"announce"))
+		RaidEvent* event = nullptr;
+
+		if (std::strcmp(eventNode.name(), "announce") == 0)
 			event = new AnnounceEvent(this, ref);
-		else if(!xmlStrcmp(eventNode->name, (const xmlChar*)"effect"))
+		else if (std::strcmp(eventNode.name(), "effect") == 0)
 			event = new EffectEvent(this, ref);
-		else if(!xmlStrcmp(eventNode->name, (const xmlChar*)"itemspawn"))
+		else if (std::strcmp(eventNode.name(), "itemspawn") == 0)
 			event = new ItemSpawnEvent(this, ref);
-		else if(!xmlStrcmp(eventNode->name, (const xmlChar*)"singlespawn"))
+		else if (std::strcmp(eventNode.name(), "singlespawn") == 0)
 			event = new SingleSpawnEvent(this, ref);
-		else if(!xmlStrcmp(eventNode->name, (const xmlChar*)"areaspawn"))
+		else if (std::strcmp(eventNode.name(), "areaspawn") == 0)
 			event = new AreaSpawnEvent(this, ref);
-		else if(!xmlStrcmp(eventNode->name, (const xmlChar*)"script"))
+		else if (std::strcmp(eventNode.name(), "script") == 0)
 			event = new ScriptEvent(this, ref);
 		else
 			continue;
 
-		if(!event->configureRaidEvent(eventNode))
+		if (!event->configureRaidEvent(eventNode))
 		{
-			std::clog << "[Error - Raid::loadFromXml] Could not configure raid in file: " << _filename << ", eventNode: " << eventNode->name << std::endl;
+			std::clog << "[Error - Raid::loadFromXml] Could not configure raid in file: " << _filename
+				<< ", eventNode: " << eventNode.name() << std::endl;
 			delete event;
 		}
 		else
+		{
 			raidEvents.push_back(event);
+		}
 	}
 
-	//sort by delay time
+	// Sort events by delay
 	std::sort(raidEvents.begin(), raidEvents.end(), RaidEvent::compareEvents);
-	xmlFreeDoc(doc);
 
 	loaded = true;
 	return true;
@@ -285,49 +432,61 @@ bool Raid::loadFromXml(const std::string& _filename)
 
 bool Raid::startRaid()
 {
-	if(refCount)
+	if (refCount > 0)
 		return true;
 
-	RaidEvent* raidEvent = getNextRaidEvent();
-	if(!raidEvent)
+	auto raidEvent = getNextRaidEvent();
+	if (!raidEvent)
 		return false;
 
-	nextEvent = g_scheduler.addEvent(createSchedulerTask(
-		raidEvent->getDelay(), boost::bind(&Raid::executeRaidEvent, this, raidEvent)));
+	lifetime = std::make_shared<uint8_t>(0);
+	auto runEvent = [this, weak = std::weak_ptr<uint8_t>(lifetime), raidEvent]()
+	{
+		if (!weak.expired())
+			executeRaidEvent(raidEvent);
+	};
+	nextEvent = g_scheduler.addEvent(createSchedulerTask(raidEvent->getDelay(), std::move(runEvent)));
+
 	Raids::getInstance()->setRunning(this);
 	return true;
 }
 
 bool Raid::executeRaidEvent(RaidEvent* raidEvent)
 {
-	if(!raidEvent->executeEvent(name))
+	if (!raidEvent->executeEvent(name))
 		return !resetRaid(false);
 
 	RaidEvent* newRaidEvent = getNextRaidEvent();
-	if(!newRaidEvent)
+	if (!newRaidEvent)
 		return !resetRaid(false);
 
-	nextEvent = g_scheduler.addEvent(createSchedulerTask(
-		std::max(RAID_MINTICKS, (int32_t)(newRaidEvent->getDelay() - raidEvent->getDelay())),
-		boost::bind(&Raid::executeRaidEvent, this, newRaidEvent)));
+	auto runEvent = [this, weak = std::weak_ptr<uint8_t>(lifetime), newRaidEvent]()
+	{
+		if (!weak.expired())
+			executeRaidEvent(newRaidEvent);
+	};
+	nextEvent = g_scheduler.addEvent(createSchedulerTask(std::max<int32_t>(RAID_MINTICKS, newRaidEvent->getDelay() - raidEvent->getDelay()),
+		std::move(runEvent)));
+
 	return true;
 }
 
 bool Raid::resetRaid(bool checkExecution)
 {
-	if(checkExecution && nextEvent)
+	if (checkExecution && nextEvent)
 		return true;
 
 	stopEvents();
-	if(refType == REF_BLOCK && refCount > 0)
+
+	if (refType == REF_BLOCK && refCount > 0)
 		return false;
 
-	if(refType != REF_SINGLE || refCount <= 0)
+	if (refType != REF_SINGLE || refCount <= 0)
 		eventCount = 0;
 
-	if(Raids::getInstance()->getRunning() == this)
+	if (Raids::getInstance()->getRunning() == this)
 	{
-		Raids::getInstance()->setRunning(NULL);
+		Raids::getInstance()->setRunning(nullptr);
 		Raids::getInstance()->setLastRaidEnd(OTSYS_TIME());
 	}
 
@@ -336,71 +495,73 @@ bool Raid::resetRaid(bool checkExecution)
 
 void Raid::stopEvents()
 {
-	if(!nextEvent)
-		return;
-
-	g_scheduler.stopEvent(nextEvent);
-	nextEvent = 0;
+	lifetime.reset();
+	if (nextEvent != 0)
+	{
+		g_scheduler.stopEvent(nextEvent);
+		nextEvent = 0;
+	}
 }
 
 RaidEvent* Raid::getNextRaidEvent()
 {
-	if(eventCount < raidEvents.size())
-		return raidEvents[eventCount++];
-
-	return NULL;
+	return (eventCount < raidEvents.size()) ? raidEvents[eventCount++] : nullptr;
 }
 
-bool RaidEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool RaidEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
 	std::string strValue;
-	if(readXMLString(eventNode, "ref", strValue))
+
+	if (readXMLString(eventNode, "ref", strValue))
 		m_ref = booleanString(strValue);
 
-	int32_t intValue;
-	if(readXMLInteger(eventNode, "delay", intValue))
+	int32_t intValue = 0;
+	if (readXMLInteger(eventNode, "delay", intValue))
 		m_delay = std::max((int32_t)m_delay, intValue);
 
 	return true;
 }
 
-bool AnnounceEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool AnnounceEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
-	if(!RaidEvent::configureRaidEvent(eventNode))
+	if (!RaidEvent::configureRaidEvent(eventNode))
 		return false;
 
 	std::string strValue;
-	if(!readXMLString(eventNode, "message", strValue))
+
+	if (!readXMLString(eventNode, "message", strValue))
 	{
-		std::clog << "[Error - AnnounceEvent::configureRaidEvent] Message tag missing for announce event." << std::endl;
+		std::clog << "[Error - AnnounceEvent::configureRaidEvent] Message tag missing." << std::endl;
 		return false;
 	}
 
 	m_message = strValue;
-	if(readXMLString(eventNode, "type", strValue))
+
+	if (readXMLString(eventNode, "type", strValue))
 	{
-		std::string tmpStrValue = asLowerCaseString(strValue);
-		if(tmpStrValue == "warning")
+		std::string tmp = asLowerCaseString(strValue);
+
+		if (tmp == "warning")
 			m_messageType = MSG_STATUS_WARNING;
-		else if(tmpStrValue == "event")
+		else if (tmp == "event")
 			m_messageType = MSG_EVENT_ADVANCE;
-		else if(tmpStrValue == "default")
+		else if (tmp == "default")
 			m_messageType = MSG_EVENT_DEFAULT;
-		else if(tmpStrValue == "description")
+		else if (tmp == "description")
 			m_messageType = MSG_INFO_DESCR;
-		else if(tmpStrValue == "status")
+		else if (tmp == "status")
 			m_messageType = MSG_STATUS_SMALL;
-		else if(tmpStrValue == "blue")
+		else if (tmp == "blue")
 			m_messageType = MSG_STATUS_CONSOLE_BLUE;
-		else if(tmpStrValue == "red")
+		else if (tmp == "red")
 			m_messageType = MSG_STATUS_CONSOLE_RED;
 		else
-			std::clog << "[Notice - AnnounceEvent::configureRaidEvent] Unknown type tag for announce event, using default: "
-				<< (int32_t)m_messageType << std::endl;
+			std::clog << "[Notice - AnnounceEvent::configureRaidEvent] Unknown type tag, using default." << std::endl;
 	}
 	else
-		std::clog << "[Notice - AnnounceEvent::configureRaidEvent] Missing type tag for announce event. Using default: "
-			<< (int32_t)m_messageType << std::endl;
+	{
+		std::clog << "[Notice - AnnounceEvent::configureRaidEvent] Missing type tag, using default." << std::endl;
+	}
 
 	return true;
 }
@@ -411,45 +572,50 @@ bool AnnounceEvent::executeEvent(const std::string&) const
 	return true;
 }
 
-bool EffectEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool EffectEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
-	if(!RaidEvent::configureRaidEvent(eventNode))
+	if (!RaidEvent::configureRaidEvent(eventNode))
 		return false;
 
-	int32_t intValue;
+	int32_t intValue = 0;
 	std::string strValue;
-	if(!readXMLInteger(eventNode, "id", intValue))
+
+	if (!readXMLInteger(eventNode, "id", intValue))
 	{
-		if(!readXMLString(eventNode, "name", strValue))
+		if (!readXMLString(eventNode, "name", strValue))
 		{
-			std::clog << "[Error - EffectEvent::configureRaidEvent] id (or name) tag missing for effect event." << std::endl;
+			std::clog << "[Error - EffectEvent::configureRaidEvent] id/name tag missing." << std::endl;
 			return false;
 		}
-		else
-			m_effect = getMagicEffect(strValue);
+
+		m_effect = getMagicEffect(strValue);
 	}
 	else
-		m_effect = (MagicEffect_t)intValue;
-
-	if(!readXMLString(eventNode, "pos", strValue))
 	{
-		if(!readXMLInteger(eventNode, "x", intValue))
+		m_effect = (MagicEffect_t)intValue;
+	}
+
+	if (!readXMLString(eventNode, "pos", strValue))
+	{
+		if (!readXMLInteger(eventNode, "x", intValue))
 		{
-			std::clog << "[Error - EffectEvent::configureRaidEvent] x tag missing for effect event." << std::endl;
+			std::clog << "[Error - EffectEvent::configureRaidEvent] x tag missing." << std::endl;
 			return false;
 		}
 
 		m_position.x = intValue;
-		if(!readXMLInteger(eventNode, "y", intValue))
+
+		if (!readXMLInteger(eventNode, "y", intValue))
 		{
-			std::clog << "[Error - EffectEvent::configureRaidEvent] y tag missing for effect event." << std::endl;
+			std::clog << "[Error - EffectEvent::configureRaidEvent] y tag missing." << std::endl;
 			return false;
 		}
 
 		m_position.y = intValue;
-		if(!readXMLInteger(eventNode, "z", intValue))
+
+		if (!readXMLInteger(eventNode, "z", intValue))
 		{
-			std::clog << "[Error - EffectEvent::configureRaidEvent] z tag missing for effect event." << std::endl;
+			std::clog << "[Error - EffectEvent::configureRaidEvent] z tag missing." << std::endl;
 			return false;
 		}
 
@@ -458,9 +624,9 @@ bool EffectEvent::configureRaidEvent(xmlNodePtr eventNode)
 	else
 	{
 		IntegerVec posList = vectorAtoi(explodeString(strValue, ";"));
-		if(posList.size() < 3)
+		if (posList.size() < 3)
 		{
-			std::clog << "[Error - EffectEvent::configureRaidEvent] Malformed pos tag for effect event." << std::endl;
+			std::clog << "[Error - EffectEvent::configureRaidEvent] Malformed pos tag." << std::endl;
 			return false;
 		}
 
@@ -476,49 +642,58 @@ bool EffectEvent::executeEvent(const std::string&) const
 	return true;
 }
 
-bool ItemSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool ItemSpawnEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
-	if(!RaidEvent::configureRaidEvent(eventNode))
+	if (!RaidEvent::configureRaidEvent(eventNode))
 		return false;
 
-	int32_t intValue;
+	int32_t intValue = 0;
 	std::string strValue;
-	if(!readXMLInteger(eventNode, "id", intValue))
+
+	// id / name
+	if (!readXMLInteger(eventNode, "id", intValue))
 	{
-		if(!readXMLString(eventNode, "name", strValue))
+		if (!readXMLString(eventNode, "name", strValue))
 		{
 			std::clog << "[Error - ItemSpawnEvent::configureRaidEvent] id (or name) tag missing for itemspawn event." << std::endl;
 			return false;
 		}
-		else
-			m_itemId = Item::items.getItemIdByName(strValue);
+
+		m_itemId = Item::items.getItemIdByName(strValue);
 	}
 	else
+	{
 		m_itemId = intValue;
+	}
 
-	if(readXMLInteger(eventNode, "chance", intValue))
+	// chance
+	if (readXMLInteger(eventNode, "chance", intValue))
 		m_chance = intValue;
 
-	if(readXMLInteger(eventNode, "subType", intValue))
+	// subtype
+	if (readXMLInteger(eventNode, "subType", intValue))
 		m_subType = intValue;
 
-	if(!readXMLString(eventNode, "pos", strValue))
+	// position
+	if (!readXMLString(eventNode, "pos", strValue))
 	{
-		if(!readXMLInteger(eventNode, "x", intValue))
+		if (!readXMLInteger(eventNode, "x", intValue))
 		{
 			std::clog << "[Error - ItemSpawnEvent::configureRaidEvent] x tag missing for itemspawn event." << std::endl;
 			return false;
 		}
 
 		m_position.x = intValue;
-		if(!readXMLInteger(eventNode, "y", intValue))
+
+		if (!readXMLInteger(eventNode, "y", intValue))
 		{
 			std::clog << "[Error - ItemSpawnEvent::configureRaidEvent] y tag missing for itemspawn event." << std::endl;
 			return false;
 		}
 
 		m_position.y = intValue;
-		if(!readXMLInteger(eventNode, "z", intValue))
+
+		if (!readXMLInteger(eventNode, "z", intValue))
 		{
 			std::clog << "[Error - ItemSpawnEvent::configureRaidEvent] z tag missing for itemspawn event." << std::endl;
 			return false;
@@ -529,7 +704,7 @@ bool ItemSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 	else
 	{
 		IntegerVec posList = vectorAtoi(explodeString(strValue, ";"));
-		if(posList.size() < 3)
+		if (posList.size() < 3)
 		{
 			std::clog << "[Error - ItemSpawnEvent::configureRaidEvent] Malformed pos tag for itemspawn event." << std::endl;
 			return false;
@@ -543,40 +718,42 @@ bool ItemSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 
 bool ItemSpawnEvent::executeEvent(const std::string&) const
 {
-	if(m_chance < (uint32_t)random_range(0, (int32_t)MAX_ITEM_CHANCE))
+	if (m_chance < (uint32_t)random_range(0, (int32_t)MAX_ITEM_CHANCE))
 		return true;
 
 	Tile* tile = g_game.getTile(m_position);
-	if(!tile)
+	if (!tile)
 	{
 		std::clog << "[Fatal - ItemSpawnEvent::executeEvent] Missing tile at position " << m_position << std::endl;
 		return false;
 	}
 
 	const ItemType& it = Item::items[m_itemId];
-	if(it.stackable && m_subType > 100)
+
+	if (it.stackable && m_subType > 100)
 	{
 		int32_t subCount = m_subType;
-		while(subCount > 0)
+
+		while (subCount > 0)
 		{
-			int32_t stackCount = std::min(100, (int32_t)subCount);
+			int32_t stackCount = std::min(100, subCount);
 			subCount -= stackCount;
 
 			Item* newItem = Item::CreateItem(m_itemId, stackCount);
-			if(!newItem)
+			if (!newItem)
 			{
 				std::clog << "[Error - ItemSpawnEvent::executeEvent] Cannot create item with id " << m_itemId << std::endl;
 				return false;
 			}
 
-			ReturnValue ret = g_game.internalAddItem(NULL, tile, newItem, INDEX_WHEREEVER, FLAG_NOLIMIT);
-			if(ret != RET_NOERROR)
+			ReturnValue ret = g_game.internalAddItem(nullptr, tile, newItem, INDEX_WHEREEVER, FLAG_NOLIMIT);
+			if (ret != RET_NOERROR)
 			{
 				std::clog << "[Error - ItemSpawnEvent::executeEvent] Cannot spawn item with id " << m_itemId << std::endl;
 				return false;
 			}
 
-			if(m_raid->usesRef() && m_ref)
+			if (m_raid->usesRef() && m_ref)
 			{
 				newItem->setRaid(m_raid);
 				m_raid->addRef();
@@ -586,20 +763,20 @@ bool ItemSpawnEvent::executeEvent(const std::string&) const
 	else
 	{
 		Item* newItem = Item::CreateItem(m_itemId, m_subType);
-		if(!newItem)
+		if (!newItem)
 		{
 			std::clog << "[Error - ItemSpawnEvent::executeEvent] Cannot create item with id " << m_itemId << std::endl;
 			return false;
 		}
 
-		ReturnValue ret = g_game.internalAddItem(NULL, tile, newItem, INDEX_WHEREEVER, FLAG_NOLIMIT);
-		if(ret != RET_NOERROR)
+		ReturnValue ret = g_game.internalAddItem(nullptr, tile, newItem, INDEX_WHEREEVER, FLAG_NOLIMIT);
+		if (ret != RET_NOERROR)
 		{
 			std::clog << "[Error - ItemSpawnEvent::executeEvent] Cannot spawn item with id " << m_itemId << std::endl;
 			return false;
 		}
 
-		if(m_raid->usesRef() && m_ref)
+		if (m_raid->usesRef() && m_ref)
 		{
 			newItem->setRaid(m_raid);
 			m_raid->addRef();
@@ -609,37 +786,42 @@ bool ItemSpawnEvent::executeEvent(const std::string&) const
 	return true;
 }
 
-bool SingleSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool SingleSpawnEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
-	if(!RaidEvent::configureRaidEvent(eventNode))
+	if (!RaidEvent::configureRaidEvent(eventNode))
 		return false;
 
 	std::string strValue;
-	if(!readXMLString(eventNode, "name", strValue))
+
+	if (!readXMLString(eventNode, "name", strValue))
 	{
 		std::clog << "[Error - SingleSpawnEvent::configureRaidEvent] name tag missing for singlespawn event." << std::endl;
 		return false;
 	}
 
 	m_monsterName = strValue;
-	if(!readXMLString(eventNode, "pos", strValue))
+
+	if (!readXMLString(eventNode, "pos", strValue))
 	{
-		int32_t intValue;
-		if(!readXMLInteger(eventNode, "x", intValue))
+		int32_t intValue = 0;
+
+		if (!readXMLInteger(eventNode, "x", intValue))
 		{
 			std::clog << "[Error - SingleSpawnEvent::configureRaidEvent] x tag missing for singlespawn event." << std::endl;
 			return false;
 		}
 
 		m_position.x = intValue;
-		if(!readXMLInteger(eventNode, "y", intValue))
+
+		if (!readXMLInteger(eventNode, "y", intValue))
 		{
 			std::clog << "[Error - SingleSpawnEvent::configureRaidEvent] y tag missing for singlespawn event." << std::endl;
 			return false;
 		}
 
 		m_position.y = intValue;
-		if(!readXMLInteger(eventNode, "z", intValue))
+
+		if (!readXMLInteger(eventNode, "z", intValue))
 		{
 			std::clog << "[Error - SingleSpawnEvent::configureRaidEvent] z tag missing for singlespawn event." << std::endl;
 			return false;
@@ -650,7 +832,7 @@ bool SingleSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 	else
 	{
 		IntegerVec posList = vectorAtoi(explodeString(strValue, ";"));
-		if(posList.size() < 3)
+		if (posList.size() < 3)
 		{
 			std::clog << "[Error - SingleSpawnEvent::configureRaidEvent] Malformed pos tag for singlespawn event." << std::endl;
 			return false;
@@ -665,20 +847,20 @@ bool SingleSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 bool SingleSpawnEvent::executeEvent(const std::string&) const
 {
 	Monster* monster = Monster::createMonster(m_monsterName);
-	if(!monster)
+	if (!monster)
 	{
 		std::clog << "[Error - SingleSpawnEvent::executeEvent] Cannot create monster " << m_monsterName << std::endl;
 		return false;
 	}
 
-	if(!g_game.placeCreature(monster, m_position, false, true))
+	if (!g_game.placeCreature(monster, m_position, false, true))
 	{
 		delete monster;
 		std::clog << "[Error - SingleSpawnEvent::executeEvent] Cannot spawn monster " << m_monsterName << std::endl;
 		return false;
 	}
 
-	if(m_raid->usesRef() && m_ref)
+	if (m_raid->usesRef() && m_ref)
 	{
 		monster->setRaid(m_raid);
 		m_raid->addRef();
@@ -687,21 +869,24 @@ bool SingleSpawnEvent::executeEvent(const std::string&) const
 	return true;
 }
 
-bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool AreaSpawnEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
-	if(!RaidEvent::configureRaidEvent(eventNode))
+	if (!RaidEvent::configureRaidEvent(eventNode))
 		return false;
 
-	int32_t intValue;
+	int32_t intValue = 0;
 	std::string strValue;
-	if(readXMLInteger(eventNode, "radius", intValue))
+
+	// radius / center
+	if (readXMLInteger(eventNode, "radius", intValue))
 	{
 		int32_t radius = intValue;
 		Position centerPos;
-		if(readXMLString(eventNode, "centerPosition", strValue) || readXMLString(eventNode, "centerpos", strValue))
+
+		if (readXMLString(eventNode, "centerPosition", strValue) || readXMLString(eventNode, "centerpos", strValue))
 		{
 			IntegerVec posList = vectorAtoi(explodeString(strValue, ";"));
-			if(posList.size() < 3)
+			if (posList.size() < 3)
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] Malformed centerPosition tag for areaspawn event." << std::endl;
 				return false;
@@ -711,21 +896,23 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 		}
 		else
 		{
-			if(!readXMLInteger(eventNode, "centerx", intValue))
+			if (!readXMLInteger(eventNode, "centerx", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] centerx tag missing for areaspawn event." << std::endl;
 				return false;
 			}
 
 			centerPos.x = intValue;
-			if(!readXMLInteger(eventNode, "centery", intValue))
+
+			if (!readXMLInteger(eventNode, "centery", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] centery tag missing for areaspawn event." << std::endl;
 				return false;
 			}
 
 			centerPos.y = intValue;
-			if(!readXMLInteger(eventNode, "centerz", intValue))
+
+			if (!readXMLInteger(eventNode, "centerz", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] centerz tag missing for areaspawn event." << std::endl;
 				return false;
@@ -744,10 +931,11 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 	}
 	else
 	{
-		if(readXMLString(eventNode, "fromPosition", strValue) || readXMLString(eventNode, "frompos", strValue))
+		// from position
+		if (readXMLString(eventNode, "fromPosition", strValue) || readXMLString(eventNode, "frompos", strValue))
 		{
 			IntegerVec posList = vectorAtoi(explodeString(strValue, ";"));
-			if(posList.size() < 3)
+			if (posList.size() < 3)
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] Malformed fromPosition tag for areaspawn event." << std::endl;
 				return false;
@@ -757,21 +945,23 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 		}
 		else
 		{
-			if(!readXMLInteger(eventNode, "fromx", intValue))
+			if (!readXMLInteger(eventNode, "fromx", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] fromx tag missing for areaspawn event." << std::endl;
 				return false;
 			}
 
 			m_fromPos.x = intValue;
-			if(!readXMLInteger(eventNode, "fromy", intValue))
+
+			if (!readXMLInteger(eventNode, "fromy", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] fromy tag missing for areaspawn event." << std::endl;
 				return false;
 			}
 
 			m_fromPos.y = intValue;
-			if(!readXMLInteger(eventNode, "fromz", intValue))
+
+			if (!readXMLInteger(eventNode, "fromz", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] fromz tag missing for areaspawn event." << std::endl;
 				return false;
@@ -780,10 +970,11 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 			m_fromPos.z = intValue;
 		}
 
-		if(readXMLString(eventNode, "toPosition", strValue) || readXMLString(eventNode, "topos", strValue))
+		// to position
+		if (readXMLString(eventNode, "toPosition", strValue) || readXMLString(eventNode, "topos", strValue))
 		{
 			IntegerVec posList = vectorAtoi(explodeString(strValue, ";"));
-			if(posList.size() < 3)
+			if (posList.size() < 3)
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] Malformed toPosition tag for areaspawn event." << std::endl;
 				return false;
@@ -793,21 +984,23 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 		}
 		else
 		{
-			if(!readXMLInteger(eventNode, "tox", intValue))
+			if (!readXMLInteger(eventNode, "tox", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] tox tag missing for areaspawn event." << std::endl;
 				return false;
 			}
 
 			m_toPos.x = intValue;
-			if(!readXMLInteger(eventNode, "toy", intValue))
+
+			if (!readXMLInteger(eventNode, "toy", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] toy tag missing for areaspawn event." << std::endl;
 				return false;
 			}
 
 			m_toPos.y = intValue;
-			if(!readXMLInteger(eventNode, "toz", intValue))
+
+			if (!readXMLInteger(eventNode, "toz", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] toz tag missing for areaspawn event." << std::endl;
 				return false;
@@ -817,12 +1010,13 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 		}
 	}
 
-	for(xmlNodePtr monsterNode = eventNode->children; monsterNode; monsterNode = monsterNode->next)
+	// monsters
+	for (pugi::xml_node monsterNode = eventNode.first_child(); monsterNode; monsterNode = monsterNode.next_sibling())
 	{
-		if(xmlStrcmp(monsterNode->name, (const xmlChar*)"monster"))
+		if (std::strcmp(monsterNode.name(), "monster") != 0)
 			continue;
 
-		if(!readXMLString(monsterNode, "name", strValue))
+		if (!readXMLString(monsterNode, "name", strValue))
 		{
 			std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] name tag missing for monster node." << std::endl;
 			return false;
@@ -830,15 +1024,16 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 
 		std::string name = strValue;
 		int32_t min = 0, max = 0;
-		if(readXMLInteger(monsterNode, "min", intValue) || readXMLInteger(monsterNode, "minamount", intValue))
+
+		if (readXMLInteger(monsterNode, "min", intValue) || readXMLInteger(monsterNode, "minamount", intValue))
 			min = intValue;
 
-		if(readXMLInteger(monsterNode, "max", intValue) || readXMLInteger(monsterNode, "maxamount", intValue))
+		if (readXMLInteger(monsterNode, "max", intValue) || readXMLInteger(monsterNode, "maxamount", intValue))
 			max = intValue;
 
-		if(!min && !max)
+		if (!min && !max)
 		{
-			if(!readXMLInteger(monsterNode, "amount", intValue))
+			if (!readXMLInteger(monsterNode, "amount", intValue))
 			{
 				std::clog << "[Error - AreaSpawnEvent::configureRaidEvent] amount tag missing for monster node." << std::endl;
 				return false;
@@ -855,8 +1050,8 @@ bool AreaSpawnEvent::configureRaidEvent(xmlNodePtr eventNode)
 
 AreaSpawnEvent::~AreaSpawnEvent()
 {
-	for(MonsterSpawnList::iterator it = m_spawnList.begin(); it != m_spawnList.end(); ++it)
-		delete *it;
+	for (auto spawn : m_spawnList)
+		delete spawn;
 
 	m_spawnList.clear();
 }
@@ -871,37 +1066,40 @@ void AreaSpawnEvent::addMonster(const std::string& name, uint32_t min, uint32_t 
 	MonsterSpawn* monsterSpawn = new MonsterSpawn();
 	monsterSpawn->min = min;
 	monsterSpawn->max = max;
-
 	monsterSpawn->name = name;
+
 	addMonster(monsterSpawn);
 }
 
 bool AreaSpawnEvent::executeEvent(const std::string&) const
 {
-	MonsterSpawn* spawn = NULL;
-	for(MonsterSpawnList::const_iterator it = m_spawnList.begin(); it != m_spawnList.end(); ++it)
+	for (auto spawn : m_spawnList)
 	{
-		if(!(spawn = *it))
+		if (!spawn)
 			continue;
 
 		uint32_t amount = (uint32_t)random_range(spawn->min, spawn->max);
-		for(uint32_t i = 0; i < amount; ++i)
+
+		for (uint32_t i = 0; i < amount; ++i)
 		{
 			Monster* monster = Monster::createMonster(spawn->name);
-			if(!monster)
+			if (!monster)
 			{
 				std::clog << "[Error - AreaSpawnEvent::executeEvent] Cannot create monster " << spawn->name << std::endl;
 				return false;
 			}
 
 			bool success = false;
-			for(int32_t t = 0; t < MAXIMUM_TRIES_PER_MONSTER; ++t)
+
+			for (int32_t t = 0; t < MAXIMUM_TRIES_PER_MONSTER; ++t)
 			{
-				if(!g_game.placeCreature(monster, Position(random_range(m_fromPos.x, m_toPos.x),
-					random_range(m_fromPos.y, m_toPos.y), random_range(m_fromPos.z, m_toPos.z)), true))
+				Position pos(random_range(m_fromPos.x, m_toPos.x), random_range(m_fromPos.y, m_toPos.y),
+					random_range(m_fromPos.z, m_toPos.z));
+
+				if (!g_game.placeCreature(monster, pos, true))
 					continue;
 
-				if(m_raid->usesRef() && m_ref)
+				if (m_raid->usesRef() && m_ref)
 				{
 					monster->setRaid(m_raid);
 					m_raid->addRef();
@@ -911,7 +1109,7 @@ bool AreaSpawnEvent::executeEvent(const std::string&) const
 				break;
 			}
 
-			if(!success)
+			if (!success)
 				delete monster;
 		}
 	}
@@ -919,42 +1117,46 @@ bool AreaSpawnEvent::executeEvent(const std::string&) const
 	return true;
 }
 
-bool ScriptEvent::configureRaidEvent(xmlNodePtr eventNode)
+bool ScriptEvent::configureRaidEvent(pugi::xml_node eventNode)
 {
-	if(!RaidEvent::configureRaidEvent(eventNode))
+	if (!RaidEvent::configureRaidEvent(eventNode))
 		return false;
 
 	std::string scriptsName = Raids::getInstance()->getScriptBaseName();
-	if(!m_interface.getState())
+
+	if (!m_interface.getState())
 	{
 		m_interface.initState();
-		std::string path = getFilePath(FILE_TYPE_OTHER, std::string(scriptsName + "/lib/"));
-		if(!m_interface.loadDirectory(path, false, true))
+
+		std::string path = getFilePath(FILE_TYPE_OTHER, scriptsName + "/lib/");
+		if (!m_interface.loadDirectory(path, false, true))
 			std::clog << "[Warning - ScriptEvent::configureRaidEvent] Cannot load " << path << std::endl;
 	}
 
 	std::string strValue;
-	if(readXMLString(eventNode, "file", strValue))
-	{
-		std::string path = getFilePath(FILE_TYPE_OTHER, std::string(scriptsName + "/scripts/" + strValue));
-		if(!fileExists(path.c_str()))
-			path = getFilePath(FILE_TYPE_MOD, std::string("/scripts/" + strValue));
 
-		if(!fileExists(path.c_str()))
+	if (readXMLString(eventNode, "file", strValue))
+	{
+		std::string path = getFilePath(FILE_TYPE_OTHER, scriptsName + "/scripts/" + strValue);
+		if (!fileExists(path.c_str()))
+			path = getFilePath(FILE_TYPE_MOD, "/scripts/" + strValue);
+
+		if (!fileExists(path.c_str()))
 		{
 			std::clog << "[Error - ScriptEvent::configureRaidEvent] Cannot find script file " << strValue << std::endl;
 			return false;
 		}
 
-		if(checkScript(scriptsName, path, true) && loadScript(path, true))
+		if (checkScript(scriptsName, path, true) && loadScript(path, true))
 			return true;
 
 		std::clog << "[Error - ScriptEvent::configureRaidEvent] Cannot load script file " << path << std::endl;
 		return false;
 	}
-	else if(parseXMLContentString(eventNode->children, strValue) &&
-		checkBuffer(scriptsName, strValue) && loadBuffer(strValue))
+	else if (parseXMLContentString(eventNode.first_child(), strValue) && checkBuffer(scriptsName, strValue) && loadBuffer(strValue))
+	{
 		return true;
+	}
 
 	std::clog << "[Error - ScriptEvent::configureRaidEvent] Cannot load script buffer." << std::endl;
 	return false;
@@ -962,44 +1164,35 @@ bool ScriptEvent::configureRaidEvent(xmlNodePtr eventNode)
 
 bool ScriptEvent::executeEvent(const std::string& name) const
 {
-	//onRaid(name)
-	if(m_interface.reserveEnv())
-	{
-		ScriptEnviroment* env = m_interface.getEnv();
-		if(m_scripted == EVENT_SCRIPT_BUFFER)
-		{
-			std::ostringstream scriptstream;
-			scriptstream << "local name = \"" << name << "\"" << std::endl;
-
-			bool result = true;
-			if(m_scriptData && m_interface.loadBuffer(*m_scriptData))
-			{
-				lua_State* L = m_interface.getState();
-				result = m_interface.getGlobalBool(L, "_result", true);
-			}
-
-			m_interface.releaseEnv();
-			return result;
-		}
-		else
-		{
-			#ifdef __DEBUG_LUASCRIPTS__
-			env->setEvent("Raid event");
-			#endif
-			env->setScriptId(m_scriptId, &m_interface);
-			lua_State* L = m_interface.getState();
-
-			m_interface.pushFunction(m_scriptId);
-			lua_pushstring(L, name.c_str());
-
-			bool result = m_interface.callFunction(1);
-			m_interface.releaseEnv();
-			return result;
-		}
-	}
-	else
+	if (!m_interface.reserveEnv())
 	{
 		std::clog << "[Error - ScriptEvent::executeEvent] Call stack overflow." << std::endl;
 		return false;
 	}
+
+	auto env = m_interface.getEnv();
+
+	if (m_scripted == EVENT_SCRIPT_BUFFER)
+	{
+		bool result = true;
+
+		if (m_scriptData && m_interface.loadBuffer(*m_scriptData))
+		{
+			lua_State* L = m_interface.getState();
+			result = m_interface.getGlobalBool(L, "_result", true);
+		}
+
+		m_interface.releaseEnv();
+		return result;
+	}
+
+	env->setScriptId(m_scriptId, &m_interface);
+
+	lua_State* L = m_interface.getState();
+	m_interface.pushFunction(m_scriptId);
+	lua_pushstring(L, name.c_str());
+
+	bool result = m_interface.callFunction(1);
+	m_interface.releaseEnv();
+	return result;
 }

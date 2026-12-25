@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dragon Hatchling" nameDescription="a dragon hatchling" race="blood" experience="185" speed="170" manacost="0">
+<monster name="Dragon Hatchling" nameDescription="a dragon hatchling" race="blood" experience="185" speed="188" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="380" max="380"/>
+	<!-- Canary corpse ID 269 is from a different catalog; the local corpse and target strategy are retained. Mitigation is not mapped. -->
 	<look type="271" corpse="7621"/>
-	<targetchange interval="2000" chance="5"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="70" defense="10"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,40 +14,49 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
-		<flag runonhealth="80"/>
+		<flag staticattack="90"/>
+		<flag runonhealth="20"/>
 	</flags>
 	<attacks>
+		<!-- Canary attack #1: name=melee; existing damage formula retained. -->
 		<attack name="melee" interval="2000" skill="45" attack="20"/>
+		<!-- Canary attack #2: name=combat, type=fire; existing OTX parameters retained. -->
 		<attack name="fire" interval="1000" chance="12" length="8" spread="3" min="-10" max="-60">
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 		<attack name="lifedrain" interval="1000" chance="14" length="8" spread="3" min="-20" max="-40">
 			<attribute key="areaEffect" value="poff"/>
 		</attack>
+		<!-- Canary attack #3: targeted fire combat has no matching OTX attack; not added. -->
 	</attacks>
-	<defenses armor="25" defense="38">
+	<defenses armor="15" defense="10">
+		<!-- Canary defense #1: name=combat, type=healing; existing OTX parameters retained. -->
 		<defense name="healing" interval="1000" chance="13" min="8" max="33">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element firePercent="100"/>
-		<element earthPercent="60"/>
+		<element earthPercent="75"/>
 		<element icePercent="-10"/>
-		<element energyPercent="-6"/>
+		<element energyPercent="-5"/>
 	</elements>
 	<immunities>
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="5000" chance="50">
+	<voices interval="5000" chance="10">
 		<voice sentence="Fchu?" yell="0"/>
 		<voice sentence="Rooawwrr"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="55" chance="37500"/><!-- gold coin -->
-		<item id="2672" chance="25000"/><!-- dragon ham -->
-		<item id="7618" chance="5000"/><!-- health potion -->
+		<item id="2148" countmax="50" chance="95540"/><!-- gold coin -->
+		<item id="2672" chance="83040"/><!-- dragon ham -->
+		<item id="12413" chance="3570"/><!-- dragon's tail -->
+		<item id="7618" chance="470"/><!-- health potion -->
 	</loot>
 </monster>

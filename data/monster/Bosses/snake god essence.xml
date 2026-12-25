@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Snake God Essence" nameDescription="snake god essence" race="blood" experience="1350" speed="300" manacost="0">
-	<health now="20000" max="20000"/>
+<monster name="Snake God Essence" nameDescription="snake god essence" race="blood" experience="7410" speed="366" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="65000" max="65000"/>
 	<look type="356" corpse="12385"/>
 	<targetchange interval="2000" chance="10"/>
 	<strategy attack="100" defense="0"/>
@@ -15,10 +15,15 @@
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag staticattack="90"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="90" attack="160"/>
-		<attack name="lifedrain" interval="2000" chance="40" length="8" spread="0" max="-300">
+		<attack name="melee" interval="2000" min="0" max="-600"/>
+		<attack name="lifedrain" interval="2000" chance="40" length="8" spread="3" max="-300">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 		<attack name="earth" interval="2000" chance="50" radius="6"  min="-150" max="-270">
@@ -37,8 +42,9 @@
 		<immunity invisible="1"/>
 		<immunity paralyze="1"/>
 	</immunities>
-	<voices interval="2000" chance="10">
+	<voices interval="5000" chance="10">
 		<voice sentence="AHHH ZHE POWER..." yell="1"/>
 		<voice sentence="ZHE TIME OF ZHE SNAKE HAZ COME!" yell="1"/>
 	</voices>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

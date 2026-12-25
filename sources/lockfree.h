@@ -1,82 +1,122 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
-
-#ifndef FS_LOCKFREE_H_8C707AEB7C7235A2FBC5D4EDDF03B008
-#define FS_LOCKFREE_H_8C707AEB7C7235A2FBC5D4EDDF03B008
-
-#if _MSC_FULL_VER == 190023918 // Workaround for VS2015 Update 2. Boost.Lockfree is a header-only library, so this should be safe to do.
-#define _ENABLE_ATOMIC_ALIGNMENT_FIX 
-#endif
-
-#include <boost/lockfree/stack.hpp>
-
-/*
- * we use this to avoid instantiating multiple free lists for objects of the
- * same size and it can be replaced by a variable template in C++14
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
  *
- * template <size_t TSize, size_t Capacity>
- * boost::lockfree::stack<void*, boost::lockfree::capacity<Capacity> lockfreeFreeList;
+  * Allocator system: Provides a bounded pooling allocator using C++14
+ * synchronization primitives for safe memory reuse in multi-threaded code.
+ *
+ * Notes:
+ * This allocator manages raw memory only (no constructor/destructor calls).
+ * Safe for concurrent use without a third-party dependency.
+ * Compatible with STL containers (copy/move constructors provided).
  */
-template <size_t TSize, size_t Capacity>
-struct LockfreeFreeList
+
+#ifndef OTX_LOCKFREE_H
+#define OTX_LOCKFREE_H
+
+#include <array>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <new>
+#include <type_traits>
+
+template <typename T, std::size_t CAPACITY> class LockfreePoolingAllocator
 {
-	using FreeList = boost::lockfree::stack<void*, boost::lockfree::capacity<Capacity>>;
-	static FreeList& get()
-	{
-		static FreeList freeList;
-		return freeList;
-	}
+	public:
+		using value_type = T;
+		template <typename U> struct rebind
+		{
+			using other = LockfreePoolingAllocator<U, CAPACITY>;
+		};
+
+		// Default, copy and move constructors for STL compatibility
+		LockfreePoolingAllocator() noexcept = default;
+		LockfreePoolingAllocator(const LockfreePoolingAllocator&) noexcept = default;
+		LockfreePoolingAllocator(LockfreePoolingAllocator&&) noexcept = default;
+		LockfreePoolingAllocator& operator=(const LockfreePoolingAllocator&) noexcept = default;
+		LockfreePoolingAllocator& operator=(LockfreePoolingAllocator&&) noexcept = default;
+
+		template <typename U> LockfreePoolingAllocator(const LockfreePoolingAllocator<U, CAPACITY>&) noexcept {}
+
+		// allocate may throw std::bad_alloc, so no noexcept here
+		T* allocate(std::size_t count) const
+		{
+			if (count > std::numeric_limits<std::size_t>::max() / sizeof(T))
+				throw std::bad_alloc();
+
+			if (count != 1)
+				return std::allocator<T>().allocate(count);
+
+			T* p = nullptr;
+			if (!getFreeList().pop(p))
+			{
+				p = std::allocator<T>().allocate(1);
+			}
+
+			return p;
+		}
+
+		void deallocate(T* p, std::size_t count) const noexcept
+		{
+			if (!p)
+				return;
+
+			if (count != 1 || !getFreeList().bounded_push(p))
+				std::allocator<T>().deallocate(p, count);
+		}
+
+	private:
+		class FreeList
+		{
+			public:
+				bool pop(T*& value)
+				{
+					std::lock_guard<std::mutex> guard(lock);
+					if (size == 0)
+						return false;
+
+					value = values[--size];
+					return true;
+				}
+
+				bool bounded_push(T* value)
+				{
+					std::lock_guard<std::mutex> guard(lock);
+					if (size >= CAPACITY)
+						return false;
+
+					values[size++] = value;
+					return true;
+				}
+
+			private:
+				std::mutex lock;
+				std::array<T*, CAPACITY> values{};
+				std::size_t size = 0;
+		};
+
+		static FreeList& getFreeList()
+		{
+			// Keep the cache available while static containers are being destroyed.
+			static typename std::aligned_storage<sizeof(FreeList), alignof(FreeList)>::type storage;
+			static FreeList* freeList = new (&storage) FreeList();
+			return *freeList;
+		}
 };
 
-template <typename T, size_t Capacity>
-class LockfreePoolingAllocator
+template <typename T, typename U, std::size_t CAPACITY>
+bool operator==(const LockfreePoolingAllocator<T, CAPACITY>&, const LockfreePoolingAllocator<U, CAPACITY>&) noexcept
 {
-public:
-	template <class U>
-	struct rebind
-	{
-		using other = LockfreePoolingAllocator<U, Capacity>;
-	};
+	return true;
+}
 
-	LockfreePoolingAllocator() = default;
+template <typename T, typename U, std::size_t CAPACITY>
+bool operator!=(const LockfreePoolingAllocator<T, CAPACITY>& left, const LockfreePoolingAllocator<U, CAPACITY>& right) noexcept
+{
+	return !(left == right);
+}
 
-	template <typename U>
-	explicit constexpr LockfreePoolingAllocator(const LockfreePoolingAllocator<U, Capacity>&) {}
-	using value_type = T;
-
-	T* allocate(size_t) const {
-		auto& inst = LockfreeFreeList<sizeof(T), Capacity>::get();
-		void* p; // NOTE: p doesn't have to be initialized
-		if (!inst.pop(p)) {
-			//Acquire memory without calling the constructor of T
-			p = operator new (sizeof(T));
-		}
-		return static_cast<T*>(p);
-	}
-
-	void deallocate(T* p, size_t) const {
-		auto& inst = LockfreeFreeList<sizeof(T), Capacity>::get();
-		if (!inst.bounded_push(p)) {
-			//Release memory without calling the destructor of T
-			//(it has already been called at this point)
-			operator delete(p);
-		}
-	}
-};
-
-#endif
-
+#endif // OTX_LOCKFREE_H

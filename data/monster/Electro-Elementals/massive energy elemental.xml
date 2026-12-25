@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Massive Energy Elemental" nameDescription="a massive energy elemental" race="undead" experience="850" speed="300" manacost="0">
+<monster name="Massive Energy Elemental" nameDescription="a massive energy elemental" race="venom" experience="950" speed="491" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #4 name="massive energy elemental electrify"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1100" max="1100"/>
-	<look type="290" corpse="1495"/>
-	<targetchange interval="20000" chance="15"/>
+	<look type="290" corpse="8966"/>
+	<targetchange interval="4000" chance="15"/>
+	<!-- Canary target-selection weights, mitigation and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,10 +14,13 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag staticattack="85"/>
-		<flag lightlevel="0"/>
-		<flag lightcolor="0"/>
+		<flag lightlevel="4"/>
+		<flag lightcolor="203"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="1"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="65" attack="60"/>
@@ -24,7 +28,7 @@
 			<attribute key="areaEffect" value="purpleenergy"/>
 		</attack>
 	</attacks>
-	<defenses armor="30" defense="30">
+	<defenses armor="35" defense="20">
 		<defense name="healing" interval="2000" chance="15" min="90" max="150">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -42,17 +46,16 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="75" chance="85000"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="85000"/><!-- gold coin -->
-		<item id="2150" countmax="3" chance="1500"/><!-- small amethysts -->
-		<item id="7638" countmax="14" chance="3200"/><!-- flash arrow -->
-		<item id="9809" chance="2500"/><!-- rusty armor -->
-		<item id="7589" chance="10000"/><!-- strong mana potion -->
-		<item id="7590" chance="9000"/><!-- great mana potion -->
-		<item id="7889" chance="1250"/><!-- lightning pendant -->
-		<item id="8901" chance="800"/><!-- spellbook of warding -->
-		<item id="8920" chance="850"/><!-- wand of starstorm -->
-		<item id="7763" chance="900"/><!-- energy spike sword -->
-		<item id="7895" chance="300"/><!-- lightning legs -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="91" chance="50000"/><!-- gold coin -->
+		<item id="2150" countmax="3" chance="3270"/><!-- small amethyst -->
+		<item id="7589" chance="17450"/><!-- strong mana potion -->
+		<item id="7590" chance="5450"/><!-- great mana potion -->
+		<item id="7889" chance="730"/><!-- lightning pendant -->
+		<item id="7895" chance="150"/><!-- lightning legs -->
+		<item id="8901" chance="360"/><!-- spellbook of warding -->
+		<item id="8920" chance="730"/><!-- wand of starstorm -->
+		<item id="9809" chance="730"/><!-- rusted armor -->
+		<item id="10221" chance="500"/><!-- shockwave amulet -->
 	</loot>
 </monster>

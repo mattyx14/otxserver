@@ -2,39 +2,44 @@
 <creaturescripts>
 	<!-- Player Login -->
 	<event type="login" name="PlayerLogin" event="script" value="login.lua"/>
+	<event type="accountmanager" name="AccountManager" event="script" value="accountManager.lua"/>
+
+	<!-- Player Logout -->
+	<event type="logout" name="PlayerLogout" event="script" value="logout.lua"/>
 
 	<!-- Server Events -->
 	<event type="channeljoin" name="GuildEvents" event="script" value="guild.lua"/>
 	<event type="mailreceive" name="Mail" event="script" value="mail.lua"/>
 	<event type="reportbug" name="ReportBug" script="reportbug.lua"/>
-	<event type="advance" name="AdvanceSave" event="script" value="advancesave.lua"/>
 	<event type="think" name="Idle" event="script" value="idle.lua"/>
 	<event type="think" name="SkullCheck" event="script" value="skullcheck.lua"/>
-	<event type="combat" name="partyAndGuildProtection" event="script" value="partyAndGuildProtection.lua"/>
-	<event type="login" name="recordIp" event="script" value="recordIp.lua"/>
+	<event type="combat" name="PartyAndGuildProtection" event="script" value="partyAndGuildProtection.lua"/>
+	<event type="login" name="RecordIP" event="script" value="recordIP.lua"/>
 	<event type="kill" name="SummonKill" event="script" value="obsidianknife.lua"/>
-	<event type="login" name="obs_login" event="script" value="obsidianknife.lua"/>
+	<event type="login" name="ObsLogin" event="script" value="obsidianknife.lua"/>
 	<event type="extendedopcode" name="ExtendedOpcode" event="script" value="extendedopcode.lua"/>
+	<event type="outfit" name="OutfitAttributes" event="script" value="outfitAttributes.lua"/>
+	<event type="login" name="OutfitAttributesLogin" event="script" value="outfitAttributes.lua"/>
 	<event type="tradeaccept" name="PlayerTrade" event="script" value="playerTrade.lua"/>
 
 	<!-- Customs -->
-	<event type="throw" name="decayOnDepotThrow" event="script" value="decayOnDepotItem.lua"/>
-	<event type="tradeaccept" name="decayOnDepotTrade" event="script" value="decayOnDepotItem.lua"/>
+	<event type="throw" name="DecayOnDepotThrow" event="script" value="decayOnDepotItem.lua"/>
+	<event type="tradeaccept" name="DecayOnDepotTrade" event="script" value="decayOnDepotItem.lua"/>
 
 	<!-- death channel -->
-	<event type="death" name="deathchannel" event="script" value="deathChannel.lua"/>
+	<event type="death" name="DeathChannel" event="script" value="deathChannel.lua"/>
 
 	<!-- no count frag in area -->
-	<event type="nocountfrag" name="fragarea" event="script" value="noCountFragInArea.lua"/>
+	<event type="nocountfrag" name="FragArea" event="script" value="noCountFragInArea.lua"/>
 
-	<!-- monster boost login -->
-	<event type="login" name="MBlogin" script="monsterBoost.lua"/>
+	<!-- Monster Boost System -->
+	<event type="login" name="MBLogin" event="script" value="monsterBoost.lua"/>
 	<event type="kill" name="MBKill" event="script" value="monsterBoost.lua"/>
 
 	<!-- RESET SYSTEM -->
-	<event type="login" name="RSLogin" script="reset_system/reset_system.lua"/>
-	<event type="advance" name="RSAdvance" script="reset_system/reset_system.lua"/>
+	<event type="login" name="RSLogin" event="script" value="resetSystem.lua"/>
+	<event type="advance" name="RSAdvance" event="script" value="resetSystem.lua"/>
 
 	<!-- custom protect house -->
-	<event type="moveitem" name="houseProtectTrash" event="script" value="houseProtectTrash.lua"/>
+	<event type="moveitem" name="HouseProtectTrash" event="script" value="houseProtectTrash.lua"/>
 </creaturescripts>

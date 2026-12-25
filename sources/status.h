@@ -1,22 +1,19 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Handles status queries for OTServList, monitoring tools,
+ * and external server information requests.
+ */
 
-#ifndef FS_STATUS_H_8B28B354D65B4C0483E37AD1CA316EB4
-#define FS_STATUS_H_8B28B354D65B4C0483E37AD1CA316EB4
+#ifndef OTX_STATUS_H
+#define OTX_STATUS_H
+
+#include <map>
+#include <mutex>
+#include <string>
 
 #include "networkmessage.h"
 #include "protocol.h"
@@ -24,15 +21,22 @@
 class ProtocolStatus final : public Protocol
 {
 	public:
-		// static protocol information
-		enum {server_sends_first = false};
-		enum {protocol_identifier = 0xFF};
-		enum {use_checksum = false};
-		static const char* protocol_name() {
-			return "status protocol";
-		}
+		enum
+		{
+			server_sends_first = false
+		};
+		enum
+		{
+			protocol_identifier = 0xFF
+		};
+		enum
+		{
+			use_checksum = false
+		};
 
-		explicit ProtocolStatus(Connection_ptr connection) : Protocol(connection) {}
+		static const char* protocol_name() { return "status protocol"; }
+
+		explicit ProtocolStatus(Connection_ptr protocolConnection) : Protocol(std::move(protocolConnection)) {}
 
 		void onRecvFirstMessage(NetworkMessage& msg) final;
 
@@ -43,6 +47,7 @@ class ProtocolStatus final : public Protocol
 
 	protected:
 		static std::map<uint32_t, int64_t> ipConnectMap;
+		static std::mutex ipMutex;
 };
 
-#endif
+#endif // OTX_STATUS_H

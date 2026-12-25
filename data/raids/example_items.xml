@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	This example spawns items.
+	- id: numeric item id from items.xml.
+	- subType: stack amount or subtype value supported by the item.
+	- pos: map position in x;y;z format.
+	- delay: milliseconds after the raid starts.
+-->
+
+<raid name="ExampleRaidItems" interval="2" margin="0" reftype="none" ref="no" enabled="no">
+	<!-- Spawn 200 units of a stackable item. -->
+	<itemspawn delay="10000" id="2148" subType="200" pos="100;100;7" />
+	<!-- Spawn one non-stackable item. -->
+	<itemspawn delay="15000" id="2464" pos="100;100;7" />
+</raid>

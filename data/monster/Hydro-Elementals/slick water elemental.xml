@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Slick Water Elemental" nameDescription="a slick water elemental" race="undead" experience="450" speed="280" manacost="0">
+<monster name="Slick Water Elemental" nameDescription="a slick water elemental" race="undead" experience="450" speed="345" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="550" max="550"/>
 	<look type="286" corpse="8965"/>
 	<targetchange interval="20000" chance="15"/>
+	<!-- Canary target-selection weights are not mapped. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -17,9 +18,12 @@
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="70"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-175"/>
 		<attack name="earth" interval="2000" chance="20" range="7" target="1" min="0" max="-130">
 			<attribute key="shootEffect" value="earth"/>
 		</attack>
@@ -35,6 +39,7 @@
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary resistance/immunity semantics require verification; existing elements and immunities retained. -->
 	<elements>
 		<element physicalPercent="40"/>
 	</elements>
@@ -43,8 +48,8 @@
 		<immunity drown="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="Blubb"/>
-		<voice sentence="Splipsh Splash"/>
+		<voice sentence="BLUUUUB" yell="1"/>
+		<voice sentence="SPLISH SPLASH" yell="1"/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="70" chance="22500"/><!-- gold coin -->

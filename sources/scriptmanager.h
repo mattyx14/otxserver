@@ -1,36 +1,42 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ScriptManager: Handles loading of system scripts, XML-based mods, Lua libraries,
+ * and event-driven gameplay extensions.
+ */
 
-#ifndef __SCRIPTMANAGER__
-#define __SCRIPTMANAGER__
+#ifndef OTX_SCRIPTMANAGER_H
+#define OTX_SCRIPTMANAGER_H
+
 #include "otsystem.h"
+#include <map>
+#include <string>
 
+// Mod metadata block
 struct ModBlock
 {
-	std::string name, description, author, version, contact, file;
-	bool enabled;
+	std::string name;
+	std::string description;
+	std::string author;
+	std::string version;
+	std::string contact;
+	std::string file;
+	bool enabled = true;
 };
-typedef std::map<std::string, ModBlock> ModMap;
 
+using ModMap = std::map<std::string, ModBlock>;
+
+// Lua library block
 struct LibBlock
 {
-	std::string first, second;
+	std::string first;  // file where the lib was declared
+	std::string second; // lib content
 };
-typedef std::map<std::string, LibBlock> LibMap;
+
+using LibMap = std::map<std::string, LibBlock>;
 
 class ScriptManager
 {
@@ -42,27 +48,31 @@ class ScriptManager
 		}
 
 		ScriptManager();
-		virtual ~ScriptManager() {clearMods();}
+		~ScriptManager() { clearMods(); }
 
 		bool loadSystem();
-		bool loadMods();
+		bool loadMods(bool verbose = false);
+		bool reloadLibs();
 
 		void clearMods();
-		bool reloadMods();
+		bool reloadMods(bool verbose = false);
 
-		inline LibMap::iterator getFirstLib() {return libMap.begin();}
-		inline LibMap::iterator getLastLib() {return libMap.end();}
+		// Iterators (C++14 inline, noexcept)
+		inline auto getFirstLib() noexcept { return libMap.begin(); }
+		inline auto getLastLib() noexcept { return libMap.end(); }
 
-		inline ModMap::iterator getFirstMod() {return modMap.begin();}
-		inline ModMap::iterator getLastMod() {return modMap.end();}
+		inline auto getFirstMod() noexcept { return modMap.begin(); }
+		inline auto getLastMod() noexcept { return modMap.end(); }
+		bool isModEnabled(const std::string& name) const;
 
 	protected:
 		bool loadFromXml(const std::string& file, bool& enabled);
 
 	private:
-		bool modsLoaded;
+		bool modsLoaded = false;
 
 		LibMap libMap;
 		ModMap modMap;
 };
-#endif
+
+#endif // OTX_SCRIPTMANAGER_H

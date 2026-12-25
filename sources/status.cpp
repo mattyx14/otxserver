@@ -1,42 +1,34 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Handles status queries for OTServList, monitoring tools,
+ * and external server information requests.
+ */
+
 #include "otpch.h"
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
 
 #include "status.h"
 #include "const.h"
 #include "tools.h"
-
 #include "connection.h"
 #include "networkmessage.h"
 #include "outputmessage.h"
-
 #include "configmanager.h"
 #include "game.h"
-
 
 extern ConfigManager g_config;
 extern Game g_game;
 
 std::map<uint32_t, int64_t> ProtocolStatus::ipConnectMap;
+std::mutex ProtocolStatus::ipMutex;
+
 const uint64_t ProtocolStatus::start = OTSYS_TIME();
 
-enum RequestedInfo_t : uint16_t {
+enum RequestedInfo_t : uint16_t
+{
 	REQUEST_BASIC_SERVER_INFO = 1 << 0,
 	REQUEST_OWNER_SERVER_INFO = 1 << 1,
 	REQUEST_MISC_SERVER_INFO = 1 << 2,
@@ -49,26 +41,43 @@ enum RequestedInfo_t : uint16_t {
 
 void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 {
-	uint32_t ip = getIP();
-	if (ip != 0x0100007F) {
-		std::map<uint32_t, int64_t>::const_iterator it = ipConnectMap.find(ip);
-		if (it != ipConnectMap.end() && (OTSYS_TIME() < (it->second + g_config.getNumber(ConfigManager::STATUSQUERY_TIMEOUT)))) {
-			disconnect();
-			return;
+	const uint32_t ip = getIP();
+
+	{
+		std::lock_guard<std::mutex> lock(ipMutex);
+
+		auto it = ipConnectMap.find(ip);
+		if (ip != 0x0100007F && it != ipConnectMap.end())
+		{
+			if (OTSYS_TIME() < (it->second + g_config.getNumber(ConfigManager::STATUSQUERY_TIMEOUT)))
+			{
+				disconnect();
+				return;
+			}
 		}
+
+		ipConnectMap[ip] = OTSYS_TIME();
 	}
 
-	ipConnectMap[ip] = OTSYS_TIME();
+	const uint8_t type = msg.get<uint8_t>();
 
-	uint8_t type = msg.get<char>();
-	switch(type)
+	switch (type)
 	{
 		case 0xFF:
 		{
-			if(msg.getString(4) == "info")
+			if (!msg.canReadPublic(4))
 			{
-				g_dispatcher.addTask(createTask(std::bind(&ProtocolStatus::sendStatusString,
-                                      std::static_pointer_cast<ProtocolStatus>(shared_from_this()))));
+				disconnect();
+				return;
+			}
+
+			if (msg.getString(4) == "info")
+			{
+				auto sendStatus = [self = std::static_pointer_cast<ProtocolStatus>(shared_from_this())]()
+				{
+					self->sendStatusString();
+				};
+				g_dispatcher.addTask(createTask(std::move(sendStatus)));
 				return;
 			}
 
@@ -77,13 +86,25 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 
 		case 0x01:
 		{
-			uint32_t requestedInfo = msg.get<uint16_t>(); // only a byte is necessary, though we could add new infos here
-			std::string characterName;
-			if (requestedInfo & REQUEST_PLAYER_STATUS_INFO)
-				characterName = msg.getString();
+			if (!msg.canReadPublic(2))
+			{
+				disconnect();
+				return;
+			}
 
-			g_dispatcher.addTask(createTask(std::bind(&ProtocolStatus::sendInfo, std::dynamic_pointer_cast<ProtocolStatus>(shared_from_this()),
-				requestedInfo, characterName)));
+			const uint16_t requestedInfo = msg.get<uint16_t>();
+			std::string characterName;
+
+			if (requestedInfo & REQUEST_PLAYER_STATUS_INFO)
+			{
+				characterName = msg.getString();
+			}
+
+			auto sendStatus = [self = std::dynamic_pointer_cast<ProtocolStatus>(shared_from_this()), requestedInfo, characterName]()
+			{
+				self->sendInfo(requestedInfo, characterName);
+			};
+			g_dispatcher.addTask(createTask(std::move(sendStatus)));
 			return;
 		}
 
@@ -97,123 +118,128 @@ void ProtocolStatus::onRecvFirstMessage(NetworkMessage& msg)
 void ProtocolStatus::sendStatusString()
 {
 	auto output = OutputMessagePool::getOutputMessage();
-
 	setRawMessages(true);
 
-	xmlDocPtr doc = xmlNewDoc((const xmlChar*)"1.0");
-	doc->children = xmlNewDocNode(doc, NULL, (const xmlChar*)"tsqp", NULL);
-	xmlNodePtr root = doc->children;
+	using namespace pugi;
 
-	char buffer[90];
-	xmlSetProp(root, (const xmlChar*)"version", (const xmlChar*)"1.0");
+	xml_document doc;
+	xml_node root = doc.append_child("tsqp");
 
-	xmlNodePtr p = xmlNewNode(NULL,(const xmlChar*)"serverinfo");
-	sprintf(buffer, "%u", (uint32_t)((OTSYS_TIME() - ProtocolStatus::start) / 1000));
-	xmlSetProp(p, (const xmlChar*)"uptime", (const xmlChar*)buffer);
-	xmlSetProp(p, (const xmlChar*)"ip", (const xmlChar*)g_config.getString(ConfigManager::IP).c_str());
-	xmlSetProp(p, (const xmlChar*)"servername", (const xmlChar*)g_config.getString(ConfigManager::SERVER_NAME).c_str());
-	sprintf(buffer, "%d", (int32_t)g_config.getNumber(ConfigManager::LOGIN_PORT));
-	xmlSetProp(p, (const xmlChar*)"port", (const xmlChar*)buffer);
-	xmlSetProp(p, (const xmlChar*)"location", (const xmlChar*)g_config.getString(ConfigManager::LOCATION).c_str());
-	xmlSetProp(p, (const xmlChar*)"url", (const xmlChar*)g_config.getString(ConfigManager::URL).c_str());
-	xmlSetProp(p, (const xmlChar*)"server", (const xmlChar*)SOFTWARE_NAME);
-	xmlSetProp(p, (const xmlChar*)"version", (const xmlChar*)SOFTWARE_VERSION);
-	xmlSetProp(p, (const xmlChar*)"client", (const xmlChar*)CLIENT_VERSION_STRING);
-	xmlAddChild(root, p);
+	char buffer[128];
 
-	p = xmlNewNode(NULL,(const xmlChar*)"owner");
-	xmlSetProp(p, (const xmlChar*)"name", (const xmlChar*)g_config.getString(ConfigManager::OWNER_NAME).c_str());
-	xmlSetProp(p, (const xmlChar*)"email", (const xmlChar*)g_config.getString(ConfigManager::OWNER_EMAIL).c_str());
-	xmlAddChild(root, p);
+	root.append_attribute("version") = "1.0";
 
-	p = xmlNewNode(NULL,(const xmlChar*)"players");
+	xml_node p = root.append_child("serverinfo");
 
-	// This get function in game.cpp with limit = 4 to otservlist. Xinn can check here https://github.com/FeTads/otxserver/blob/a9bef7ac0fe7584a924a7426aae0f44ec372fe12/sources/game.cpp#L7081
-	//sprintf(buffer, "%d", g_game.getPlayersWithMcLimit());
-	std::map<uint32_t, uint32_t> mcLimit4;
-	std::vector<uint32_t> uniqueIp;
-	uint32_t count = 0;
+	snprintf(buffer, sizeof(buffer), "%u", static_cast<uint32_t>((OTSYS_TIME() - ProtocolStatus::start) / 1000));
+	p.append_attribute("uptime") = buffer;
+
+	p.append_attribute("ip") = g_config.getString(ConfigManager::IP).c_str();
+	p.append_attribute("servername") = g_config.getString(ConfigManager::SERVER_NAME).c_str();
+
+	snprintf(buffer, sizeof(buffer), "%d", static_cast<int32_t>(g_config.getNumber(ConfigManager::LOGIN_PORT)));
+	p.append_attribute("port") = buffer;
+
+	p.append_attribute("location") = g_config.getString(ConfigManager::LOCATION).c_str();
+	p.append_attribute("url") = g_config.getString(ConfigManager::URL).c_str();
+	p.append_attribute("server") = SOFTWARE_NAME;
+	p.append_attribute("version") = SOFTWARE_VERSION;
+	p.append_attribute("client") = CLIENT_VERSION_STRING;
+
+	// owner
+	p = root.append_child("owner");
+	p.append_attribute("name") = g_config.getString(ConfigManager::OWNER_NAME).c_str();
+	p.append_attribute("email") = g_config.getString(ConfigManager::OWNER_EMAIL).c_str();
+
+	// players
+	p = root.append_child("players");
+
+	uint32_t online = 0;
 	uint32_t uniqueOnline = 0;
-	for (const auto& player : Player::autoList)
+
+	std::unordered_map<uint32_t, uint32_t> mcLimit;
+	std::unordered_set<uint32_t> uniqueIps;
+
+	for (const auto& it : Player::autoList)
 	{
-		if (!player.second->isRemoved() && player.second->getIdleTime() < 900000 && player.second->getIP() != 0)
+		Player* player = it.second;
+		if (!player || player->isRemoved() || player->getIdleTime() >= 900000)
 		{
-			uint32_t ip = player.second->getIP();
-			auto it = mcLimit4.find(ip);
-			if (it == mcLimit4.end())
-			{
-				mcLimit4[ip] = 1;
-				count++;
-			}
-			// only 4 mc per IP
-			else if (it->second < 4)
-			{
-				it->second++;
-				count++;
-			}
-			// unique IP
-			if (std::find(uniqueIp.begin(), uniqueIp.end(), ip) == uniqueIp.end())
-			{
-				uniqueIp.push_back(ip);
-				++uniqueOnline;
-			}
+			continue;
+		}
+
+		const uint32_t ip = player->getIP();
+		if (ip == 0)
+		{
+			continue;
+		}
+
+		auto mcIt = mcLimit.find(ip);
+		if (mcIt == mcLimit.end())
+		{
+			mcLimit[ip] = 1;
+			online++;
+		}
+		else if (mcIt->second < 4)
+		{
+			mcIt->second++;
+			online++;
+		}
+
+		if (uniqueIps.insert(ip).second)
+		{
+			uniqueOnline++;
 		}
 	}
 
-	sprintf(buffer, "%d", count);
-	xmlSetProp(p, (const xmlChar*)"online", (const xmlChar*)buffer);
+	snprintf(buffer, sizeof(buffer), "%u", online);
+	p.append_attribute("online") = buffer;
 
-	sprintf(buffer, "%d", uniqueOnline);
-	xmlSetProp(p, (const xmlChar*)"unique", (const xmlChar*)buffer);
+	snprintf(buffer, sizeof(buffer), "%u", uniqueOnline);
+	p.append_attribute("unique") = buffer;
 
-	sprintf(buffer, "%d", (int32_t)g_config.getNumber(ConfigManager::MAX_PLAYERS));
-	xmlSetProp(p, (const xmlChar*)"max", (const xmlChar*)buffer);
+	snprintf(buffer, sizeof(buffer), "%u", static_cast<uint32_t>(g_config.getNumber(ConfigManager::MAX_PLAYERS)));
+	p.append_attribute("max") = buffer;
 
-	sprintf(buffer, "%d", g_game.getPlayersRecord());
-	xmlSetProp(p, (const xmlChar*)"peak", (const xmlChar*)buffer);
+	snprintf(buffer, sizeof(buffer), "%u", g_game.getPlayersRecord());
+	p.append_attribute("peak") = buffer;
 
-	// this get function in game.cpp with limit = 1 by IP (Unique Players) to otservlist. Xinn can check here https://github.com/FeTads/otxserver/blob/a9bef7ac0fe7584a924a7426aae0f44ec372fe12/sources/game.cpp#L7108
-	//sprintf(buffer, "%d", g_game.getUniquePlayersOnline());
+	// monsters
+	p = root.append_child("monsters");
+	snprintf(buffer, sizeof(buffer), "%u", g_game.getMonstersOnline());
+	p.append_attribute("total") = buffer;
 
-	xmlAddChild(root, p);
+	// npcs
+	p = root.append_child("npcs");
+	snprintf(buffer, sizeof(buffer), "%u", g_game.getNpcsOnline());
+	p.append_attribute("total") = buffer;
 
-	p = xmlNewNode(NULL,(const xmlChar*)"monsters");
-	sprintf(buffer, "%d", g_game.getMonstersOnline());
-	xmlSetProp(p, (const xmlChar*)"total", (const xmlChar*)buffer);
-	xmlAddChild(root, p);
-
-	p = xmlNewNode(NULL,(const xmlChar*)"npcs");
-	sprintf(buffer, "%d", g_game.getNpcsOnline());
-	xmlSetProp(p, (const xmlChar*)"total", (const xmlChar*)buffer);
-	xmlAddChild(root, p);
-
-	p = xmlNewNode(NULL,(const xmlChar*)"map");
-	xmlSetProp(p, (const xmlChar*)"name", (const xmlChar*)g_config.getString(ConfigManager::MAP_NAME).c_str());
-	xmlSetProp(p, (const xmlChar*)"author", (const xmlChar*)g_config.getString(ConfigManager::MAP_AUTHOR).c_str());
+	// map
+	p = root.append_child("map");
+	p.append_attribute("name") = g_config.getString(ConfigManager::MAP_NAME).c_str();
+	p.append_attribute("author") = g_config.getString(ConfigManager::MAP_AUTHOR).c_str();
 
 	uint32_t mapWidth, mapHeight;
 	g_game.getMapDimensions(mapWidth, mapHeight);
-	sprintf(buffer, "%u", mapWidth);
-	xmlSetProp(p, (const xmlChar*)"width", (const xmlChar*)buffer);
-	sprintf(buffer, "%u", mapHeight);
 
-	xmlSetProp(p, (const xmlChar*)"height", (const xmlChar*)buffer);
-	xmlAddChild(root, p);
+	snprintf(buffer, sizeof(buffer), "%u", mapWidth);
+	p.append_attribute("width") = buffer;
 
-	xmlNewTextChild(root, NULL, (const xmlChar*)"motd", (const xmlChar*)g_config.getString(ConfigManager::MOTD).c_str());
+	snprintf(buffer, sizeof(buffer), "%u", mapHeight);
+	p.append_attribute("height") = buffer;
 
-	xmlChar* s = NULL;
-	int32_t len = 0;
-	xmlDocDumpMemory(doc, (xmlChar**)&s, &len);
+	// motd
+	root.append_child("motd").text() = g_config.getString(ConfigManager::MOTD).c_str();
 
-	std::string xml;
-	if(s)
-		xml = std::string((char*)s, len);
+	std::stringstream ss;
+	doc.save(ss);
 
-	xmlFree(s);
-	xmlFreeDoc(doc);
+	std::string outputStr = ss.str();
+	if (outputStr.size() < NetworkMessage::MAX_BODY_LENGTH)
+	{
+		output->addString(outputStr);
+	}
 
-	output->addBytes(xml.c_str(), xml.size());
 	send(output);
 	disconnect();
 }
@@ -222,84 +248,96 @@ void ProtocolStatus::sendInfo(uint16_t requestedInfo, const std::string& charact
 {
 	auto output = OutputMessagePool::getOutputMessage();
 
-	if(requestedInfo & REQUEST_BASIC_SERVER_INFO)
+	if (requestedInfo & REQUEST_BASIC_SERVER_INFO)
 	{
 		output->addByte(0x10);
-		output->addString(g_config.getString(ConfigManager::SERVER_NAME).c_str());
-		output->addString(g_config.getString(ConfigManager::IP).c_str());
+		output->addString(g_config.getString(ConfigManager::SERVER_NAME));
+		output->addString(g_config.getString(ConfigManager::IP));
 
-		char buffer[10];
-		sprintf(buffer, "%d", (int32_t)g_config.getNumber(ConfigManager::LOGIN_PORT));
+		char buffer[16];
+		snprintf(buffer, sizeof(buffer), "%d", static_cast<int32_t>(g_config.getNumber(ConfigManager::LOGIN_PORT)));
 		output->addString(buffer);
 	}
 
 	if (requestedInfo & REQUEST_OWNER_SERVER_INFO)
 	{
 		output->addByte(0x11);
-		output->addString(g_config.getString(ConfigManager::OWNER_NAME).c_str());
-		output->addString(g_config.getString(ConfigManager::OWNER_EMAIL).c_str());
+		output->addString(g_config.getString(ConfigManager::OWNER_NAME));
+		output->addString(g_config.getString(ConfigManager::OWNER_EMAIL));
 	}
 
-	if(requestedInfo & REQUEST_MISC_SERVER_INFO)
+	if (requestedInfo & REQUEST_MISC_SERVER_INFO)
 	{
 		output->addByte(0x12);
-		output->addString(g_config.getString(ConfigManager::MOTD).c_str());
-		output->addString(g_config.getString(ConfigManager::LOCATION).c_str());
-		output->addString(g_config.getString(ConfigManager::URL).c_str());
+		output->addString(g_config.getString(ConfigManager::MOTD));
+		output->addString(g_config.getString(ConfigManager::LOCATION));
+		output->addString(g_config.getString(ConfigManager::URL));
 
 		output->add<uint64_t>((OTSYS_TIME() - ProtocolStatus::start) / 1000);
 	}
 
-	if(requestedInfo & REQUEST_PLAYERS_INFO)
+	if (requestedInfo & REQUEST_PLAYERS_INFO)
 	{
 		output->addByte(0x20);
 		output->add<uint32_t>(g_game.getPlayersOnline());
-		output->add<uint32_t>((uint32_t)g_config.getNumber(ConfigManager::MAX_PLAYERS));
+		output->add<uint32_t>(static_cast<uint32_t>(g_config.getNumber(ConfigManager::MAX_PLAYERS)));
 		output->add<uint32_t>(g_game.getPlayersRecord());
 	}
 
-	if(requestedInfo & REQUEST_MAP_INFO)
+	if (requestedInfo & REQUEST_MAP_INFO)
 	{
 		output->addByte(0x30);
-		output->addString(g_config.getString(ConfigManager::MAP_NAME).c_str());
-		output->addString(g_config.getString(ConfigManager::MAP_AUTHOR).c_str());
+		output->addString(g_config.getString(ConfigManager::MAP_NAME));
+		output->addString(g_config.getString(ConfigManager::MAP_AUTHOR));
 
 		uint32_t mapWidth, mapHeight;
 		g_game.getMapDimensions(mapWidth, mapHeight);
+
 		output->add<uint16_t>(mapWidth);
 		output->add<uint16_t>(mapHeight);
 	}
 
-	if(requestedInfo & REQUEST_EXT_PLAYERS_INFO)
+	if (requestedInfo & REQUEST_EXT_PLAYERS_INFO)
 	{
 		output->addByte(0x21);
-		std::list<std::pair<std::string, uint32_t> > players;
-		for(AutoList<Player>::iterator it = Player::autoList.begin(); it != Player::autoList.end(); ++it)
+
+		std::vector<std::pair<std::string, uint32_t>> players;
+		players.reserve(Player::autoList.size());
+
+		for (const auto& it : Player::autoList)
 		{
-			if(!it->second->isRemoved() && !it->second->isGhost())
-				players.push_back(std::make_pair(it->second->getName(), it->second->getLevel()));
+			Player* p = it.second;
+			if (p && !p->isRemoved() && !p->isGhost())
+			{
+				players.emplace_back(p->getName(), p->getLevel());
+			}
 		}
 
 		output->add<uint32_t>(players.size());
-		for(std::list<std::pair<std::string, uint32_t> >::iterator it = players.begin(); it != players.end(); ++it)
+
+		for (const auto& entry : players)
 		{
-			output->addString(it->first);
-			output->add<uint32_t>(it->second);
+			output->addString(entry.first);
+			output->add<uint32_t>(entry.second);
 		}
 	}
 
-	if(requestedInfo & REQUEST_PLAYER_STATUS_INFO)
+	if (requestedInfo & REQUEST_PLAYER_STATUS_INFO)
 	{
 		output->addByte(0x22);
 
-		Player* p = NULL;
-		if(g_game.getPlayerByNameWildcard(characterName, p) == RET_NOERROR && !p->isGhost())
+		Player* p = nullptr;
+		if (g_game.getPlayerByNameWildcard(characterName, p) == RET_NOERROR && p && !p->isGhost())
+		{
 			output->addByte(0x01);
+		}
 		else
+		{
 			output->addByte(0x00);
+		}
 	}
 
-	if(requestedInfo & REQUEST_SERVER_SOFTWARE_INFO)
+	if (requestedInfo & REQUEST_SERVER_SOFTWARE_INFO)
 	{
 		output->addByte(0x23);
 		output->addString(SOFTWARE_NAME);

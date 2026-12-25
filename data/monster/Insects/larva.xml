@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Larva" nameDescription="a larva" race="venom" experience="44" speed="135" manacost="355">
+<monster name="Larva" nameDescription="a larva" race="venom" experience="44" speed="159" manacost="355"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
 	<health now="70" max="70"/>
 	<look type="82" corpse="6023"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="5000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,14 +13,18 @@
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="25" attack="20" poison="15"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-35" poison="15" tick="4000"/>
 	</attacks>
-	<defenses armor="5" defense="11"/>
+	<defenses armor="5" defense="10"/>
+	<!-- Canary resistance and immunity mapping pending; retaining OTX elements and immunities. -->
 	<elements>
 		<element energyPercent="10"/>
 		<element firePercent="-10"/>
@@ -31,7 +35,7 @@
 		<immunity paralyze="1"/>
 	</immunities>
 	<loot>
-		<item id="2148" countmax="15" chance="50000"/><!-- gold coin -->
-		<item id="2666" chance="16666"/><!-- meat -->
+		<item id="2148" countmax="15" chance="63000"/><!-- gold coin -->
+		<item id="2666" chance="14666"/><!-- meat -->
 	</loot>
 </monster>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-promotion-player" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Promotion system -->
+	<config name="promotion-player-config"><![CDATA[
+		cost = 20000 -- gold cost
+		minLevel = 20 -- minimum level required
+		needPremium = "yes" -- premium requirement
+		maxPromotionLevel = 1 -- maximum promotion level allowed
+	]]></config>
+
+	<!-- TALKACTION: !promotion -->
+	<talkaction words="!promotion" event="script"><![CDATA[
+		domodlib('promotion-player-config')
+
+		local config = {
+			cost = cost,
+			minLevel = minLevel,
+			needPremium = getBooleanFromString(needPremium),
+			maxPromotionLevel = maxPromotionLevel,
+			exhaust = 5,
+			storage = SYSTEM_STORAGE.PROMOTION_COOLDOWN
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			local vocation = getVocationInfo(getPlayerVocation(cid))
+			if not vocation or vocation.promotedVocation < 1 then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "Your vocation cannot be promoted.")
+				return true
+			end
+
+			if config.needPremium and not isPremium(cid) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "Premium account required.")
+				return true
+			end
+
+			local currentPromotion = getPlayerPromotionLevel(cid)
+			if currentPromotion >= config.maxPromotionLevel then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "You are already promoted.")
+				return true
+			end
+
+			if getPlayerLevel(cid) < config.minLevel then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"You need level " .. config.minLevel .. " to be promoted.")
+				return true
+			end
+
+			if not doPlayerRemoveMoney(cid, config.cost, true, true) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"Not enough money. Promotion costs " .. config.cost .. " gold.")
+				return true
+			end
+
+			setPlayerPromotionLevel(cid, currentPromotion + 1)
+
+			local vocationName = getVocationInfo(getPlayerVocation(cid)).name
+			doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+				"You have been promoted to " .. vocationName .. ".")
+			doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_GREEN)
+
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

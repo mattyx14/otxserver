@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-animated-smiles" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Animated smiles -->
+	<config name="animated-smiles-config"><![CDATA[
+		exhaust = 1
+		storage = SYSTEM_STORAGE.SMILES_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: emoticons -->
+	<talkaction words="xd, xD, XD, :d, ;d, =d, xp, :p, ;p, =p, :P, ;P, =P, :o, :O, ;o, ;O, :s, ;s, :/, ;/, :*, ;*, =*, :), ;), =), :(, ;(, =(, :[, ;[, :], ;], :@, ;@, ^^, ^.^, -.-, u_u, n_n, owo, uwu, :c, ;c, T_T, ;-;" 
+				separator="," logged="no" hidden="yes" case-sensitive="no" event="script"><![CDATA[
+		domodlib('animated-smiles-config')
+
+		local config = {
+			exhaustion = exhaust,
+			storage = storage
+		}
+
+		local effects = {
+			love = {":*", ";*", "=*"},
+			surprise = {":o", ";o"},
+			angry = {":@", ";@"},
+			happy = {":)", ";)", "=)", ":d", "=d", ";d", ":]", ";]"},
+			sad = {":(", ";(", "=(", ":[", ";[", ":c", ";c", "t_t", ";-;"},
+			laugh = {"xd"},
+			confused = {":/", ";/", ":s", ";s"},
+			picardia = {":p", ";p", "=p", "xp"},
+			other = {"^^", "^.^", "-.-", "u_u", "n_n", "owo", "uwu"}
+		}
+
+		local effectMap = {
+			love = CONST_ME_HEARTS,
+			surprise = CONST_ME_STUN,
+			angry = CONST_ME_FIREAREA,
+			happy = CONST_ME_MAGIC_GREEN,
+			sad = CONST_ME_POFF,
+			laugh = CONST_ME_SOUND_YELLOW,
+			confused = CONST_ME_POFF,
+			picardia = CONST_ME_MAGIC_RED,
+			other = CONST_ME_POFF
+		}
+
+		function onSay(cid, words, param, channel)
+			if channel ~= CHANNEL_DEFAULT then
+				return false
+			end
+
+			if exhaustion.check(cid, config.storage) then
+				return true
+			end
+
+			local pos = getCreaturePosition(cid)
+
+			for category, list in pairs(effects) do
+				if isInArray(list, words:lower()) then
+					doSendMagicEffect(pos, effectMap[category])
+					break
+				end
+			end
+
+			exhaustion.set(cid, config.storage, config.exhaustion)
+			doCreatureSay(cid, words, TALKTYPE_ORANGE_1)
+			return true
+		end
+	]]></talkaction>
+</mod>

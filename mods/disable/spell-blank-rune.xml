@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="spell-blank-rune" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONJURE: adori blank -->
+	<description><![CDATA[
+		Creates the spell "adori blank", which conjures a blank rune.
+	]]></description>
+
+	<conjure name="Blank Rune"
+			 words="adori blank"
+			 mana="50"
+			 soul="1"
+			 conjureId="2260"
+			 conjureCount="1"
+			 exhaustion="2000"
+			 icon="23"
+			 needlearn="0"
+			 event="function"
+			 value="conjureRune">
+		<vocation id="1;2;3;5;6;7"/>
+	</conjure>
+</mod>

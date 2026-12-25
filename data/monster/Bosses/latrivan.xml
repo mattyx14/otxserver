@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Latrivan" nameDescription="a latrivan" race="fire" experience="10000" speed="340" manacost="0">
-	<health now="40000" max="40000"/>
+<monster name="Latrivan" nameDescription="a latrivan" race="fire" experience="10000" speed="455" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #5 name="combat" type="COMBAT_FIREDAMAGE" -->
+	<health now="25000" max="25000"/>
 	<look type="12" head="120" body="128" legs="121" feet="111" corpse="6068"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="80" defense="20"/>
@@ -16,11 +16,26 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="85"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="120" attack="135"/>
-		<attack name="fire" interval="1000" chance="10" length="7" spread="0" min="-50" max="-850">
+		<attack name="melee" interval="2000" min="0" max="-1"/>
+		<attack name="fire" interval="2000" chance="10" length="8" spread="3" min="0" max="-850">
+			<attribute key="areaEffect" value="firearea"/>
+		</attack>
+		<attack name="fire" interval="1000" chance="10" length="7" spread="3" min="-50" max="-250">
 			<attribute key="areaEffect" value="explosion"/>
+		</attack>
+		<attack name="death" interval="2000" chance="10" range="4" radius="1" target="0" min="0" max="-600">
+			<attribute key="shootEffect" value="death"/>
+			<attribute key="areaEffect" value="mortarea"/>
+		</attack>
+		<attack name="fire" interval="2000" chance="15" range="7" radius="4" target="0" min="-60" max="-200">
+			<attribute key="shootEffect" value="fire"/>
+			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 	</attacks>
 	<defenses armor="35" defense="45"/>
@@ -33,7 +48,10 @@
 		<immunity fire="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="I might reward you for killing my brother ~ with a swift dead!" yell="1"/>
+		<voice sentence="I might reward you for killing my brother ~ with a swift death!" yell="1"/>
+		<voice sentence="Colateral damage is so fun!"/>
+		<voice sentence="Golgordan you fool!"/>
+		<voice sentence="We are the brothers of fear!"/>
 	</voices>
 	<loot>
 		<item id="2148" countmax="100" chance="100000"/><!-- gold coin -->
@@ -46,5 +64,16 @@
 		<item id="2151" countmax="13" chance="6500"/><!-- talon -->
 		<item id="2470" chance="6555"/><!-- golden legs -->
 		<item id="2432" chance="8200"/><!-- fire axe -->
+		<item id="7591" chance="55000"/><!-- great health potion -->
+		<item id="6500" chance="10000"/><!-- demonic essence -->
+		<item id="9971" chance="10000"/><!-- gold ingot -->
+		<item id="2158" chance="5000"/><!-- blue gem -->
+		<item id="2155" chance="5000"/><!-- green gem -->
+		<item id="2149" countmax="10" chance="20000"/><!-- small emerald -->
+		<item id="2146" countmax="10" chance="15000"/><!-- small sapphire -->
+		<item id="2143" countmax="13" chance="15000"/><!-- white pearl -->
+		<item id="2150" countmax="12" chance="15000"/><!-- small amethyst -->
+		<item id="6300" chance="25000"/><!-- death ring -->
 	</loot>
+	<!-- Canary pending: loot: ID 3031, ID 3275, ID 3098, ID 3027, ID 3284, ID 3046, ID 3054, ID 3420, ID 3051, ID 3281, ID 3063, ID 3364, ID 3356, ID 3320, ID 3048, ID 3290, ID 3066, ID 3049, ID 3081; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

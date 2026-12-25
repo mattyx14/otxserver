@@ -1,0 +1,90 @@
+name: CMake builds
+
+on:
+  push:
+    branches:
+      - otxserv2
+  pull_request:
+    branches:
+      - otxserv2
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows CMake Release
+    runs-on: windows-2025-vs2026
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Configure with CMake
+        run: cmake --preset windows
+
+      - name: Build with CMake
+        run: cmake --build --preset windows-release --clean-first --parallel 2
+
+      - name: Verify Windows binary
+        shell: pwsh
+        run: |
+          $binary = Join-Path $env:GITHUB_WORKSPACE 'theotxserver-cmake.exe'
+          if (-not (Test-Path $binary)) {
+            throw "Windows binary was not generated: $binary"
+          }
+          Get-Item $binary | Select-Object FullName, Length, LastWriteTime
+
+      - name: Upload Windows binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: theotxserver-windows-x64
+          path: theotxserver-cmake.exe
+          if-no-files-found: error
+
+  linux:
+    name: Linux CMake Release
+    runs-on: ubuntu-26.04
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            pkg-config \
+            lua5.5 \
+            liblua5.5-dev \
+            libpugixml-dev \
+            default-libmysqlclient-dev \
+            libgmp-dev
+
+      - name: Configure with CMake
+        run: cmake --preset linux
+
+      - name: Build with CMake
+        run: cmake --build --preset linux-release --clean-first --parallel 2
+
+      - name: Verify Linux binary
+        run: |
+          test -x ./theotxserver
+          file ./theotxserver
+          stat -c '%n %s bytes %y' ./theotxserver
+
+      - name: Upload Linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: theotxserver-linux-x64
+          path: theotxserver
+          if-no-files-found: error

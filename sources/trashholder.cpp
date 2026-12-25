@@ -1,19 +1,13 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * TrashHolder: Special cylinder that destroys items or applies effects
+ * when items or creatures interact with swimming pools or trash tiles.
+ */
+
 #include "otpch.h"
 #include "trashholder.h"
 
@@ -23,37 +17,52 @@
 
 extern Game g_game;
 
-void TrashHolder::__addThing(Creature* actor, int32_t, Thing* thing)
+void TrashHolder::__addThing(Creature* actor, int32_t /* index */, Thing* thing)
 {
-	if(Item* item = thing->getItem())
+	Tile* tile = getTile();
+
+	if (!tile)
+		return;
+
+	if (Item* item = thing->getItem())
 	{
-		if(item == this || !item->isMovable())
+		if (item == this || !item->isMovable())
 			return;
 
-		if(g_game.isSwimmingPool(this, getTile(), true))
+		if (g_game.isSwimmingPool(this, tile, true))
 		{
-			if(item->getID() == ITEM_WATERBALL_SPLASH)
-				return;
-
-			if(item->getID() == ITEM_WATERBALL)
+			switch (item->getID())
 			{
-				g_game.transformItem(item, ITEM_WATERBALL_SPLASH);
-				return;
+				case ITEM_WATERBALL_SPLASH:
+					return;
+
+				case ITEM_WATERBALL:
+					g_game.transformItem(item, ITEM_WATERBALL_SPLASH);
+					return;
 			}
 		}
 
 		g_game.internalRemoveItem(actor, item);
-		if(effect != MAGIC_EFFECT_NONE)
+
+		if (effect != MAGIC_EFFECT_NONE)
 			g_game.addMagicEffect(getPosition(), effect);
 	}
-	else if(g_game.isSwimmingPool(this, getTile(), false) && thing->getCreature())
+	else
 	{
-		Player* player = thing->getCreature()->getPlayer();
-		if(player && player->getPosition() == player->getLastPosition())
+		Creature* creature = thing->getCreature();
+
+		if (!creature)
+			return;
+
+		if (g_game.isSwimmingPool(this, tile, false))
 		{
-			//player has just logged in a swimming pool
-			static Outfit_t outfit(SWIMMING_OUTFIT);
-			Spell::CreateIllusion(player, outfit, -1);
+			Player* player = creature->getPlayer();
+
+			if (player && player->getPosition() == player->getLastPosition())
+			{
+				Outfit_t outfit(SWIMMING_OUTFIT);
+				Spell::CreateIllusion(player, outfit, -1);
+			}
 		}
 	}
 }

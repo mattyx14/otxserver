@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Giant Spider" nameDescription="a giant spider" race="venom" experience="900" speed="280" manacost="0">
+<monster name="Giant Spider" nameDescription="a giant spider" race="venom" experience="900" speed="301" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="poisonfield"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; defenses #1 name="speed" -->
 	<health now="1300" max="1300"/>
 	<look type="38" corpse="5977"/>
-	<targetchange interval="5000" chance="8"/>
+	<!-- Canary target weights nearest=70, health=20, random=10, mitigation=1.04 and isBlockable=false are not mapped; OTX immunities and summons retained. -->
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -14,16 +15,23 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="70"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="50" attack="100"/>
-		<attack name="poisonfield" interval="1000" chance="17" range="7" radius="1" target="1">
+		<attack name="melee" interval="2000" min="0" max="-300" poison="160" tick="4000"/>
+		<attack name="poisonfield" interval="2000" chance="10" range="7" radius="1" target="1">
+			<attribute key="shootEffect" value="poison"/>
+		</attack>
+		<attack name="poison" interval="2000" chance="10" range="7" radius="1" target="1" min="-40" max="-70">
 			<attribute key="shootEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="20" defense="20">
+	<defenses armor="30" defense="0">
 		<defense name="speed" interval="1000" chance="6" speedchange="310" duration="20000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
@@ -43,19 +51,18 @@
 		<summon name="Poison Spider" interval="1000" chance="30" max="2"/>
 	</summons>
 	<loot>
-		<item id="2148" countmax="98" chance="100000"/><!-- gold coin -->
-		<item id="2148" countmax="91" chance="100000"/><!-- gold coin -->
-		<item id="2545" countmax="12" chance="12500"/><!-- poison arrow -->
+		<item id="2148" countmax="195" chance="99990"/><!-- gold coin -->
+		<item id="2545" countmax="12" chance="11950"/><!-- poison arrow -->
 		<item id="2647" chance="8333"/><!-- plate legs -->
-		<item id="2463" chance="8333"/><!-- plate armor -->
-		<item id="2377" chance="5000"/><!-- two handed sword -->
-		<item id="2457" chance="4545"/><!-- steel helmet -->
-		<item id="7588" chance="3571"/><!-- strong health potion -->
-		<item id="5879" chance="1886"/><!-- spider silk -->
-		<item id="2477" chance="1123"/><!-- knight legs -->
-		<item id="2169" chance="813"/><!-- time ring -->
-		<item id="2171" chance="436"/><!-- platinum amulet -->
-		<item id="2476" chance="374"/><!-- knight armor -->
-		<item id="7901" chance="187"/><!-- lightning headband -->
+		<item id="2463" chance="9980"/><!-- plate armor -->
+		<item id="2377" chance="5100"/><!-- two handed sword -->
+		<item id="2457" chance="4980"/><!-- steel helmet -->
+		<item id="7588" chance="3550"/><!-- strong health potion -->
+		<item id="5879" chance="1990"/><!-- spider silk -->
+		<item id="2477" chance="840"/><!-- knight legs -->
+		<item id="2169" chance="710"/><!-- time ring -->
+		<item id="2171" chance="280"/><!-- platinum amulet -->
+		<item id="2476" chance="500"/><!-- knight armor -->
+		<item id="7901" chance="270"/><!-- lightning headband -->
 	</loot>
 </monster>

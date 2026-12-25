@@ -1,52 +1,53 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * FileLoader: binary file reader for OTBM, DAT, SPR and related formats.
+ */
 
-#ifndef __FILELOADER__
-#define __FILELOADER__
+#ifndef OTX_FILELOADER_H
+#define OTX_FILELOADER_H
+
 #include "otsystem.h"
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <algorithm>
+#include <stdexcept>
 
 struct NodeStruct;
-typedef NodeStruct* NODE;
+using NODE = NodeStruct*;
 
 struct NodeStruct
 {
-	NodeStruct()
-	{
-		start = propsSize = type = 0;
-		next = child = 0;
-	}
-	virtual ~NodeStruct() {}
+	NodeStruct() : start(0), propsSize(0), type(0), next(nullptr), child(nullptr) {}
+	~NodeStruct() = default;
 
-	uint32_t start, propsSize, type;
+	uint32_t start;
+	uint32_t propsSize;
+	uint32_t type;
 	NodeStruct* next;
 	NodeStruct* child;
 
-	static void clearNet(NodeStruct* root) {if(root) clearChild(root);}
+	static void clearNet(NodeStruct* root)
+	{
+		if (root)
+			clearChild(root);
+	}
+
 	private:
 		static void clearNext(NodeStruct* node)
 		{
 			NodeStruct* deleteNode = node;
-			NodeStruct* nextNode;
-			while(deleteNode)
+
+			while (deleteNode)
 			{
-				if(deleteNode->child)
+				if (deleteNode->child)
 					clearChild(deleteNode->child);
 
-				nextNode = deleteNode->next;
+				NodeStruct* nextNode = deleteNode->next;
 				delete deleteNode;
 				deleteNode = nextNode;
 			}
@@ -54,18 +55,19 @@ struct NodeStruct
 
 		static void clearChild(NodeStruct* node)
 		{
-			if(node->child)
+			if (node->child)
 				clearChild(node->child);
 
-			if(node->next)
+			if (node->next)
 				clearNext(node->next);
 
 			delete node;
 		}
 };
 
-#define NO_NODE 0
-enum FILELOADER_ERRORS
+constexpr NODE NO_NODE = nullptr;
+
+enum FileLoaderError
 {
 	ERROR_NONE,
 	ERROR_INVALID_FILE_VERSION,
@@ -81,61 +83,62 @@ enum FILELOADER_ERRORS
 	ERROR_CACHE_ERROR
 };
 
+enum SpecialByte : uint8_t
+{
+	NODE_START = 0xFE,
+	NODE_END = 0xFF,
+	ESCAPE_CHAR = 0xFD
+};
+
 class PropStream;
+
 class FileLoader
 {
 	public:
 		FileLoader();
-		virtual ~FileLoader();
+		~FileLoader();
 
 		bool openFile(const char* name, const char* identifier, bool write, bool caching = false);
-		const uint8_t* getProps(const NODE, uint32_t &size);
+		const uint8_t* getProps(const NODE, uint32_t& size);
 		bool getProps(const NODE, PropStream& props);
-		NODE getChildNode(const NODE& parent, uint32_t &type) const;
-		NODE getNextNode(const NODE& prev, uint32_t &type) const;
+		NODE getChildNode(const NODE& parent, uint32_t& type) const;
+		NODE getNextNode(const NODE& prev, uint32_t& type) const;
 
 		void startNode(uint8_t type);
 		void endNode();
 		int32_t setProps(void* data, uint16_t size);
 
-		int32_t getError() const {return m_lastError;}
-		void clearError() {m_lastError = ERROR_NONE;}
+		FileLoaderError getError() const { return m_lastError; }
+		void clearError() { m_lastError = ERROR_NONE; }
 
 	protected:
-		enum SPECIAL_BYTES
-		{
-			NODE_START = 0xFE,
-			NODE_END = 0xFF,
-			ESCAPE_CHAR = 0xFD,
-		};
 		bool parseNode(NODE node);
 
-		inline bool readByte(int32_t &value);
-		inline bool readBytes(unsigned char* buffer, int32_t size, int32_t pos);
+		inline bool readByte(int32_t& value);
+		inline bool readBytes(uint8_t* buffer, int32_t size, int32_t pos);
 		inline bool checks(const NODE& node);
 		inline bool safeSeek(uint32_t pos);
-		inline bool safeTell(int32_t &pos);
+		inline bool safeTell(int32_t& pos);
 
 	public:
 		inline bool writeData(const void* data, int32_t size, bool unescape)
 		{
-			for(int32_t i = 0; i < size; ++i)
+			const uint8_t* ptr = static_cast<const uint8_t*>(data);
+
+			for (int32_t i = 0; i < size; ++i)
 			{
-				uint8_t c = *(((uint8_t*)data) + i);
-				if(unescape && (c == NODE_START || c == NODE_END || c == ESCAPE_CHAR))
+				uint8_t c = ptr[i];
+				if (unescape && (c == NODE_START || c == NODE_END || c == ESCAPE_CHAR))
 				{
 					uint8_t tmp = ESCAPE_CHAR;
-
-					size_t value = fwrite(&tmp, 1, 1, m_file);
-					if(value != 1)
+					if (fwrite(&tmp, 1, 1, m_file) != 1)
 					{
 						m_lastError = ERROR_COULDNOTWRITE;
 						return false;
 					}
 				}
 
-				size_t value = fwrite(&c, 1, 1, m_file);
-				if(value != 1)
+				if (fwrite(&c, 1, 1, m_file) != 1)
 				{
 					m_lastError = ERROR_COULDNOTWRITE;
 					return false;
@@ -146,28 +149,28 @@ class FileLoader
 		}
 
 	protected:
-		FILELOADER_ERRORS m_lastError;
+		FileLoaderError m_lastError{ERROR_NONE};
+		FILE* m_file{nullptr};
+		NODE m_root{nullptr};
+		uint32_t m_buffer_size{0};
+		uint8_t* m_buffer{nullptr};
+		bool m_use_cache{false};
 
-		FILE* m_file;
-
-		NODE m_root;
-		uint32_t m_buffer_size;
-		uint8_t* m_buffer;
-
-		bool m_use_cache;
-		struct _cache
+		struct CacheBlock
 		{
-			uint32_t loaded, base;
-			uint8_t* data;
-			size_t size;
+			uint32_t loaded{0};
+			uint32_t base{0};
+			uint8_t* data{nullptr};
+			size_t size{0};
 		};
 
-		#define CACHE_BLOCKS 3
-		uint32_t m_cache_size;
-		_cache m_cached_data[CACHE_BLOCKS];
+		static constexpr uint32_t CACHE_BLOCKS = 3;
+		uint32_t m_cache_size{0};
+		CacheBlock m_cached_data[CACHE_BLOCKS];
 
-		#define NO_VALID_CACHE 0xFFFFFFFF
-		uint32_t m_cache_index, m_cache_offset;
+		static constexpr uint32_t NO_VALID_CACHE = 0xFFFFFFFF;
+		uint32_t m_cache_index{NO_VALID_CACHE};
+		uint32_t m_cache_offset{0};
 
 		inline uint32_t getCacheBlock(uint32_t pos);
 		int32_t loadCacheBlock(uint32_t pos);
@@ -176,56 +179,51 @@ class FileLoader
 class PropStream
 {
 	public:
-		PropStream() {end = NULL; p = NULL;}
-		virtual ~PropStream() {}
+		PropStream() : p(nullptr), end(nullptr) {}
+		~PropStream() = default;
 
 		void init(const char* a, uint32_t size)
 		{
 			p = a;
 			end = a + size;
 		}
-		int32_t size() const {return end - p;}
 
-		template <typename T>
-		inline bool getType(T& ret)
+		int32_t size() const { return static_cast<int32_t>(end - p); }
+
+		template <typename T> inline bool getType(T& ret)
 		{
-			if(size() < (int32_t)sizeof(T))
+			if (size() < static_cast<int32_t>(sizeof(T)))
 				return false;
 
-			ret = *((T*)p);
+			std::memcpy(&ret, p, sizeof(T));
 			p += sizeof(T);
 			return true;
 		}
 
-		template <typename T>
-		inline bool getStruct(T* &ret)
+		template <typename T> inline bool getStruct(T*& ret)
 		{
-			if(size() < (int32_t)sizeof(T))
+			if (size() < static_cast<int32_t>(sizeof(T)))
 			{
-				ret = NULL;
+				ret = nullptr;
 				return false;
 			}
 
-			ret = (T*)p;
+			ret = reinterpret_cast<T*>(const_cast<char*>(p));
 			p += sizeof(T);
 			return true;
 		}
 
-		inline bool getByte(uint8_t& ret) {return getType(ret);}
-		inline bool getShort(uint16_t& ret) {return getType(ret);}
-		inline bool getTime(time_t& ret) {return getType(ret);}
-		inline bool getLong(uint32_t& ret) {return getType(ret);}
+		inline bool getByte(uint8_t& ret) { return getType(ret); }
+		inline bool getShort(uint16_t& ret) { return getType(ret); }
+		inline bool getTime(time_t& ret) { return getType(ret); }
+		inline bool getLong(uint32_t& ret) { return getType(ret); }
 
 		inline bool getFloat(float& ret)
 		{
-			// ugly hack, but it makes reading not depending on arch
-			if(size() < (int32_t)sizeof(uint32_t))
+			if (size() < static_cast<int32_t>(sizeof(uint32_t)))
 				return false;
 
-			float f;
-			memcpy(&f, (uint32_t*)p, sizeof(uint32_t));
-
-			ret = f;
+			std::memcpy(&ret, p, sizeof(uint32_t));
 			p += sizeof(uint32_t);
 			return true;
 		}
@@ -238,41 +236,31 @@ class PropStream
 
 		inline bool getString(std::string& ret, uint16_t strLen)
 		{
-			if(size() < (int32_t)strLen)
+			if (size() < static_cast<int32_t>(strLen))
 				return false;
 
-			char* str = new char[strLen + 1];
-			memcpy(str, p, strLen);
-			str[strLen] = 0;
-
-			ret.assign(str, strLen);
-			delete[] str;
-			p = p + strLen;
+			ret.assign(p, p + strLen);
+			p += strLen;
 			return true;
 		}
 
 		inline bool getLongString(std::string& ret)
 		{
 			uint32_t strLen;
-			if(!getLong(strLen))
+			if (!getLong(strLen))
 				return false;
 
-			if(size() < (int32_t)strLen)
+			if (size() < static_cast<int32_t>(strLen))
 				return false;
 
-			char* str = new char[strLen + 1];
-			memcpy(str, p, strLen);
-			str[strLen] = 0;
-
-			ret.assign(str, strLen);
-			delete[] str;
-			p = p + strLen;
+			ret.assign(p, p + strLen);
+			p += strLen;
 			return true;
 		}
 
 		inline bool skip(int16_t n)
 		{
-			if(size() < n)
+			if (size() < n)
 				return false;
 
 			p += n;
@@ -290,17 +278,18 @@ class PropWriteStream
 		PropWriteStream()
 		{
 			bufferSize = 32;
-			buffer = reinterpret_cast<char*>(malloc(bufferSize));
-			if (!buffer) {
+			buffer = reinterpret_cast<char*>(std::malloc(bufferSize));
+			if (!buffer)
+			{
 				throw std::bad_alloc();
 			}
-			size = 0;
-		}
-		~PropWriteStream() {free(buffer);}
 
-		inline void clear() {
 			size = 0;
 		}
+
+		~PropWriteStream() { std::free(buffer); }
+
+		inline void clear() { size = 0; }
 
 		const char* getStream(uint32_t& _size) const
 		{
@@ -308,50 +297,52 @@ class PropWriteStream
 			return buffer;
 		}
 
-		template <typename T>
-		inline void addType(T add)
+		template <typename T> inline void addType(T add)
 		{
 			reserve(sizeof(T));
-			memcpy(buffer + size, &add, sizeof(T));
+			std::memcpy(buffer + size, &add, sizeof(T));
 			size += sizeof(T);
 		}
 
-		inline void addByte(uint8_t ret) {addType(ret);}
-		inline void addShort(uint16_t ret) {addType(ret);}
-		inline void addTime(time_t ret) {addType(ret);}
-		inline void addLong(uint32_t ret) {addType(ret);}
+		inline void addByte(uint8_t ret) { addType(ret); }
+		inline void addShort(uint16_t ret) { addType(ret); }
+		inline void addTime(time_t ret) { addType(ret); }
+		inline void addLong(uint32_t ret) { addType(ret); }
 
 		inline void addString(const std::string& add)
 		{
-			uint16_t strLen = add.size();
+			uint16_t strLen = static_cast<uint16_t>(add.size());
 			addShort(strLen);
 			reserve(strLen);
-			memcpy(buffer + size, add.c_str(), strLen);
+			std::memcpy(buffer + size, add.c_str(), strLen);
 			size += strLen;
 		}
 
 		inline void addLongString(const std::string& add)
 		{
-			uint32_t strLen = add.size();
+			uint32_t strLen = static_cast<uint32_t>(add.size());
 			addLong(strLen);
 			reserve(strLen);
-			memcpy(buffer + size, add.c_str(), strLen);
+			std::memcpy(buffer + size, add.c_str(), strLen);
 			size += strLen;
 		}
 
-
 	protected:
-		void reserve(size_t length) {
-			if ((bufferSize - size) >= length) {
+		void reserve(size_t length)
+		{
+			if ((bufferSize - size) >= length)
+			{
 				return;
 			}
 
-			do {
+			do
+			{
 				bufferSize <<= 1;
 			} while ((bufferSize - size) < length);
 
-			void* newBuffer = realloc(buffer, bufferSize);
-			if (!newBuffer) {
+			void* newBuffer = std::realloc(buffer, bufferSize);
+			if (!newBuffer)
+			{
 				throw std::bad_alloc();
 			}
 
@@ -359,6 +350,8 @@ class PropWriteStream
 		}
 
 		char* buffer;
-		uint32_t bufferSize, size;
+		uint32_t bufferSize;
+		uint32_t size;
 };
-#endif
+
+#endif // OTX_FILELOADER_H

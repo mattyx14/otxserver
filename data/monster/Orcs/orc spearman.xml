@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Orc Spearman" nameDescription="a orc spearman" race="blood" experience="38" speed="176" manacost="310">
+<monster name="Orc Spearman" nameDescription="a orc spearman" race="blood" experience="38" speed="226" manacost="310"><!-- Canary source spells: attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE" -->
+	<!-- Canary mitigation and target selection are not adapted. -->
 	<health now="105" max="105"/>
 	<look type="50" corpse="5996"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,24 +17,32 @@
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="10"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="25" attack="20"/>
-		<attack name="physical" interval="1000" chance="7" range="7" min="-16" max="-40">
+		<!-- Canary attack #1: name=melee; timing and damage distribution differ. -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-25"/>
+		<!-- Canary attack #2: name=combat type=COMBAT_PHYSICALDAMAGE; timing and damage distribution differ. -->
+		<attack name="physical" interval="2000" chance="20" range="7" min="0" max="-30">
 			<attribute key="shootEffect" value="spear"/>
 		</attack>
 	</attacks>
-	<defenses armor="6" defense="12"/>
+	<defenses armor="6" defense="10"/>
 	<elements>
 		<element energyPercent="20"/>
-		<element holyPercent="10"/>
+		<element holyPercent="20"/>
 		<element earthPercent="-10"/>
-		<element deathPercent="-5"/>
+		<element deathPercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
 		<voice sentence="Ugaar!"/>
 	</voices>
 	<loot>
+		<!-- Existing OTX loot retained; Canary item 23986 and remaining differences require review. -->
+		<item id="11113" chance="150"/><!-- orc tooth -->
+		<item id="12435" chance="2300"/><!-- orc leather -->
 		<item id="2148" countmax="11" chance="22500"/><!-- gold coin -->
 		<item id="2420" chance="17250"/><!-- machete -->
 		<item id="2666" chance="30000"/><!-- meat -->

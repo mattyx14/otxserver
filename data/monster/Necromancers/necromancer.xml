@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Necromancer" nameDescription="a necromancer" race="blood" experience="580" speed="200" manacost="0">
+<monster name="Necromancer" nameDescription="a necromancer" race="blood" experience="580" speed="240" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="580" max="580"/>
 	<look type="9" corpse="6080"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,25 +13,31 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
+		<!-- Canary melee poison totalDamage=160 and interval=4000: condition equivalence unverified; retain original melee. -->
 		<attack name="melee" interval="2000" skill="30" attack="40" poison="90"/>
-		<attack name="lifedrain" interval="1000" chance="20" range="1" min="-60" max="-100">
-			<attribute key="areaEffect" value="redspark"/>
+		<attack name="death" interval="2000" chance="20" range="1" min="-10" max="-120">
+			<attribute key="shootEffect" value="death"/>
+			<attribute key="areaEffect" value="smallclouds"/>
 		</attack>
-		<attack name="poison" interval="3000" chance="17" range="7" min="-35" max="-95">
+		<attack name="poison" interval="2000" chance="20" range="7" min="-35" max="-95">
 			<attribute key="shootEffect" value="poison"/>
 			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="20" defense="20">
+	<defenses armor="50" defense="25">
 		<defense name="healing" interval="1000" chance="25" min="42" max="68">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements and immunities pending review; retaining OTX settings. -->
 	<elements>
 		<element earthPercent="100"/>
 		<element energyPercent="20"/>
@@ -44,28 +50,28 @@
 	<immunities>
 		<immunity invisible="1"/>
 	</immunities>
+	<!-- Canary summons and loot pending review; retaining OTX summons; loot behavior requires runtime review. -->
 	<summons maxSummons="4">
 		<summon name="Ghoul" interval="1000" chance="17" max="2"/>
 		<summon name="Ghost" interval="1000" chance="15" max="1"/>
 		<summon name="Mummy" interval="1000" chance="13" max="1"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="Your corpse will be mine!"/>
 		<voice sentence="Taste the sweetness of death!"/>
+		<voice sentence="Your corpse will be mine."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="60" chance="8250"/><!-- gold coin -->
-		<item id="2148" countmax="30" chance="8250"/><!-- gold coin -->
-		<item id="2545" countmax="5" chance="4000"/><!-- poison arrow -->
-		<item id="2406" chance="14000"/><!-- short sword -->
-		<item id="2483" chance="10500"/><!-- scale armor -->
-		<item id="2796" chance="3000"/><!-- green mushroom -->
-		<item id="2423" chance="1700"/><!-- clerical mace -->
-		<item id="7589" chance="1250"/><!-- strong mana potion -->
-		<item id="2663" chance="375"/><!-- mystic turban -->
-		<item id="2436" chance="125"/><!-- skull staff -->
-		<item id="7456" chance="50"/><!-- noble axe -->
-		<item id="8901" chance="125"/><!-- spellbook of warding -->
-		<item id="2195" chance="275"/><!-- boots of haste -->
+		<item id="2148" countmax="90" chance="30050"/><!-- gold coin -->
+		<item id="2195" chance="210"/><!-- boots of haste -->
+		<item id="2423" chance="390"/><!-- clerical mace -->
+		<item id="2436" chance="100"/><!-- skull staff -->
+		<item id="2545" countmax="5" chance="15000"/><!-- poison arrow -->
+		<item id="2663" chance="500"/><!-- mystic turban -->
+		<item id="2796" chance="1470"/><!-- green mushroom -->
+		<item id="7456" chance="10"/><!-- noble axe -->
+		<item id="7589" chance="300"/><!-- strong mana potion -->
+		<item id="8901" chance="130"/><!-- spellbook of warding; Canary weapon type is spellbook, OTX uses shield -->
+		<item id="11237" chance="10130"/><!-- book of necromantic rituals -->
+		<item id="12431" chance="1001"/><!-- necromantic robe -->
 	</loot>
 </monster>

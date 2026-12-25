@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <actions>
 	<!-- Telescope -->
 	<action actionid="13842" event="script" value="telescope.lua"/>
@@ -22,22 +22,25 @@
 	<!-- Tools -->
 	<action itemid="2420;2442" event="script" value="tools/machete.lua"/>
 	<action itemid="2550" event="script" value="tools/scythe.lua"/>
+	<action itemid="2578-2579" event="script" value="other/trap.lua"/>
 	<action itemid="2580;10223" event="script" value="tools/fishing.lua" allowfaruse="1"/>
 	<action itemid="2554;5710" event="script" value="tools/shovel.lua"/>
 	<action itemid="2120;7731" event="script" value="tools/rope.lua"/>
 	<action itemid="2553" event="script" value="tools/pick.lua"/>
+	<action itemid="2558" event="script" value="tools/saw.lua"/>
+	<action itemid="5865" event="script" value="tools/juicesqueezer.lua"/>
 	<action itemid="5908;5942" event="script" value="tools/skinning.lua"/>
 	<action itemid="10511;10513;10515" event="script" value="tools/squeeze.lua"/>
 
 	<!-- Consumables (Liquids+Foods) -->
-	<action itemid="1775;2005-2009;2011-2015;2023;2031-2034;2562;2574-2577;3941-3942;5553;10150" event="script" value="liquids/containers.lua"/>
+	<action itemid="1775;2005-2009;2011-2015;2023;2031-2034;2562;2574-2577;3941-3942;5553;10150;11396" event="script" value="liquids/containers.lua"/>
 	<action itemid="6558" event="script" value="liquids/demonic_blood.lua"/>
 	<action itemid="7588-7591;8472-8473;7618;7620;8704" event="script" value="liquids/potions.lua"/>
 	<action itemid="7439" event="script" value="liquids/berserk_potion.lua"/>
 	<action itemid="7440" event="script" value="liquids/mastermind_potion.lua"/>
 	<action itemid="7443" event="script" value="liquids/bullseye_potion.lua"/>
 	<action itemid="8474" event="script" value="liquids/antidote_potion.lua"/>
-	<action itemid="2328;2362;2666-2691;2695-2696;2787-2796;5097;5678;6125;6278-6279;6393-6394;6501;6541-6545;6569;6574;7158-7159;7245;7372-7377;7909;7963;8112;8838-8845;8847;9005;9114;10454;11246;11429;12415-12418;12637-12639" event="script" value="foods/food.lua"/>
+	<action itemid="2328;2362;2666-2691;2695-2696;2787-2796;5097;5678;6125;6278-6280;6393-6394;6501;6541-6545;6569;6574;7158-7159;7245;7372-7377;7909-7910;7963;8112;8194;8208;8368;8713;8838-8845;8847;9005;9114;10454;11136;11246;11370;11429;12415-12418;12637-12639;12641" event="script" value="foods/food.lua"/>
 	<action itemid="9992" event="script" value="foods/rotworm_stew.lua"/>
 	<action itemid="9993" event="script" value="foods/hydra_tongue_salad.lua"/>
 	<action itemid="9994" event="script" value="foods/roasted_dragon_wings.lua"/>
@@ -57,7 +60,7 @@
 	<action itemid="2175;6120;8190;8900-8904;8918;12647" event="script" value="other/spellbook.lua"/>
 
 	<!-- Construction kits -->
-	<action itemid="3901-3938;5086-5088;6114-6115;6372-6373;7503;7700;7960-7962;8692-8693;9974;10295" event="script" value="other/constructionkits.lua"/>
+	<action itemid="3901-3938;5086-5088;6114-6115;6372-6373;8692;9974;11124;11126;11133;11205" event="script" value="other/constructionkits.lua"/>
 	<action itemid="7904-7907" event="script" value="other/furniturebeds.lua"/>
 
 	<!-- Music, instruments -->
@@ -67,22 +70,22 @@
 	<action itemid="430;1369;1386;3678;5543;8580;8599;10035;13010" event="script" value="other/teleport.lua"/>
 
 	<!-- Bread Creating -->
-	<action itemid="2692;2694" event="script" value="other/createbread.lua"/>
+	<action itemid="2692-2694;6277;8846;9112-9113;9115" event="script" value="other/createbread.lua"/>
 
-	<!-- Doors -->
-		<!-- Doors -->
-	<action itemid="1209-1214;1219-1262;1539-1542;3535-3552;4913-4918;5082-5085;5098-5145;5278-5295;5515-5518;5732-5737;5745-5749;6192-6209;6249-6266;6795-6802;6891-6908;7033-7050;7054-7057;8541-8558;9165-9184;9267-9284;10268-10285;10468-10486;10775-10777;10780-10786;10789-10792;12092-12105;12188-12190;12193-12199;12202-12205" event="script" value="other/doors.lua"/>
+	<!-- Doors are dispatched from default.lua using the item type. -->
+	<!-- Tables with door behavior -->
+	<action itemid="1634-1638" event="script" value="other/doors.lua"/>
 		<!-- Keys -->
 	<action itemid="2086-2092;10032;10091" event="script" value="other/keys.lua"/>
 		<!-- Windows -->
-	<action itemid="5303-5305;6436-6473;6788-6791;7025-7032;10264-10267;10488-10491" event="script" value="other/windows.lua"/>
+	<action itemid="5303-5304;6436-6473;6788-6791;7025-7032;10264-10267;10488-10491" event="script" value="other/windows.lua"/>
 
 	<!-- Watches -->
-	<action itemid="1728-1731;1877;1881;2036;6091-6092;8187" event="script" value="other/watch.lua"/>
+	<action itemid="1728-1731;1877;1881;2036;3900;6091-6092;8187" event="script" value="other/watch.lua"/>
 
 	<!-- Reaction -->
 	<action itemid="5080;5669;5791;6512;6388;6566;8974;8977;8981;8982" event="script" value="other/reaction.lua"/>
-	<action itemid="8985;9002;9004;10018;10063-10064;10107-10108;10318;10718-10719" event="script" value="other/reaction.lua"/>
+	<action itemid="8985;9002;9004;10018;10063-10064;10107-10108;10318;10719-10720" event="script" value="other/reaction.lua"/>
 
 	<!-- Other -->
 	<action itemid="2566;2096" event="script" value="other/pumpkinhead.lua"/>
@@ -93,11 +96,22 @@
 	<action itemid="6570-6571" event="script" value="other/surprisebag.lua"/>
 	<action itemid="6576" event="script" value="other/fireworksrocket.lua"/>
 	<action itemid="6578" event="script" value="other/partyhat.lua"/>
-	<action itemid="8110" event="script" value="other/present.lua"/>
+	<action itemid="8110;9074" event="script" value="other/present.lua"/>
+	<action itemid="7737;7739;9075-9077" event="script" value="other/costumebag.lua"/>
+	<action itemid="6507-6509" event="script" value="other/christmasbundle.lua"/>
 	<action itemid="7735" event="script" value="other/spellwand.lua"/>
 	<action itemid="7537;7585" event="script" value="other/spideregg.lua" />
 	<action itemid="6561;12424" event="script" value="other/blessings.lua"/>
+	<action itemid="11258-11262" event="script" value="other/blessingcharms.lua"/>
+	<action itemid="9111" event="script" value="other/garlicbread.lua"/>
+	<action itemid="11339" event="script" value="other/claylump.lua"/>
+	<action itemid="2093;2099" event="script" value="other/waterpipe.lua"/>
+	<action itemid="1816-1817;1843-1844;1846-1847;1849-1850" event="script" value="other/wallmirror.lua"/>
+	<action itemid="7552" event="script" value="other/seashell.lua"/>
+	<action itemid="9930" event="script" value="other/rustremover.lua"/>
+	<action itemid="5928" event="script" value="other/goldfishbowl.lua"/>
 
 	<!-- offLineTraining -->
+	<!-- Action ID 57321 is reserved for offline training statues. -->
 	<action itemid="1444;1448;1449;3705;3739" event="script" value="other/offlinetraining.lua"/>
 </actions>

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-buy-shop" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Unified shop -->
+	<config name="buy-shop-config"><![CDATA[
+		items = {
+			-- Backpacks
+			["brown backpack"] = {cost = 500, id = 1988},
+			["green backpack"] = {cost = 500, id = 1998},
+			["yellow backpack"] = {cost = 500, id = 1999},
+			["red backpack"] = {cost = 500, id = 2000},
+			["purple backpack"] = {cost = 500, id = 2001},
+			["grey backpack"] = {cost = 500, id = 2003},
+			["blue backpack"] = {cost = 500, id = 2002},
+			["gold backpack"] = {cost = 500, id = 2004},
+
+			-- Tools
+			["rope"] = {cost = 500, id = 2120},
+			["shovel"] = {cost = 500, id = 2554},
+			["machete"] = {cost = 500, id = 2420},
+			["fishing rod"] = {cost = 500, id = 2580},
+
+			-- Amulet
+			["amulet of loss"] = {cost = 300000, id = 2173},
+
+			-- Potion backpacks
+			["bp health potions"] = {cost = 1000, container = 2000, item = 7618},
+			["bp strong health potions"] = {cost = 2100, container = 2000, item = 7588},
+			["bp great health potions"]  = {cost = 3900, container = 2000, item = 7591},
+			["bp ultimate health potions"] = {cost = 6300, container = 2000, item = 8473},
+
+			-- Mana potions
+			["bp mana potions"] = {cost = 1100, container = 2001, item = 7620},
+			["bp strong mana potions"] = {cost = 1700, container = 2001, item = 7589},
+			["bp great mana potions"] = {cost = 2500, container = 2001, item = 7590},
+
+			-- Spirit potions
+			["bp great spirit potions"] = {cost = 3900, container = 1999, item = 8472},
+
+			-- Runes
+			["bp sd runes"] = {cost = 7100, container = 2003, item = 2268, charges = 3},
+			["bp uh runes"] = {cost = 6100, container = 2002, item = 2273, charges = 2},
+
+			-- Misc
+			["football"] = {cost = 20000, id = 2109}
+		}
+
+		exhaust = 3
+		storage = SYSTEM_STORAGE.SHOP_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !buy /buy -->
+	<talkaction words="!buy;/buy" event="script"><![CDATA[
+		domodlib('buy-shop-config')
+		local shopItems, shopExhaust, shopStorage = items, exhaust, storage
+
+		function onSay(cid, words, param)
+			param = param:lower():trim()
+
+			if exhaustion.checkAndNotify(cid, shopStorage) then
+				return true
+			end
+
+			if param == "" then
+				local str = "Available items:\n\n"
+				for name, data in pairs(shopItems) do
+					str = str .. name .. " - " .. data.cost .. " gold\n"
+				end
+				doPlayerPopupFYI(cid, str)
+				exhaustion.set(cid, shopStorage, shopExhaust)
+				return true
+			end
+
+			local shop = shopItems[param]
+			if not shop then
+				doPlayerSendCancel(cid, "Item not found. Use !buy to see the list.")
+				exhaustion.set(cid, shopStorage, shopExhaust)
+				return true
+			end
+
+			if not doPlayerRemoveMoney(cid, shop.cost, true, true) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"Not enough money to buy " .. param .. ". (" .. shop.cost .. " gold)")
+				exhaustion.set(cid, shopStorage, shopExhaust)
+				return true
+			end
+
+			if shop.container then
+				local count = shop.count or 20
+				local charges = shop.charges or 1
+				local container = doCreateItemEx(shop.container, 1)
+				local subtype = isItemStackable(shop.item) and 1 or charges
+
+				for i = 1, count do
+					doAddContainerItem(container, shop.item, subtype)
+				end
+
+				doPlayerAddItemEx(cid, container)
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_GIFT_WRAPS)
+				exhaustion.set(cid, shopStorage, shopExhaust)
+				return true
+			end
+
+			doPlayerAddItem(cid, shop.id, shop.amount or 1)
+			doSendMagicEffect(getCreaturePosition(cid), CONST_ME_GIFT_WRAPS)
+			exhaustion.set(cid, shopStorage, shopExhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

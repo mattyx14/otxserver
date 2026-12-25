@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Sir Valorcrest" nameDescription="a vampire lord" race="undead" experience="1800" speed="270" manacost="0">
+<monster name="Sir Valorcrest" nameDescription="a vampire lord" race="undead" experience="1800" speed="334" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
     <health now="1600" max="1600"/>
     <look type="287" corpse="8937"/>
     <targetchange interval="5000" chance="10"/>
@@ -16,6 +16,10 @@
         <flag targetdistance="1"/>
         <flag staticattack="90"/>
         <flag runonhealth="0"/>
+        <flag canwalkonenergy="1"/>
+        <flag canwalkonfire="1"/>
+        <flag canwalkonpoison="1"/>
+        <flag hidehealth="0"/>
     </flags>
     <attacks>
         <attack name="melee" interval="2000" skill="70" attack="95"/>
@@ -44,6 +48,7 @@
     </immunities>
     <voices interval="5000" chance="10">
         <voice sentence="I challenge you!"/>
+        <voice sentence="A battle makes the blood so hot and sweet."/>
     </voices>
     <summons maxSummons="4">
         <summon name="Vampire" interval="2000" chance="30"/>
@@ -54,10 +59,11 @@
         <item id="7588" chance="1500"/> -- strong health potion
         <item id="2207" chance="1400"/> -- sword ring
         <item id="2229" chance="15000"/> -- skull
-        <item id="9020" chance1="100000" /> -- vampire token
-        <item id="2152" chance="50000" countmax="5"/> -- platinum coin
-        <item id="2148" chance="100000" countmax="93"/> -- gold coin
+        <item id="9020" chance="100000"/> -- vampire token
+        <item id="2152" countmax="5" chance="50000"/> -- platinum coin
+        <item id="2148" countmax="93" chance="100000"/> -- gold coin
         <item id="2216" chance="17111"/> -- ring of healing
         <item id="2534" chance="6300"/> -- vampire shield :: Def 34
     </loot>
+    <!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

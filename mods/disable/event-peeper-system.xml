@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="event-peeper-system" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Peeper system -->
+	<config name="peeper-config"><![CDATA[
+		anonymous = "no" -- if "yes", players see "Someone is looking at you"
+		hiddenAccess = 3 -- GM access level that bypasses peeper notifications
+		messageType = MESSAGE_STATUS_DEFAULT
+	]]></config>
+
+	<!-- EVENT: onLook -->
+	<event type="look" name="peeper-event" event="script"><![CDATA[
+		domodlib('peeper-config')
+
+		local config = {
+			anonymous = getBooleanFromString(anonymous),
+			hiddenAccess = hiddenAccess,
+			messageType = messageType
+		}
+
+		function onLook(cid, thing)
+			-- Only notify when looking at a player
+			if not isPlayer(thing.uid) then
+				return true
+			end
+
+			-- Do not notify when looking at yourself
+			if cid == thing.uid then
+				return true
+			end
+
+			-- Staff with hiddenAccess bypass notifications
+			if getPlayerAccess(cid) >= config.hiddenAccess then
+				return true
+			end
+
+			-- Anonymous mode or real name
+			local name = config.anonymous and "Someone" or getPlayerName(cid)
+
+			doPlayerSendTextMessage(thing.uid, config.messageType, name .. " is looking at you.")
+			return true
+		end
+	]]></event>
+
+	<!-- LOGIN: register peeper event -->
+	<event type="login" name="peeper-login" event="script"><![CDATA[
+		registerCreatureEvent(cid, "peeper-event")
+		return true
+	]]></event>
+</mod>

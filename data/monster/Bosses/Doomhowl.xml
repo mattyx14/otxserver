@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Doomhowl" nameDescription="Doomhowl" experience="3750" speed="320" race="blood" manacost="0">
+<monster name="Doomhowl" nameDescription="Doomhowl" experience="3750" speed="386" race="blood" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="speed" -->
 	<health now="8500" max="8500"/>
 	<strategy attack="100" defense="0"/>
-	<targetchange speed="0" chance="8"/>
+	<targetchange speed="0" chance="0"/>
 	<look type="308" corpse="6080"/>
 	<flags>
 		<flag summonable="0"/>
@@ -15,15 +15,19 @@
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="100"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" chance="100" skill="70" attack="100"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-150"/>
 		<attack name="physical" interval="2000" chance="50" radius="3" target="0" min="-0" max="-645">
-			<attribute key="areaEffect" value="redspark"/>
+			<attribute key="areaEffect" value="yellowspark"/>
 		</attack>
-		<attack name="physical" interval="4000" chance="20" radius="0">
-			<attribute key="areaEffect" value="rednote"/>
+		<attack name="physical" interval="4000" chance="20">
+			<attribute key="areaEffect" value="greennote"/>
 		</attack>
 	</attacks>
 	<defenses armor="50" defense="55">
@@ -38,4 +42,5 @@
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/> 
 	</immunities>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Empty Canary loot and existing OTX loot retained pending review. -->
 </monster>

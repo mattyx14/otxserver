@@ -1,26 +1,32 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Tools: Shared utility framework used across the server engine.
+ * Provides XML processing, string manipulation, hashing, randomization,
+ * validation, combat lookups, vocation parsing, networking helpers,
+ * file utilities, and general-purpose support functions.
+ */
+
 #include "otpch.h"
 #include "tools.h"
 
 #include <iostream>
+#include <fstream>
 #include <iomanip>
 #include <ctime>
+#include <cerrno>
+#include <cstdlib>
+#include <limits>
+#include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 //std::put_time for old GCC
 #if __GNUC__ && __GNUC__ < 5
@@ -29,23 +35,19 @@
 #include <locale>   // std::use_facet, std::time_put
 #include <iterator> // std::ostreambuf_iterator
 
-template<typename CharT>
-struct _put_time
+template <typename CharT> struct _put_time
 {
 	const std::tm* time;
 	const char* fmt;
 };
 
-template<typename CharT>
-inline _put_time<CharT>
-put_time(const std::tm* time, const CharT* fmt)
+template <typename CharT> inline _put_time<CharT> put_time(const std::tm* time, const CharT* fmt)
 {
-	return { time, fmt };
+	return {time, fmt};
 }
 
-template<typename CharT, typename Traits>
-std::basic_ostream<CharT, Traits>&
-operator<<(std::basic_ostream<CharT, Traits>& os, _put_time<CharT> f)
+template <typename CharT, typename Traits>
+std::basic_ostream<CharT, Traits>& operator<<(std::basic_ostream<CharT, Traits>& os, _put_time<CharT> f)
 {
 	typedef typename std::ostreambuf_iterator<CharT, Traits> Iter;
 	typedef std::time_put<CharT, Iter> TimePut;
@@ -54,14 +56,17 @@ operator<<(std::basic_ostream<CharT, Traits>& os, _put_time<CharT> f)
 	const TimePut& mp = std::use_facet<TimePut>(os.getloc());
 
 	std::ios_base::iostate err = std::ios_base::goodbit;
-	try {
-		if(mp.put(Iter(os.rdbuf()), os, os.fill(), f.time, f.fmt, fmt_end).failed())
+	try
+	{
+		if (mp.put(Iter(os.rdbuf()), os, os.fill(), f.time, f.fmt, fmt_end).failed())
 			err |= std::ios_base::badbit;
-	} catch(...) {
+	}
+	catch (...)
+	{
 		err |= std::ios_base::badbit;
 	}
 
-	if(err)
+	if (err)
 		os.setstate(err);
 
 	return os;
@@ -69,7 +74,6 @@ operator<<(std::basic_ostream<CharT, Traits>& os, _put_time<CharT> f)
 
 #endif
 
-#include <boost/filesystem.hpp>
 #include "sha1.h"
 #include <random>
 
@@ -78,21 +82,24 @@ operator<<(std::basic_ostream<CharT, Traits>& os, _put_time<CharT> f)
 
 extern ConfigManager g_config;
 
-std::string transformToSHA1(std::string plainText, bool upperCase)
+std::string transformToSHA1(const std::string& plainText, bool upperCase)
 {
 	SHA1 sha1;
 	unsigned sha1Hash[5];
 	std::stringstream hexStream;
 
-	sha1.Input((const uint8_t*)plainText.c_str(), plainText.length());
+	sha1.Input(reinterpret_cast<const uint8_t*>(plainText.c_str()), plainText.length());
+
 	sha1.Result(sha1Hash);
 
 	hexStream.flags(std::ios::hex | std::ios::uppercase);
-	for(uint32_t i = 0; i < 5; ++i)
-		hexStream << std::setw(8) << std::setfill('0') << (uint32_t)sha1Hash[i];
+
+	for (uint32_t i = 0; i < 5; ++i)
+		hexStream << std::setw(8) << std::setfill('0') << static_cast<uint32_t>(sha1Hash[i]);
 
 	std::string hexStr = hexStream.str();
-	if(!upperCase)
+
+	if (!upperCase)
 		toLowerCaseString(hexStr);
 
 	return hexStr;
@@ -100,14 +107,15 @@ std::string transformToSHA1(std::string plainText, bool upperCase)
 
 void _encrypt(std::string& str, bool upperCase)
 {
-	switch(g_config.getNumber(ConfigManager::ENCRYPTION))
+	switch (g_config.getNumber(ConfigManager::ENCRYPTION))
 	{
 		case ENCRYPTION_SHA1:
 			str = transformToSHA1(str, upperCase);
 			break;
+
 		default:
 		{
-			if(upperCase)
+			if (upperCase)
 				std::transform(str.begin(), str.end(), str.begin(), upchar);
 
 			break;
@@ -124,17 +132,20 @@ bool encryptTest(std::string plain, std::string& hash)
 
 bool replaceString(std::string& text, const std::string& key, const std::string& value)
 {
-	if(text.find(key) == std::string::npos)
+	if (key.empty())
 		return false;
 
-	std::string::size_type start = 0, pos = 0;
-	while((start = text.find(key, pos)) != std::string::npos)
+	bool replaced = false;
+	std::string::size_type pos = 0;
+
+	while ((pos = text.find(key, pos)) != std::string::npos)
 	{
-		text.replace(start, key.size(), value);
-		pos = start + value.size();
+		text.replace(pos, key.size(), value);
+		pos += value.size();
+		replaced = true;
 	}
 
-	return true;
+	return replaced;
 }
 
 void trim_right(std::string& source, const std::string& t)
@@ -149,7 +160,11 @@ void trim_left(std::string& source, const std::string& t)
 
 void toLowerCaseString(std::string& source)
 {
-	std::transform(source.begin(), source.end(), source.begin(), tolower);
+	auto toLower = [](unsigned char character) -> char
+	{
+		return static_cast<char>(std::tolower(character));
+	};
+	std::transform(source.begin(), source.end(), source.begin(), std::move(toLower));
 }
 
 void toUpperCaseString(std::string& source)
@@ -174,14 +189,14 @@ std::string asUpperCaseString(const std::string& source)
 bool booleanString(std::string source)
 {
 	toLowerCaseString(source);
-	return (source == "yes" || source == "true" || atoi(source.c_str()) > 0);
+	return (source == "yes" || source == "true" || std::atoi(source.c_str()) > 0);
 }
 
 std::string ucfirst(std::string source)
 {
-	for(uint16_t i = 0; i < (uint16_t)source.length(); ++i)
+	for (size_t i = 0; i < source.length(); ++i)
 	{
-		if(source[i] != ' ')
+		if (source[i] != ' ')
 		{
 			source[i] = upchar(source[i]);
 			break;
@@ -194,11 +209,12 @@ std::string ucfirst(std::string source)
 std::string ucwords(std::string source)
 {
 	bool tmp = true;
-	for(uint16_t i = 0; i < (uint16_t)source.length(); ++i)
+
+	for (size_t i = 0; i < source.length(); ++i)
 	{
-		if(source[i] == ' ')
+		if (source[i] == ' ')
 			tmp = true;
-		else if(tmp)
+		else if (tmp)
 		{
 			source[i] = upchar(source[i]);
 			tmp = false;
@@ -208,94 +224,129 @@ std::string ucwords(std::string source)
 	return source;
 }
 
-bool readXMLInteger(xmlNodePtr node, const char* tag, int32_t& value)
+bool parseInteger32(const std::string& s, int32_t& out)
 {
-	char* nodeValue = (char*)xmlGetProp(node, (xmlChar*)tag);
-	if(!nodeValue)
+	if (s.empty())
 		return false;
 
-	value = atoi(nodeValue);
-	xmlFree(nodeValue);
+	errno = 0;
+	char* endptr = nullptr;
+
+	long val = std::strtol(s.c_str(), &endptr, 10);
+
+	if (endptr == s.c_str() || *endptr != '\0' || errno == ERANGE)
+		return false;
+
+	if (val < std::numeric_limits<int32_t>::min() || val > std::numeric_limits<int32_t>::max())
+		return false;
+
+	out = static_cast<int32_t>(val);
 	return true;
 }
 
-bool readXMLInteger64(xmlNodePtr node, const char* tag, int64_t& value)
+bool readXMLInteger(pugi::xml_node node, const char* tag, int32_t& value)
 {
-	char* nodeValue = (char*)xmlGetProp(node, (xmlChar*)tag);
-	if(!nodeValue)
+	pugi::xml_attribute attribute = node.attribute(tag);
+	if (!attribute)
 		return false;
 
-	value = atoll(nodeValue);
-	xmlFree(nodeValue);
+	std::string tmp(attribute.value());
+
+	trimString(tmp);
+	return parseInteger32(tmp, value);
+}
+
+bool readXMLInteger64(pugi::xml_node node, const char* tag, int64_t& value)
+{
+	pugi::xml_attribute attribute = node.attribute(tag);
+	if (!attribute)
+		return false;
+
+	std::string tmp(attribute.value());
+
+	trimString(tmp);
+
+	if (tmp.empty())
+		return false;
+
+	errno = 0;
+	char* endptr = nullptr;
+
+	long long val = std::strtoll(tmp.c_str(), &endptr, 10);
+
+	if (endptr == tmp.c_str() || *endptr != '\0' || errno == ERANGE)
+		return false;
+
+	value = static_cast<int64_t>(val);
 	return true;
 }
 
-bool readXMLFloat(xmlNodePtr node, const char* tag, float& value)
+bool readXMLFloat(pugi::xml_node node, const char* tag, float& value)
 {
-	char* nodeValue = (char*)xmlGetProp(node, (xmlChar*)tag);
-	if(!nodeValue)
+	pugi::xml_attribute attribute = node.attribute(tag);
+	if (!attribute)
 		return false;
 
-	value = atof(nodeValue);
-	xmlFree(nodeValue);
+	value = static_cast<float>(std::atof(attribute.value()));
 	return true;
 }
 
-bool readXMLString(xmlNodePtr node, const char* tag, std::string& value)
+bool readXMLString(pugi::xml_node node, const char* tag, std::string& value)
 {
-	char* nodeValue = (char*)xmlGetProp(node, (xmlChar*)tag);
-	if(!nodeValue)
+	pugi::xml_attribute attribute = node.attribute(tag);
+	if (!attribute)
 		return false;
 
-	if(!utf8ToLatin1(nodeValue, value))
+	if (!utf8ToLatin1(const_cast<char*>(attribute.value()), value))
+		value = attribute.value();
+
+	return true;
+}
+
+bool readXMLContentString(pugi::xml_node node, std::string& value)
+{
+	if (!node)
+		return false;
+
+	const char* nodeValue = node.value();
+	if (!utf8ToLatin1(const_cast<char*>(nodeValue), value))
 		value = nodeValue;
 
-	xmlFree(nodeValue);
 	return true;
 }
 
-bool readXMLContentString(xmlNodePtr node, std::string& value)
-{
-	char* nodeValue = (char*)xmlNodeGetContent(node);
-	if(!nodeValue)
-		return false;
-
-	if(!utf8ToLatin1(nodeValue, value))
-		value = nodeValue;
-
-	xmlFree(nodeValue);
-	return true;
-}
-
-bool parseXMLContentString(xmlNodePtr node, std::string& value)
+bool parseXMLContentString(pugi::xml_node node, std::string& value)
 {
 	bool result = false;
 	std::string compareValue;
-	while(node)
+
+	while (node)
 	{
-		if(xmlStrcmp(node->name, (const xmlChar*)"text") && node->type != XML_CDATA_SECTION_NODE)
+		if (node.type() != pugi::node_pcdata && node.type() != pugi::node_cdata)
 		{
-			node = node->next;
+			node = node.next_sibling();
 			continue;
 		}
 
-		if(!readXMLContentString(node, compareValue))
+		if (!readXMLContentString(node, compareValue))
 		{
-			node = node->next;
+			node = node.next_sibling();
 			continue;
 		}
 
 		trim_left(compareValue, "\r");
 		trim_left(compareValue, "\n");
 		trim_left(compareValue, " ");
-		if(compareValue.length() > value.length())
+
+		if (compareValue.length() > value.length())
 		{
 			value = compareValue;
-			if(!result)
+
+			if (!result)
 				result = true;
 		}
 
-		node = node->next;
+		node = node.next_sibling();
 	}
 
 	return result;
@@ -303,82 +354,113 @@ bool parseXMLContentString(xmlNodePtr node, std::string& value)
 
 std::string getLastXMLError()
 {
-	std::ostringstream ss;
-	xmlErrorPtr lastError = xmlGetLastError();
-	if(lastError->line)
-		ss << "Line: " << lastError->line << ", ";
-
-	ss << "Info: " << lastError->message << std::endl;
-	return ss.str();
+	return "Unknown XML error.";
 }
 
 bool utf8ToLatin1(char* inText, std::string& outText)
 {
-	outText = "";
-	if(!inText)
+	outText.clear();
+
+	if (!inText)
 		return false;
 
-	int32_t inLen = strlen(inText);
-	if(!inLen)
+	const std::string input(inText);
+	if (input.empty())
 		return false;
 
-	int32_t outLen = inLen << 1;
-	uint8_t* outBuf = new uint8_t[outLen];
-
-	int32_t res = UTF8Toisolat1(outBuf, &outLen, (uint8_t*)inText, &inLen);
-	if(res < 0)
+	for (size_t i = 0; i < input.size();)
 	{
-		delete[] outBuf;
-		return false;
+		const uint8_t first = static_cast<uint8_t>(input[i]);
+		uint32_t codePoint;
+		size_t length;
+
+		if (first < 0x80)
+		{
+			codePoint = first;
+			length = 1;
+		}
+		else if ((first & 0xE0) == 0xC0)
+		{
+			codePoint = first & 0x1F;
+			length = 2;
+		}
+		else if ((first & 0xF0) == 0xE0)
+		{
+			codePoint = first & 0x0F;
+			length = 3;
+		}
+		else if ((first & 0xF8) == 0xF0)
+		{
+			codePoint = first & 0x07;
+			length = 4;
+		}
+		else
+		{
+			return false;
+		}
+
+		if (i + length > input.size())
+			return false;
+
+		for (size_t j = 1; j < length; ++j)
+		{
+			const uint8_t continuation = static_cast<uint8_t>(input[i + j]);
+			if ((continuation & 0xC0) != 0x80)
+				return false;
+
+			codePoint = (codePoint << 6) | (continuation & 0x3F);
+		}
+
+		if (codePoint > 0xFF)
+			return false;
+
+		outText.push_back(static_cast<char>(codePoint));
+		i += length;
 	}
 
-	outBuf[outLen] = '\0';
-	outText = (char*)outBuf;
-
-	delete[] outBuf;
 	return true;
 }
 
 bool latin1ToUtf8(char* inText, std::string& outText)
 {
-	outText = "";
-	if(!inText)
+	outText.clear();
+
+	if (!inText)
 		return false;
 
-	int32_t inLen = strlen(inText);
-	if(!inLen)
+	const std::string input(inText);
+	if (input.empty())
 		return false;
 
-	int32_t outLen = inLen << 1;
-	uint8_t* outBuf = new uint8_t[outLen];
-
-	int32_t res = isolat1ToUTF8(outBuf, &outLen, (uint8_t*)inText, &inLen);
-	if(res < 0)
+	outText.reserve(input.size());
+	for (const unsigned char character : input)
 	{
-		delete[] outBuf;
-		return false;
+		if (character < 0x80)
+			outText.push_back(static_cast<char>(character));
+		else
+		{
+			outText.push_back(static_cast<char>(0xC0 | (character >> 6)));
+			outText.push_back(static_cast<char>(0x80 | (character & 0x3F)));
+		}
 	}
 
-	outBuf[outLen] = '\0';
-	outText = (char*)outBuf;
-
-	delete[] outBuf;
 	return true;
 }
 
-StringVec explodeString(const std::string& string, const std::string& separators, bool trim/* = true*/, uint16_t limit/* = 0*/)
+StringVec explodeString(const std::string& string, const std::string& separators, bool trim /* = true*/, uint16_t limit /* = 0*/)
 {
 	StringVec returnVector;
+
 	size_t start = 0, end = 0;
 
 	uint16_t i = 1;
+
 	while ((end = string.find_first_of(separators, start)) != std::string::npos)
 	{
 		std::string t = string.substr(start, end - start);
+
 		if (trim)
-		{
 			trimString(t);
-		}
 
 		returnVector.push_back(t);
 		start = end + 1;
@@ -386,37 +468,34 @@ StringVec explodeString(const std::string& string, const std::string& separators
 		++i;
 
 		if (limit > 0 && i > limit)
-		{
 			break;
-		}
 	}
 
 	std::string t = string.substr(start);
+
 	if (trim)
-	{
 		trimString(t);
-	}
 
 	returnVector.push_back(t);
 
 	return returnVector;
 }
 
-IntegerVec vectorAtoi(StringVec stringVector)
+IntegerVec vectorAtoi(const StringVec& stringVector)
 {
 	IntegerVec returnVector;
-	for(StringVec::iterator it = stringVector.begin(); it != stringVector.end(); ++it)
-	{
-		try
-		{
-			int32_t number = std::stoi(*it);
 
-			if(number || (*it) == "0")
-				returnVector.push_back(number);
-			}
-		catch (const std::exception& e)
+	for (const auto& value : stringVector)
+	{
+		int32_t number = 0;
+
+		if (parseInteger32(value, number))
 		{
-			std::cerr << "Invalid argument for range integers: " << e.what() << " on integer: " << *it << std::endl;
+			returnVector.push_back(number);
+		}
+		else
+		{
+			std::cerr << "Invalid argument for range integers: " << value << std::endl;
 		}
 	}
 
@@ -427,16 +506,6 @@ bool hasBitSet(uint32_t flag, uint32_t flags)
 {
 	return ((flags & flag) == flag);
 }
-
-#if !defined(_MSC_VER) || _MSC_VER < 1800
-double round(double v)
-{
-	if(v >= 0.0)
-		return std::floor(v + 0.5);
-	else
-		return std::ceil(v - 0.5);
-}
-#endif
 
 uint32_t rand24b()
 {
@@ -454,60 +523,84 @@ int32_t normal_random(int32_t minNumber, int32_t maxNumber)
 {
 	static std::normal_distribution<float> normalRand(0.45f, 0.22f);
 
-	if (minNumber == maxNumber) {
+	if (minNumber == maxNumber)
+	{
 		return minNumber;
 	}
-	else if (minNumber > maxNumber) {
+	else if (minNumber > maxNumber)
+	{
 		std::swap(minNumber, maxNumber);
 	}
 
 	int32_t increment;
 	const int32_t diff = maxNumber - minNumber;
 	const float v = normalRand(getRandomGenerator());
-	if (v < 0.0) {
+
+	if (v < 0.0f)
+	{
 		increment = diff / 2;
 	}
-	else if (v > 1.0) {
+	else if (v > 1.0f)
+	{
 		increment = (diff + 1) / 2;
 	}
-	else {
-		increment = round(v * diff);
+	else
+	{
+		increment = static_cast<int32_t>(round(v * diff));
 	}
+
 	return minNumber + increment;
 }
 
 int32_t uniform_random(int32_t minNumber, int32_t maxNumber)
 {
 	static std::uniform_int_distribution<int32_t> uniformRand;
-	if (minNumber == maxNumber) {
+
+	if (minNumber == maxNumber)
+	{
 		return minNumber;
 	}
-	else if (minNumber > maxNumber) {
+	else if (minNumber > maxNumber)
+	{
 		std::swap(minNumber, maxNumber);
 	}
+
 	return uniformRand(getRandomGenerator(), std::uniform_int_distribution<int32_t>::param_type(minNumber, maxNumber));
 }
 
-int32_t random_range(int32_t lowestNumber, int32_t highestNumber, DistributionType_t type /*= DISTRO_UNIFORM*/)
+int32_t random_range(int32_t lowestNumber, int32_t highestNumber, DistributionType_t type /* = DISTRO_UNIFORM*/)
 {
-	switch(type)
+	if (lowestNumber == highestNumber)
+		return lowestNumber;
+
+	if (lowestNumber > highestNumber)
+		std::swap(lowestNumber, highestNumber);
+
+	switch (type)
 	{
 		case DISTRO_UNIFORM:
 			return uniform_random(lowestNumber, highestNumber);
+
 		case DISTRO_NORMAL:
 			return normal_random(lowestNumber, highestNumber);
+
 		default:
 			break;
 	}
 
-	const float randMax = 16777216;
-	return (lowestNumber + int32_t(float(highestNumber - lowestNumber) * float(1.f - sqrt((1.f * rand24b()) / randMax))));
+	const float randMax = 16777216.0f;
+
+	return lowestNumber +
+		static_cast<int32_t>(
+			static_cast<float>(highestNumber - lowestNumber) * (1.0f - std::sqrt(static_cast<float>(rand24b()) / randMax)));
 }
 
 char upchar(char character)
 {
-	if((character >= 97 && character <= 122) || (character <= -1 && character >= -32))
+	if ((character >= 97 && character <= 122) || (character <= -1 && character >= -32))
+	{
 		character -= 32;
+	}
 
 	return character;
 }
@@ -529,7 +622,8 @@ bool isUppercaseLetter(char character)
 
 bool isPasswordCharacter(char character)
 {
-	return ((character >= 33 && character <= 47) || (character >= 58 && character <= 64) || (character >= 91 && character <= 96) || (character >= 123 && character <= 126));
+	return ((character >= 33 && character <= 47) || (character >= 58 && character <= 64) || (character >= 91 && character <= 96) ||
+		(character >= 123 && character <= 126));
 }
 
 bool isValidAccountName(std::string text)
@@ -537,9 +631,10 @@ bool isValidAccountName(std::string text)
 	toLowerCaseString(text);
 
 	uint32_t textLength = text.length();
-	for(uint32_t size = 0; size < textLength; size++)
+
+	for (uint32_t size = 0; size < textLength; ++size)
 	{
-		if(!isLowercaseLetter(text[size]) && !isNumber(text[size]))
+		if (!isLowercaseLetter(text[size]) && !isNumber(text[size]))
 			return false;
 	}
 
@@ -551,74 +646,100 @@ bool isValidPassword(std::string text)
 	toLowerCaseString(text);
 
 	uint32_t textLength = text.length();
-	for(uint32_t size = 0; size < textLength; size++)
+
+	for (uint32_t size = 0; size < textLength; ++size)
 	{
-		if(!isLowercaseLetter(text[size]) && !isNumber(text[size]) && !isPasswordCharacter(text[size]))
+		if (!isLowercaseLetter(text[size]) && !isNumber(text[size]) && !isPasswordCharacter(text[size]))
+		{
 			return false;
+		}
 	}
 
 	return true;
 }
 
-bool isValidName(std::string text, bool forceUppercaseOnFirstLetter/* = true*/)
+bool isValidName(std::string text, bool forceUppercaseOnFirstLetter /* = true*/)
 {
-	uint32_t textLength = text.length(), lenBeforeSpace = 1, lenBeforeQuote = 1, lenBeforeDash = 1, repeatedCharacter = 0;
-	char lastChar = 32;
-	if(forceUppercaseOnFirstLetter)
-	{
-		if(!isUppercaseLetter(text[0]))
-			return false;
-	}
-	else if(!isLowercaseLetter(text[0]) && !isUppercaseLetter(text[0]))
+	if (text.empty())
 		return false;
 
-	for(uint32_t size = 1; size < textLength; size++)
+	uint32_t textLength = text.length(), lenBeforeSpace = 1, lenBeforeQuote = 1, lenBeforeDash = 1, repeatedCharacter = 0;
+
+	char lastChar = 32;
+
+	if (forceUppercaseOnFirstLetter)
 	{
-		if(text[size] != 32)
+		if (!isUppercaseLetter(text[0]))
+			return false;
+	}
+	else if (!isLowercaseLetter(text[0]) && !isUppercaseLetter(text[0]))
+	{
+		return false;
+	}
+
+	for (uint32_t size = 1; size < textLength; ++size)
+	{
+		if (text[size] != 32)
 		{
 			lenBeforeSpace++;
-			if(text[size] != 39)
+
+			if (text[size] != 39)
+			{
 				lenBeforeQuote++;
+			}
 			else
 			{
-				if(lenBeforeQuote <= 1 || size == textLength - 1 || text[size + 1] == 32)
+				if (lenBeforeQuote <= 1 || size == textLength - 1 || text[size + 1] == 32)
+				{
 					return false;
+				}
 
 				lenBeforeQuote = 0;
 			}
 
-			if(text[size] != 45)
+			if (text[size] != 45)
+			{
 				lenBeforeDash++;
+			}
 			else
 			{
-				if(lenBeforeDash <= 1 || size == textLength - 1 || text[size + 1] == 32)
+				if (lenBeforeDash <= 1 || size == textLength - 1 || text[size + 1] == 32)
+				{
 					return false;
+				}
 
 				lenBeforeDash = 0;
 			}
 
-			if(text[size] == lastChar)
+			if (text[size] == lastChar)
 			{
 				repeatedCharacter++;
-				if(repeatedCharacter > 2)
+
+				if (repeatedCharacter > 2)
 					return false;
 			}
 			else
+			{
 				repeatedCharacter = 0;
+			}
 
 			lastChar = text[size];
 		}
 		else
 		{
-			if(lenBeforeSpace <= 1 || size == textLength - 1 || text[size + 1] == 32)
+			if (lenBeforeSpace <= 1 || size == textLength - 1 || text[size + 1] == 32)
+			{
 				return false;
+			}
 
 			lenBeforeSpace = lenBeforeQuote = lenBeforeDash = 0;
 		}
 
-		if(!(isLowercaseLetter(text[size]) || text[size] == 32 || text[size] == 39 || text[size] == 45
-			|| (isUppercaseLetter(text[size]) && text[size - 1] == 32)))
+		if (!(isLowercaseLetter(text[size]) || text[size] == 32 || text[size] == 39 || text[size] == 45 ||
+			(isUppercaseLetter(text[size]) && text[size - 1] == 32)))
+		{
 			return false;
+		}
 	}
 
 	return true;
@@ -627,9 +748,10 @@ bool isValidName(std::string text, bool forceUppercaseOnFirstLetter/* = true*/)
 bool isNumbers(std::string text)
 {
 	uint32_t textLength = text.length();
-	for(uint32_t size = 0; size < textLength; size++)
+
+	for (uint32_t size = 0; size < textLength; ++size)
 	{
-		if(!isNumber(text[size]))
+		if (!isNumber(text[size]))
 			return false;
 	}
 
@@ -642,22 +764,28 @@ bool checkText(std::string text, std::string str)
 	return asLowerCaseString(text) == str;
 }
 
-std::string generateRecoveryKey(int32_t fieldCount, int32_t fieldLenght, bool mixCase/* = false*/)
+std::string generateRecoveryKey(int32_t fieldCount, int32_t fieldLenght, bool mixCase /* = false*/)
 {
-	std::ostringstream key;
-	int32_t i = 0, j = 0, lastNumber = 99, number = 0;
+	if (fieldCount <= 0 || fieldLenght <= 0)
+		return "";
 
+	std::ostringstream key;
+
+	int32_t i = 0, j = 0, lastNumber = 99, number = 0;
 	char character = 0, lastCharacter = 0;
 	bool madeNumber = false, madeCharacter = false;
+
 	do
 	{
 		do
 		{
 			madeNumber = madeCharacter = false;
-			if((mixCase && !random_range(0, 2)) || (!mixCase && !random_range(0, 1)))
+
+			if ((mixCase && !random_range(0, 2)) || (!mixCase && !random_range(0, 1)))
 			{
 				number = random_range(2, 9);
-				if(number != lastNumber)
+
+				if (number != lastNumber)
 				{
 					key << number;
 					lastNumber = number;
@@ -666,27 +794,28 @@ std::string generateRecoveryKey(int32_t fieldCount, int32_t fieldLenght, bool mi
 			}
 			else
 			{
-				if(mixCase && !random_range(0, 1))
-					character = (char)random_range(97, 122);
+				if (mixCase && !random_range(0, 1))
+					character = static_cast<char>(random_range(97, 122));
 				else
-					character = (char)random_range(65, 90);
+					character = static_cast<char>(random_range(65, 90));
 
-				if(character != lastCharacter)
+				if (character != lastCharacter)
 				{
 					key << character;
 					lastCharacter = character;
 					madeCharacter = true;
 				}
 			}
-		}
-		while((!madeCharacter && !madeNumber) ? true : (++j && j < fieldLenght));
-		lastCharacter = character = number = j = 0;
+		} while ((!madeCharacter && !madeNumber) ? true : (++j && j < fieldLenght));
 
+		lastCharacter = character = static_cast<char>(0);
+		number = j = 0;
 		lastNumber = 99;
-		if(i < fieldCount - 1)
+
+		if (i < fieldCount - 1)
 			key << "-";
-	}
-	while(++i && i < fieldCount);
+	} while (++i && i < fieldCount);
+
 	return key.str();
 }
 
@@ -696,99 +825,123 @@ std::string trimString(std::string& str)
 	return str.erase(0, str.find_first_not_of(" "));
 }
 
-std::string parseParams(tokenizer::iterator &it, tokenizer::iterator end)
+std::string parseParams(tokenizer::iterator& it, tokenizer::iterator end)
 {
-	if(it == end)
+	if (it == end)
 		return "";
 
 	std::string tmp = (*it);
 	++it;
-	if(tmp[0] == '"')
+
+	if (tmp.empty())
+		return tmp;
+
+	if (tmp[0] == '"')
 	{
 		tmp.erase(0, 1);
-		while(it != end && tmp[tmp.length() - 1] != '"')
+
+		while (it != end && (tmp.empty() || tmp[tmp.length() - 1] != '"'))
 		{
 			tmp += " " + (*it);
 			++it;
 		}
 
-		if(tmp.length() > 0 && tmp[tmp.length() - 1] == '"')
+		if (!tmp.empty() && tmp[tmp.length() - 1] == '"')
 			tmp.erase(tmp.length() - 1);
 	}
 
 	return tmp;
 }
 
-std::string formatDate(time_t _time/* = 0*/)
+std::string formatDate(time_t _time /* = 0*/)
 {
-	if(!_time)
-		_time = time(NULL);
+	if (!_time)
+		_time = std::time(nullptr);
 
 	const tm* tms = localtime(&_time);
 	std::ostringstream s;
-	if(tms)
-		s << tms->tm_mday << "/" << (tms->tm_mon + 1) << "/" << (tms->tm_year + 1900) << " " << tms->tm_hour << ":" << tms->tm_min << ":" << tms->tm_sec;
+
+	if (tms)
+		s << tms->tm_mday << "/" << (tms->tm_mon + 1) << "/" << (tms->tm_year + 1900) << " " << tms->tm_hour << ":" << tms->tm_min << ":"
+			<< tms->tm_sec;
 	else
-		s << "UNIX Time: " << (int32_t)_time;
+		s << "UNIX Time: " << static_cast<int32_t>(_time);
 
 	return s.str();
 }
 
-std::string formatDateEx(time_t _time/* = 0*/, std::string format/* = "%d %b %Y, %H:%M:%S"*/)
+std::string formatDateEx(time_t _time /* = 0*/, std::string format /* = "%d %b %Y, %H:%M:%S"*/)
 {
-	if(!_time)
-		_time = time(NULL);
+	if (!_time)
+		_time = std::time(nullptr);
 
-	const tm* tms = localtime(&_time);
-	char buffer[100];
-	if(tms)
-		strftime(buffer, 25, format.c_str(), tms);
+	const std::tm* tms = std::localtime(&_time);
+	char buffer[100] = {};
+
+	if (tms)
+	{
+		if (std::strftime(buffer, sizeof(buffer), format.c_str(), tms) == 0)
+			return "";
+	}
 	else
-		sprintf(buffer, "UNIX Time: %d", (int32_t)_time);
+	{
+		std::snprintf(buffer, sizeof(buffer), "UNIX Time: %lld", static_cast<long long>(_time));
+	}
 
 	return buffer;
 }
 
-std::string formatTime(time_t _time/* = 0*/, bool ms/* = false*/)
+std::string formatTime(time_t /* _time */, bool ms /* = false*/)
 {
 	using namespace std::chrono;
 
-	auto now = system_clock::now();
-	auto millisec = duration_cast<milliseconds>(now.time_since_epoch()) % 1000;
-	auto timer = system_clock::to_time_t(now);
+	const auto now = system_clock::now();
+	const auto millisec = duration_cast<milliseconds>(now.time_since_epoch()) % 1000;
 
-	std::tm bt = *std::localtime(&timer);
+	const time_t timer = system_clock::to_time_t(now);
+	const std::tm* localTime = std::localtime(&timer);
+
+	if (!localTime)
+		return "";
+
 	std::ostringstream oss;
+	oss << std::put_time(localTime, "%H:%M:%S");
 
-	oss << std::put_time(&bt, "%H:%M:%S"); // HH:MM:SS
-	oss << '.' << std::setfill('0') << std::setw(3) << millisec.count();
+	if (ms)
+	{
+		oss << '.' << std::setfill('0') << std::setw(3) << millisec.count();
+	}
 
 	return oss.str();
 }
 
 std::string convertIPAddress(uint32_t ip)
 {
-	char buffer[17];
-	sprintf(buffer, "%d.%d.%d.%d", ip & 0xFF, (ip >> 8) & 0xFF, (ip >> 16) & 0xFF, (ip >> 24));
+	char buffer[16] = {};
+
+	std::snprintf(buffer, sizeof(buffer), "%u.%u.%u.%u", static_cast<unsigned int>(ip & 0xFF), static_cast<unsigned int>((ip >> 8) & 0xFF),
+		static_cast<unsigned int>((ip >> 16) & 0xFF), static_cast<unsigned int>((ip >> 24) & 0xFF));
+
 	return buffer;
 }
 
 Skulls_t getSkulls(std::string strValue)
 {
 	std::string tmpStrValue = asLowerCaseString(strValue);
-	if(tmpStrValue == "black" || tmpStrValue == "5")
+
+	if (tmpStrValue == "black" || tmpStrValue == "5")
 		return SKULL_BLACK;
 
-	if(tmpStrValue == "red" || tmpStrValue == "4")
+	if (tmpStrValue == "red" || tmpStrValue == "4")
 		return SKULL_RED;
 
-	if(tmpStrValue == "white" || tmpStrValue == "3")
+	if (tmpStrValue == "white" || tmpStrValue == "3")
 		return SKULL_WHITE;
 
-	if(tmpStrValue == "green" || tmpStrValue == "2")
+	if (tmpStrValue == "green" || tmpStrValue == "2")
 		return SKULL_GREEN;
 
-	if(tmpStrValue == "yellow" || tmpStrValue == "1")
+	if (tmpStrValue == "yellow" || tmpStrValue == "1")
 		return SKULL_YELLOW;
 
 	return SKULL_NONE;
@@ -797,34 +950,35 @@ Skulls_t getSkulls(std::string strValue)
 PartyShields_t getShields(std::string strValue)
 {
 	std::string tmpStrValue = asLowerCaseString(strValue);
-	if(tmpStrValue == "whitenoshareoff" || tmpStrValue == "10")
+
+	if (tmpStrValue == "whitenoshareoff" || tmpStrValue == "10")
 		return SHIELD_YELLOW_NOSHAREDEXP;
 
-	if(tmpStrValue == "blueshareoff" || tmpStrValue == "9")
+	if (tmpStrValue == "blueshareoff" || tmpStrValue == "9")
 		return SHIELD_BLUE_NOSHAREDEXP;
 
-	if(tmpStrValue == "yellowshareblink" || tmpStrValue == "8")
+	if (tmpStrValue == "yellowshareblink" || tmpStrValue == "8")
 		return SHIELD_YELLOW_NOSHAREDEXP_BLINK;
 
-	if(tmpStrValue == "blueshareblink" || tmpStrValue == "7")
+	if (tmpStrValue == "blueshareblink" || tmpStrValue == "7")
 		return SHIELD_BLUE_NOSHAREDEXP_BLINK;
 
-	if(tmpStrValue == "yellowshareon" || tmpStrValue == "6")
+	if (tmpStrValue == "yellowshareon" || tmpStrValue == "6")
 		return SHIELD_YELLOW_SHAREDEXP;
 
-	if(tmpStrValue == "blueshareon" || tmpStrValue == "5")
+	if (tmpStrValue == "blueshareon" || tmpStrValue == "5")
 		return SHIELD_BLUE_SHAREDEXP;
 
-	if(tmpStrValue == "yellow" || tmpStrValue == "4")
+	if (tmpStrValue == "yellow" || tmpStrValue == "4")
 		return SHIELD_YELLOW;
 
-	if(tmpStrValue == "blue" || tmpStrValue == "3")
+	if (tmpStrValue == "blue" || tmpStrValue == "3")
 		return SHIELD_BLUE;
 
-	if(tmpStrValue == "whiteyellow" || tmpStrValue == "2")
+	if (tmpStrValue == "whiteyellow" || tmpStrValue == "2")
 		return SHIELD_WHITEYELLOW;
 
-	if(tmpStrValue == "whiteblue" || tmpStrValue == "1")
+	if (tmpStrValue == "whiteblue" || tmpStrValue == "1")
 		return SHIELD_WHITEBLUE;
 
 	return SHIELD_NONE;
@@ -833,13 +987,14 @@ PartyShields_t getShields(std::string strValue)
 GuildEmblems_t getEmblems(std::string strValue)
 {
 	std::string tmpStrValue = asLowerCaseString(strValue);
-	if(tmpStrValue == "blue" || tmpStrValue == "neutral" || tmpStrValue == "3")
+
+	if (tmpStrValue == "blue" || tmpStrValue == "neutral" || tmpStrValue == "3")
 		return GUILDEMBLEM_NEUTRAL;
 
-	if(tmpStrValue == "red" || tmpStrValue == "enemy" || tmpStrValue == "2")
+	if (tmpStrValue == "red" || tmpStrValue == "enemy" || tmpStrValue == "2")
 		return GUILDEMBLEM_ENEMY;
 
-	if(tmpStrValue == "green" || tmpStrValue == "ally" || tmpStrValue == "1")
+	if (tmpStrValue == "green" || tmpStrValue == "ally" || tmpStrValue == "1")
 		return GUILDEMBLEM_ALLY;
 
 	return GUILDEMBLEM_NONE;
@@ -847,63 +1002,74 @@ GuildEmblems_t getEmblems(std::string strValue)
 
 Direction getDirection(std::string string)
 {
-	if(string == "north" || string == "n" || string == "0")
+	if (string == "north" || string == "n" || string == "0")
 		return NORTH;
 
-	if(string == "east" || string == "e" || string == "1")
+	if (string == "east" || string == "e" || string == "1")
 		return EAST;
 
-	if(string == "south" || string == "s" || string == "2")
+	if (string == "south" || string == "s" || string == "2")
 		return SOUTH;
 
-	if(string == "west" || string == "w" || string == "3")
+	if (string == "west" || string == "w" || string == "3")
 		return WEST;
 
-	if(string == "southwest" || string == "south west" || string == "south-west" || string == "sw" || string == "4")
+	if (string == "southwest" || string == "south west" || string == "south-west" || string == "sw" || string == "4")
+	{
 		return SOUTHWEST;
+	}
 
-	if(string == "southeast" || string == "south east" || string == "south-east" || string == "se" || string == "5")
+	if (string == "southeast" || string == "south east" || string == "south-east" || string == "se" || string == "5")
+	{
 		return SOUTHEAST;
+	}
 
-	if(string == "northwest" || string == "north west" || string == "north-west" || string == "nw" || string == "6")
+	if (string == "northwest" || string == "north west" || string == "north-west" || string == "nw" || string == "6")
+	{
 		return NORTHWEST;
+	}
 
-	if(string == "northeast" || string == "north east" || string == "north-east" || string == "ne" || string == "7")
+	if (string == "northeast" || string == "north east" || string == "north-east" || string == "ne" || string == "7")
+	{
 		return NORTHEAST;
+	}
 
 	return SOUTH;
 }
 
-Direction getDirectionTo(Position pos1, Position pos2, bool extended/* = true*/)
+Direction getDirectionTo(Position pos1, Position pos2, bool extended /* = true*/)
 {
 	Direction direction = NORTH;
-	if(pos1.x > pos2.x)
+
+	if (pos1.x > pos2.x)
 	{
 		direction = WEST;
-		if(extended)
+
+		if (extended)
 		{
-			if(pos1.y > pos2.y)
+			if (pos1.y > pos2.y)
 				direction = NORTHWEST;
-			else if(pos1.y < pos2.y)
+			else if (pos1.y < pos2.y)
 				direction = SOUTHWEST;
 		}
 	}
-	else if(pos1.x < pos2.x)
+	else if (pos1.x < pos2.x)
 	{
 		direction = EAST;
-		if(extended)
+
+		if (extended)
 		{
-			if(pos1.y > pos2.y)
+			if (pos1.y > pos2.y)
 				direction = NORTHEAST;
-			else if(pos1.y < pos2.y)
+			else if (pos1.y < pos2.y)
 				direction = SOUTHEAST;
 		}
 	}
 	else
 	{
-		if(pos1.y > pos2.y)
+		if (pos1.y > pos2.y)
 			direction = NORTH;
-		else if(pos1.y < pos2.y)
+		else if (pos1.y < pos2.y)
 			direction = SOUTH;
 	}
 
@@ -912,24 +1078,32 @@ Direction getDirectionTo(Position pos1, Position pos2, bool extended/* = true*/)
 
 Direction getReverseDirection(Direction dir)
 {
-	switch(dir)
+	switch (dir)
 	{
 		case NORTH:
 			return SOUTH;
+
 		case SOUTH:
 			return NORTH;
+
 		case WEST:
 			return EAST;
+
 		case EAST:
 			return WEST;
+
 		case SOUTHWEST:
 			return NORTHEAST;
+
 		case NORTHWEST:
 			return SOUTHEAST;
+
 		case NORTHEAST:
 			return SOUTHWEST;
+
 		case SOUTHEAST:
 			return NORTHWEST;
+
 		default:
 			break;
 	}
@@ -939,36 +1113,44 @@ Direction getReverseDirection(Direction dir)
 
 Position getNextPosition(Direction direction, Position pos)
 {
-	switch(direction)
+	switch (direction)
 	{
 		case NORTH:
 			pos.y--;
 			break;
+
 		case SOUTH:
 			pos.y++;
 			break;
+
 		case WEST:
 			pos.x--;
 			break;
+
 		case EAST:
 			pos.x++;
 			break;
+
 		case SOUTHWEST:
 			pos.x--;
 			pos.y++;
 			break;
+
 		case NORTHWEST:
 			pos.x--;
 			pos.y--;
 			break;
+
 		case SOUTHEAST:
 			pos.x++;
 			pos.y++;
 			break;
+
 		case NORTHEAST:
 			pos.x++;
 			pos.y--;
 			break;
+
 		default:
 			break;
 	}
@@ -1024,8 +1206,7 @@ struct WeaponTypeNames
 	WeaponType_t weaponType;
 };
 
-MagicEffectNames magicEffectNames[] =
-{
+MagicEffectNames magicEffectNames[] = {
 	{"redspark", MAGIC_EFFECT_DRAW_BLOOD},
 	{"bluebubble", MAGIC_EFFECT_LOSE_ENERGY},
 	{"poff", MAGIC_EFFECT_POFF},
@@ -1098,8 +1279,7 @@ MagicEffectNames magicEffectNames[] =
 	{"dragonhead", MAGIC_EFFECT_DRAGONHEAD}
 };
 
-ShootTypeNames shootTypeNames[] =
-{
+ShootTypeNames shootTypeNames[] = {
 	{"spear", SHOOT_EFFECT_SPEAR},
 	{"bolt", SHOOT_EFFECT_BOLT},
 	{"arrow", SHOOT_EFFECT_ARROW},
@@ -1145,8 +1325,7 @@ ShootTypeNames shootTypeNames[] =
 	{"cake", SHOOT_EFFECT_CAKE}
 };
 
-CombatTypeNames combatTypeNames[] =
-{
+CombatTypeNames combatTypeNames[] = {
 	{"physical", COMBAT_PHYSICALDAMAGE},
 	{"energy", COMBAT_ENERGYDAMAGE},
 	{"earth", COMBAT_EARTHDAMAGE},
@@ -1163,8 +1342,7 @@ CombatTypeNames combatTypeNames[] =
 	{"death", COMBAT_DEATHDAMAGE}
 };
 
-AmmoTypeNames ammoTypeNames[] =
-{
+AmmoTypeNames ammoTypeNames[] = {
 	{"spear", AMMO_SPEAR},
 	{"arrow", AMMO_ARROW},
 	{"poisonarrow", AMMO_ARROW},
@@ -1191,8 +1369,7 @@ AmmoTypeNames ammoTypeNames[] =
 	{"etherealspear", AMMO_SPEAR}
 };
 
-AmmoActionNames ammoActionNames[] =
-{
+AmmoActionNames ammoActionNames[] = {
 	{"move", AMMOACTION_MOVE},
 	{"moveback", AMMOACTION_MOVEBACK},
 	{"move back", AMMOACTION_MOVEBACK},
@@ -1202,8 +1379,7 @@ AmmoActionNames ammoActionNames[] =
 	{"remove count", AMMOACTION_REMOVECOUNT}
 };
 
-FluidTypeNames fluidTypeNames[] =
-{
+FluidTypeNames fluidTypeNames[] = {
 	{"none", FLUID_NONE},
 	{"water", FLUID_WATER},
 	{"blood", FLUID_BLOOD},
@@ -1228,8 +1404,7 @@ FluidTypeNames fluidTypeNames[] =
 	{"mead", FLUID_MEAD}
 };
 
-SkillIdNames skillIdNames[] =
-{
+SkillIdNames skillIdNames[] = {
 	{"fist", SKILL_FIST},
 	{"club", SKILL_CLUB},
 	{"sword", SKILL_SWORD},
@@ -1241,6 +1416,7 @@ SkillIdNames skillIdNames[] =
 	{"fishing", SKILL_FISH},
 	{"fish", SKILL_FISH},
 	{"level", SKILL__LEVEL},
+	{"magic", SKILL__MAGLEVEL},
 	{"magiclevel", SKILL__MAGLEVEL},
 	{"magic level", SKILL__MAGLEVEL},
 	{"experience", SKILL__EXPERIENCE}
@@ -1260,10 +1436,10 @@ WeaponTypeNames weaponTypeNames[] = {
 
 MagicEffect_t getMagicEffect(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(magicEffectNames) / sizeof(MagicEffectNames); ++i)
+	for (const auto& entry : magicEffectNames)
 	{
-		if(boost::algorithm::iequals(strValue, magicEffectNames[i].name))
-			return magicEffectNames[i].magicEffect;
+		if (iequals(strValue, entry.name))
+			return entry.magicEffect;
 	}
 
 	return MAGIC_EFFECT_UNKNOWN;
@@ -1271,10 +1447,10 @@ MagicEffect_t getMagicEffect(const std::string& strValue)
 
 ShootEffect_t getShootType(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(shootTypeNames) / sizeof(ShootTypeNames); ++i)
+	for (const auto& entry : shootTypeNames)
 	{
-		if(boost::algorithm::iequals(strValue, shootTypeNames[i].name))
-			return shootTypeNames[i].shootType;
+		if (iequals(strValue, entry.name))
+			return entry.shootType;
 	}
 
 	return SHOOT_EFFECT_UNKNOWN;
@@ -1282,10 +1458,10 @@ ShootEffect_t getShootType(const std::string& strValue)
 
 CombatType_t getCombatType(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(combatTypeNames) / sizeof(CombatTypeNames); ++i)
+	for (const auto& entry : combatTypeNames)
 	{
-		if(boost::algorithm::iequals(strValue, combatTypeNames[i].name))
-			return combatTypeNames[i].combatType;
+		if (iequals(strValue, entry.name))
+			return entry.combatType;
 	}
 
 	return COMBAT_NONE;
@@ -1293,10 +1469,10 @@ CombatType_t getCombatType(const std::string& strValue)
 
 Ammo_t getAmmoType(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(ammoTypeNames) / sizeof(AmmoTypeNames); ++i)
+	for (const auto& entry : ammoTypeNames)
 	{
-		if(boost::algorithm::iequals(strValue, ammoTypeNames[i].name))
-			return ammoTypeNames[i].ammoType;
+		if (iequals(strValue, entry.name))
+			return entry.ammoType;
 	}
 
 	return AMMO_NONE;
@@ -1304,10 +1480,10 @@ Ammo_t getAmmoType(const std::string& strValue)
 
 AmmoAction_t getAmmoAction(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(ammoActionNames) / sizeof(AmmoActionNames); ++i)
+	for (const auto& entry : ammoActionNames)
 	{
-		if(boost::algorithm::iequals(strValue, ammoActionNames[i].name))
-			return ammoActionNames[i].ammoAction;
+		if (iequals(strValue, entry.name))
+			return entry.ammoAction;
 	}
 
 	return AMMOACTION_NONE;
@@ -1315,10 +1491,10 @@ AmmoAction_t getAmmoAction(const std::string& strValue)
 
 FluidTypes_t getFluidType(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(fluidTypeNames) / sizeof(FluidTypeNames); ++i)
+	for (const auto& entry : fluidTypeNames)
 	{
-		if(boost::algorithm::iequals(strValue, fluidTypeNames[i].name))
-			return fluidTypeNames[i].fluidType;
+		if (iequals(strValue, entry.name))
+			return entry.fluidType;
 	}
 
 	return FLUID_NONE;
@@ -1326,10 +1502,10 @@ FluidTypes_t getFluidType(const std::string& strValue)
 
 skills_t getSkillId(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(skillIdNames) / sizeof(SkillIdNames); ++i)
+	for (const auto& entry : skillIdNames)
 	{
-		if(boost::algorithm::iequals(strValue, skillIdNames[i].name))
-			return skillIdNames[i].skillId;
+		if (iequals(strValue, entry.name))
+			return entry.skillId;
 	}
 
 	return SKILL_FIST;
@@ -1337,10 +1513,10 @@ skills_t getSkillId(const std::string& strValue)
 
 WeaponType_t getWeaponType(const std::string& strValue)
 {
-	for(uint32_t i = 0; i < sizeof(weaponTypeNames) / sizeof(WeaponTypeNames); ++i)
+	for (const auto& entry : weaponTypeNames)
 	{
-		if(boost::algorithm::iequals(strValue, weaponTypeNames[i].name))
-			return weaponTypeNames[i].weaponType;
+		if (iequals(strValue, entry.name))
+			return entry.weaponType;
 	}
 
 	return WEAPON_NONE;
@@ -1348,7 +1524,7 @@ WeaponType_t getWeaponType(const std::string& strValue)
 
 void getCombatDetails(CombatType_t combatType, MagicEffect_t& magicEffect, Color_t& textColor)
 {
-	switch(combatType)
+	switch (combatType)
 	{
 		case COMBAT_PHYSICALDAMAGE:
 		{
@@ -1417,6 +1593,7 @@ void getCombatDetails(CombatType_t combatType, MagicEffect_t& magicEffect, Color
 		{
 			textColor = COLOR_BLUE;
 			magicEffect = MAGIC_EFFECT_LOSE_ENERGY;
+			break;
 		}
 
 		default:
@@ -1426,7 +1603,7 @@ void getCombatDetails(CombatType_t combatType, MagicEffect_t& magicEffect, Color
 
 std::string getCombatName(CombatType_t combatType)
 {
-	switch(combatType)
+	switch (combatType)
 	{
 		case COMBAT_PHYSICALDAMAGE:
 			return "physical";
@@ -1459,58 +1636,72 @@ std::string getCombatName(CombatType_t combatType)
 	return "unknown";
 }
 
-std::string getSkillName(uint16_t skillId, bool suffix/* = true*/)
+std::string getSkillName(uint16_t skillId, bool suffix /* = true*/)
 {
-	switch(skillId)
+	switch (skillId)
 	{
 		case SKILL_FIST:
 		{
 			std::string tmp = "fist";
-			if(suffix)
+
+			if (suffix)
 				tmp += " fighting";
 
 			return tmp;
 		}
+
 		case SKILL_CLUB:
 		{
 			std::string tmp = "club";
-			if(suffix)
+
+			if (suffix)
 				tmp += " fighting";
 
 			return tmp;
 		}
+
 		case SKILL_SWORD:
 		{
 			std::string tmp = "sword";
-			if(suffix)
+
+			if (suffix)
 				tmp += " fighting";
 
 			return tmp;
 		}
+
 		case SKILL_AXE:
 		{
 			std::string tmp = "axe";
-			if(suffix)
+
+			if (suffix)
 				tmp += " fighting";
 
 			return tmp;
 		}
+
 		case SKILL_DIST:
 		{
 			std::string tmp = "distance";
-			if(suffix)
+
+			if (suffix)
 				tmp += " fighting";
 
 			return tmp;
 		}
+
 		case SKILL_SHIELD:
 			return "shielding";
+
 		case SKILL_FISH:
 			return "fishing";
+
 		case SKILL__MAGLEVEL:
 			return "magic level";
+
 		case SKILL__LEVEL:
 			return "level";
+
 		default:
 			break;
 	}
@@ -1520,7 +1711,7 @@ std::string getSkillName(uint16_t skillId, bool suffix/* = true*/)
 
 std::string getReason(int32_t reasonId)
 {
-	switch(reasonId)
+	switch (reasonId)
 	{
 		case 0:
 			return "Offensive Name";
@@ -1574,47 +1765,58 @@ std::string getReason(int32_t reasonId)
 std::string getAction(ViolationAction_t actionId, bool ipBanishment)
 {
 	std::string action = "Unknown";
-	switch(actionId)
+
+	switch (actionId)
 	{
 		case ACTION_NOTATION:
 			action = "Notation";
 			break;
+
 		case ACTION_NAMEREPORT:
 			action = "Name Report";
 			break;
+
 		case ACTION_BANISHMENT:
 			action = "Banishment";
 			break;
+
 		case ACTION_BANREPORT:
 			action = "Name Report + Banishment";
 			break;
+
 		case ACTION_BANFINAL:
 			action = "Banishment + Final Warning";
 			break;
+
 		case ACTION_BANREPORTFINAL:
 			action = "Name Report + Banishment + Final Warning";
 			break;
+
 		case ACTION_STATEMENT:
 			action = "Statement Report";
 			break;
-		//internal use
+
 		case ACTION_DELETION:
 			action = "Deletion";
 			break;
+
 		case ACTION_NAMELOCK:
 			action = "Name Lock";
 			break;
+
 		case ACTION_BANLOCK:
 			action = "Name Lock + Banishment";
 			break;
+
 		case ACTION_BANLOCKFINAL:
 			action = "Name Lock + Banishment + Final Warning";
 			break;
+
 		default:
 			break;
 	}
 
-	if(ipBanishment)
+	if (ipBanishment)
 		action += " + IP Banishment";
 
 	return action;
@@ -1622,7 +1824,7 @@ std::string getAction(ViolationAction_t actionId, bool ipBanishment)
 
 std::string getWeaponName(WeaponType_t weaponType)
 {
-	switch(weaponType)
+	switch (weaponType)
 	{
 		case WEAPON_SWORD:
 			return "sword";
@@ -1647,44 +1849,46 @@ std::string getWeaponName(WeaponType_t weaponType)
 	return "";
 }
 
-std::string parseVocationString(StringVec vocStringVec)
+std::string parseVocationString(const StringVec& vocStringVec)
 {
-	std::string str = "";
-	if(!vocStringVec.empty())
-	{
-		for(StringVec::iterator it = vocStringVec.begin(); it != vocStringVec.end(); ++it)
-		{
-			if((*it) != vocStringVec.front())
-			{
-				if((*it) != vocStringVec.back())
-					str += ", ";
-				else
-					str += " and ";
-			}
+	std::string result;
 
-			str += (*it);
-			str += "s";
+	for (size_t i = 0; i < vocStringVec.size(); ++i)
+	{
+		if (i > 0)
+		{
+			if (i + 1 < vocStringVec.size())
+				result += ", ";
+			else
+				result += " and ";
 		}
+
+		result += vocStringVec[i];
+		result += 's';
 	}
 
-	return str;
+	return result;
 }
 
-bool parseVocationNode(xmlNodePtr vocationNode, VocationMap& vocationMap, StringVec& vocStringVec, std::string& errorStr)
+bool parseVocationNode(pugi::xml_node vocationNode, VocationMap& vocationMap, StringVec& vocStringVec, std::string& errorStr)
 {
-	if(xmlStrcmp(vocationNode->name,(const xmlChar*)"vocation"))
+	if (std::strcmp(vocationNode.name(), "vocation") != 0)
 		return true;
 
 	int32_t vocationId = -1;
 	std::string strValue, tmpStrValue;
-	if(readXMLString(vocationNode, "name", strValue))
+
+	if (readXMLString(vocationNode, "name", strValue))
 	{
 		vocationId = Vocations::getInstance()->getVocationId(strValue);
-		if(vocationId != -1)
+
+		if (vocationId != -1)
 		{
 			vocationMap[vocationId] = true;
+
 			int32_t promotedVocation = Vocations::getInstance()->getPromotedVocation(vocationId);
-			if(promotedVocation != -1)
+
+			if (promotedVocation != -1)
 				vocationMap[promotedVocation] = true;
 		}
 		else
@@ -1693,27 +1897,30 @@ bool parseVocationNode(xmlNodePtr vocationNode, VocationMap& vocationMap, String
 			return false;
 		}
 	}
-	else if(readXMLString(vocationNode, "id", strValue))
+	else if (readXMLString(vocationNode, "id", strValue))
 	{
 		IntegerVec intVector;
-		if(!parseIntegerVec(strValue, intVector))
+
+		if (!parseIntegerVec(strValue, intVector))
 		{
 			errorStr = "Invalid vocation id - '" + strValue + "'";
 			return false;
 		}
 
-		size_t size = intVector.size();
-		for(size_t i = 0; i < size; ++i)
+		for (size_t i = 0; i < intVector.size(); ++i)
 		{
 			Vocation* vocation = Vocations::getInstance()->getVocation(intVector[i]);
-			if(vocation && vocation->getName() != "")
+
+			if (vocation && vocation->getName() != "")
 			{
 				vocationId = vocation->getId();
 				strValue = vocation->getName();
 
 				vocationMap[vocationId] = true;
+
 				int32_t promotedVocation = Vocations::getInstance()->getPromotedVocation(vocationId);
-				if(promotedVocation != -1)
+
+				if (promotedVocation != -1)
 					vocationMap[promotedVocation] = true;
 			}
 			else
@@ -1727,31 +1934,44 @@ bool parseVocationNode(xmlNodePtr vocationNode, VocationMap& vocationMap, String
 		}
 	}
 
-	if(vocationId != -1 && (!readXMLString(vocationNode, "showInDescription", tmpStrValue) || booleanString(tmpStrValue)))
+	if (vocationId != -1 && (!readXMLString(vocationNode, "showInDescription", tmpStrValue) || booleanString(tmpStrValue)))
+	{
 		vocStringVec.push_back(asLowerCaseString(strValue));
+	}
 
 	return true;
 }
 
 bool parseIntegerVec(std::string str, IntegerVec& intVector)
 {
-	StringVec strVector = explodeString(str, ",;");
-	IntegerVec tmpIntVector;
-	for(StringVec::iterator it = strVector.begin(); it != strVector.end(); ++it)
-	{
-		tmpIntVector = vectorAtoi(explodeString((*it), "-"));
-		
-		if (tmpIntVector.size() == 0)
-			return false;
-		
-		if(!tmpIntVector[0] && it->substr(0, 1) != "0")
-			continue;
+	const StringVec strVector = explodeString(str, ",;");
 
-		intVector.push_back(tmpIntVector[0]);
-		if(tmpIntVector.size() > 1)
+	for (const auto& value : strVector)
+	{
+		if (value.empty())
+			return false;
+
+		const StringVec rangeVector = explodeString(value, "-");
+
+		if (rangeVector.empty() || rangeVector.size() > 2)
+			return false;
+
+		int32_t firstValue = 0;
+
+		if (!parseInteger32(rangeVector[0], firstValue))
+			return false;
+
+		intVector.push_back(firstValue);
+
+		if (rangeVector.size() == 2)
 		{
-			while(tmpIntVector[0] < tmpIntVector[1])
-				intVector.push_back(++tmpIntVector[0]);
+			int32_t lastValue = 0;
+
+			if (!parseInteger32(rangeVector[1], lastValue))
+				return false;
+
+			while (firstValue < lastValue)
+				intVector.push_back(++firstValue);
 		}
 	}
 
@@ -1760,26 +1980,36 @@ bool parseIntegerVec(std::string str, IntegerVec& intVector)
 
 bool fileExists(const std::string& filename)
 {
-	return boost::filesystem::exists(filename);
+#ifdef _WIN32
+	const DWORD attributes = GetFileAttributesA(filename.c_str());
+	return attributes != INVALID_FILE_ATTRIBUTES;
+#else
+	struct stat buffer;
+	return stat(filename.c_str(), &buffer) == 0;
+#endif
 }
 
 uint32_t adlerChecksum(uint8_t* data, size_t length)
 {
-	if(length > NETWORK_MAX_SIZE || !length)
+	if (!data || !length || length > NETWORK_MAX_SIZE)
 		return 0;
 
 	const uint16_t adler = 65521;
-	uint32_t a = 1, b = 0;
-	while(length > 0)
+
+	uint32_t a = 1;
+	uint32_t b = 0;
+
+	while (length > 0)
 	{
 		size_t tmp = length > 5552 ? 5552 : length;
 		length -= tmp;
+
 		do
 		{
 			a += *data++;
 			b += a;
-		}
-		while(--tmp);
+		} while (--tmp);
+
 		a %= adler;
 		b %= adler;
 	}
@@ -1787,73 +2017,83 @@ uint32_t adlerChecksum(uint8_t* data, size_t length)
 	return (b << 16) | a;
 }
 
-std::string getFilePath(FileType_t type, std::string name/* = ""*/)
+std::string getFilePath(FileType_t type, std::string name /* = ""*/)
 {
-	#ifdef __FILESYSTEM_HIERARCHY_STANDARD__
+#ifdef __FILESYSTEM_HIERARCHY_STANDARD__
 	std::string path = "/var/lib/tfs/";
-	#else
+#else
 	std::string path = g_config.getString(ConfigManager::DATA_DIRECTORY);
-	#endif
-	switch(type)
+#endif
+
+	switch (type)
 	{
 		case FILE_TYPE_OTHER:
 			path += name;
 			break;
+
 		case FILE_TYPE_XML:
 			path += "XML/" + name;
 			break;
+
 		case FILE_TYPE_LOG:
-			#ifndef __FILESYSTEM_HIERARCHY_STANDARD__
+#ifndef __FILESYSTEM_HIERARCHY_STANDARD__
 			path = g_config.getString(ConfigManager::LOGS_DIRECTORY) + name;
-			#else
+#else
 			path = "/var/log/tfs/" + name;
-			#endif
+#endif
 			break;
+
 		case FILE_TYPE_MOD:
 		{
-			#ifndef __FILESYSTEM_HIERARCHY_STANDARD__
+#ifndef __FILESYSTEM_HIERARCHY_STANDARD__
 			path = "mods/" + name;
-			#else
+#else
 			path = "/usr/share/tfs/" + name;
-			#endif
+#endif
 			break;
 		}
+
 		case FILE_TYPE_CONFIG:
 		{
-			#if defined(__HOMEDIR_CONF__)
-			if(fileExists("~/.tfs/" + name))
+#if defined(__HOMEDIR_CONF__)
+			if (fileExists("~/.tfs/" + name))
 				path = "~/.tfs/" + name;
 			else
-			#endif
-			#if defined(__FILESYSTEM_HIERARCHY_STANDARD__)
+#endif
+#if defined(__FILESYSTEM_HIERARCHY_STANDARD__)
 				path = "/etc/tfs/" + name;
-			#else
+#else
 				path = name;
-			#endif
+#endif
 			break;
 		}
+
 		default:
 			std::clog << "> ERROR: Wrong file type!" << std::endl;
 			break;
 	}
+
 	return path;
 }
 
 uint8_t serverFluidToClient(uint8_t serverFluid)
 {
-	uint8_t size = sizeof(clientToServerFluidMap) / sizeof(int8_t);
-	for(uint8_t i = 0; i < size; ++i)
+	uint8_t size = static_cast<uint8_t>(sizeof(clientToServerFluidMap) / sizeof(uint8_t));
+
+	for (uint8_t i = 0; i < size; ++i)
 	{
-		if(clientToServerFluidMap[i] == serverFluid)
+		if (clientToServerFluidMap[i] == serverFluid)
 			return i;
 	}
+
 	return 0;
 }
 
 uint8_t clientFluidToServer(uint8_t clientFluid)
 {
-	uint8_t size = sizeof(clientToServerFluidMap) / sizeof(int8_t);
-	if(clientFluid >= size)
+	uint8_t size = static_cast<uint8_t>(sizeof(clientToServerFluidMap) / sizeof(uint8_t));
+
+	if (clientFluid >= size)
 		return 0;
 
 	return clientToServerFluidMap[clientFluid];

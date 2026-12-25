@@ -1,47 +1,58 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Beds system: player rest mechanics, house integration, and regeneration logic.
+ */
+
 #include "otpch.h"
 
 #include "beds.h"
 #include "house.h"
-
 #include "player.h"
 #include "iologindata.h"
-
 #include "game.h"
 #include "configmanager.h"
+
+#include <algorithm>
+#include <ctime>
+#include <functional>
 
 extern Game g_game;
 extern ConfigManager g_config;
 
+void BedItem::onRemoved()
+{
+	Item::onRemoved();
+
+	if (!isRemoved())
+		return;
+
+	if (house)
+		house->removeBed(this);
+
+	if (sleeper && Beds::getInstance()->getBedBySleeper(sleeper) == this)
+		Beds::getInstance()->setBedSleeper(nullptr, sleeper);
+
+	house = nullptr;
+}
+
 Attr_ReadValue BedItem::readAttr(AttrTypes_t attr, PropStream& propStream)
 {
-	switch(attr)
+	switch (attr)
 	{
 		case ATTR_SLEEPERGUID:
 		{
 			uint32_t _sleeper;
-			if(!propStream.getLong(_sleeper))
+			if (!propStream.getLong(_sleeper))
 				return ATTR_READ_ERROR;
 
-			if(_sleeper)
+			if (_sleeper)
 			{
 				std::string name;
-				if(IOLoginData::getInstance()->getNameByGuid(_sleeper, name))
+				if (IOLoginData::getInstance()->getNameByGuid(_sleeper, name))
 				{
 					setSpecialDescription(name + " is sleeping there.");
 					Beds::getInstance()->setBedSleeper(this, _sleeper);
@@ -55,7 +66,7 @@ Attr_ReadValue BedItem::readAttr(AttrTypes_t attr, PropStream& propStream)
 		case ATTR_SLEEPSTART:
 		{
 			uint32_t sleepStart;
-			if(!propStream.getLong(sleepStart))
+			if (!propStream.getLong(sleepStart))
 				return ATTR_READ_ERROR;
 
 			setAttribute("sleepstart", (int32_t)sleepStart);
@@ -71,8 +82,8 @@ Attr_ReadValue BedItem::readAttr(AttrTypes_t attr, PropStream& propStream)
 
 bool BedItem::serializeAttr(PropWriteStream& propWriteStream) const
 {
-	bool ret = Item::serializeAttr(propWriteStream);
-	if(!sleeper)
+	const bool ret = Item::serializeAttr(propWriteStream);
+	if (!sleeper)
 		return ret;
 
 	propWriteStream.addByte(ATTR_SLEEPERGUID);
@@ -82,27 +93,26 @@ bool BedItem::serializeAttr(PropWriteStream& propWriteStream) const
 
 BedItem* BedItem::getNextBedItem()
 {
-	if(Tile* tile = g_game.getTile(getNextPosition(Item::items[getID()].bedPartnerDir, getPosition())))
+	if (Tile* tile = g_game.getTile(getNextPosition(Item::items[getID()].bedPartnerDir, getPosition())))
 		return tile->getBedItem();
 
-	return NULL;
+	return nullptr;
 }
 
 bool BedItem::canUse(Player* player)
 {
-	if(!house || !player || player->isRemoved() || (!player->isPremium() && g_config.getBool(
-		ConfigManager::BED_REQUIRE_PREMIUM)))
+	if (!house || !player || player->isRemoved() || (!player->isPremium() && g_config.getBool(ConfigManager::BED_REQUIRE_PREMIUM)))
 		return false;
 
-	if(!sleeper || house->getHouseAccessLevel(player) == HOUSE_OWNER)
+	if (!sleeper || house->getHouseAccessLevel(player) == HOUSE_OWNER)
 		return isBed();
 
 	Player* _player = g_game.getPlayerByGuidEx(sleeper);
-	if(!_player)
+	if (!_player)
 		return isBed();
 
-	bool ret = house->getHouseAccessLevel(_player) <= house->getHouseAccessLevel(player);
-	if(_player->isVirtual())
+	const bool ret = house->getHouseAccessLevel(_player) <= house->getHouseAccessLevel(player);
+	if (_player->isVirtual())
 		delete _player;
 
 	return ret;
@@ -110,80 +120,94 @@ bool BedItem::canUse(Player* player)
 
 void BedItem::sleep(Player* player)
 {
-	if(!house || !player || player->isRemoved())
+	if (!house || !player || player->isRemoved())
 		return;
 
-	if(!sleeper)
+	if (!sleeper)
 	{
 		Beds::getInstance()->setBedSleeper(this, player->getGUID());
 		internalSetSleeper(player);
 
 		BedItem* nextBedItem = getNextBedItem();
-		if(nextBedItem)
+		if (nextBedItem)
 			nextBedItem->internalSetSleeper(player);
 
 		updateAppearance(player);
-		if(nextBedItem)
+		if (nextBedItem)
 			nextBedItem->updateAppearance(player);
 
-		player->getTile()->moveCreature(NULL, player, getTile());
+		if (player->getTile())
+			player->getTile()->moveCreature(nullptr, player, getTile());
+
 		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_SLEEP);
-		g_scheduler.addEvent(createSchedulerTask(SCHEDULER_MINTICKS, boost::bind(&Game::kickPlayer, &g_game, player->getID(), false)));
+		auto kickPlayer = [playerId = player->getID()]()
+		{
+			g_game.kickPlayer(playerId, false);
+		};
+		g_scheduler.addEvent(createSchedulerTask(SCHEDULER_MINTICKS, std::move(kickPlayer)));
 	}
-	else if(Item::items[getID()].transformUseTo)
+	else if (Item::items[getID()].transformUseTo)
 	{
 		wakeUp();
 		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
 	}
 	else
+	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
+	}
 }
 
 void BedItem::wakeUp()
 {
-	if(!house)
+	if (!house)
 		return;
 
-	if(sleeper)
+	if (sleeper)
 	{
-		if(Player* player = g_game.getPlayerByGuidEx(sleeper))
+		if (Player* player = g_game.getPlayerByGuidEx(sleeper))
 		{
 			regeneratePlayer(player);
-			if(player->isVirtual())
+
+			if (player->isVirtual())
 			{
 				IOLoginData::getInstance()->savePlayer(player);
 				delete player;
 			}
 			else
+			{
 				g_game.addCreatureHealth(player);
+			}
 		}
 	}
 
-	Beds::getInstance()->setBedSleeper(NULL, sleeper);
+	Beds::getInstance()->setBedSleeper(nullptr, sleeper);
 	internalRemoveSleeper();
 
 	BedItem* nextBedItem = getNextBedItem();
-	if(nextBedItem)
+	if (nextBedItem)
 		nextBedItem->internalRemoveSleeper();
 
-	updateAppearance(NULL);
-	if(nextBedItem)
-		nextBedItem->updateAppearance(NULL);
+	updateAppearance(nullptr);
+	if (nextBedItem)
+		nextBedItem->updateAppearance(nullptr);
 }
 
 void BedItem::regeneratePlayer(Player* player) const
 {
 	bool ok;
-	int32_t sleepStart = getIntegerAttribute("sleepstart", ok);
-	int32_t sleptTime = (int32_t)time(NULL) - sleepStart;
-	if(Condition* condition = player->getCondition(CONDITION_REGENERATION, CONDITIONID_DEFAULT))
+	const int32_t sleepStart = getIntegerAttribute("sleepstart", ok);
+	if (!ok)
+		return;
+
+	const int32_t sleptTime = (int32_t)time(nullptr) - sleepStart;
+	if (Condition* condition = player->getCondition(CONDITION_REGENERATION, CONDITIONID_DEFAULT))
 	{
 		int32_t amount = sleptTime / 30;
-		if(condition->getTicks() != -1)
+		if (condition->getTicks() != -1)
 		{
 			amount = std::min((condition->getTicks() / 1000), sleptTime) / 30;
-			int32_t tmp = condition->getTicks() - (amount * 30000);
-			if(tmp <= 0)
+			const int32_t tmp = condition->getTicks() - (amount * 30000);
+			if (tmp <= 0)
 				player->removeCondition(condition);
 			else
 				condition->setTicks(tmp);
@@ -193,25 +217,26 @@ void BedItem::regeneratePlayer(Player* player) const
 		player->changeMana(amount);
 	}
 
-	player->changeSoul((int32_t)std::max((float)0, (float)sleptTime / (60 * 15)));
+	player->changeSoul((int32_t)std::max(0.f, (float)sleptTime / (60 * 15)));
 }
 
 void BedItem::updateAppearance(const Player* player)
 {
 	const ItemType& it = Item::items[getID()];
-	if(it.type != ITEM_TYPE_BED)
+	if (it.type != ITEM_TYPE_BED)
 		return;
 
-	if(player && it.transformBed[player->getSex(false)])
+	if (player && it.transformBed[player->getSex(false)])
 	{
-		const ItemType& newType = Item::items[it.transformBed[player->getSex(false)]];
-		if(newType.type == ITEM_TYPE_BED)
-			g_game.transformItem(this, it.transformBed[player->getSex(false)]);
+		const uint16_t newId = it.transformBed[player->getSex(false)];
+		const ItemType& newType = Item::items[newId];
+		if (newType.type == ITEM_TYPE_BED)
+			g_game.transformItem(this, newId);
 	}
-	else if(it.transformUseTo)
+	else if (it.transformUseTo)
 	{
 		const ItemType& newType = Item::items[it.transformUseTo];
-		if(newType.type == ITEM_TYPE_BED)
+		if (newType.type == ITEM_TYPE_BED)
 			g_game.transformItem(this, it.transformUseTo);
 	}
 }
@@ -219,7 +244,7 @@ void BedItem::updateAppearance(const Player* player)
 void BedItem::internalSetSleeper(const Player* player)
 {
 	sleeper = player->getGUID();
-	setAttribute("sleepstart", (int32_t)time(NULL));
+	setAttribute("sleepstart", (int32_t)time(nullptr));
 	setSpecialDescription(player->getName() + " is sleeping there.");
 }
 
@@ -232,9 +257,9 @@ void BedItem::internalRemoveSleeper()
 
 BedItem* Beds::getBedBySleeper(uint32_t guid)
 {
-	std::map<uint32_t, BedItem*>::iterator it = BedSleepersMap.find(guid);
-	if(it != BedSleepersMap.end())
+	auto it = BedSleepersMap.find(guid);
+	if (it != BedSleepersMap.end())
 		return it->second;
 
-	return NULL;
+	return nullptr;
 }

@@ -18,7 +18,7 @@
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="20" attack="24"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-50"/>
 	</attacks>
 	<defenses armor="3" defense="4"/>
 	<voices interval="5000" chance="10">

@@ -1,15 +1,53 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <quests>
-	<quest name="Example Quest I" startstorageid="30031" startstoragevalue="1">
-		<mission name="The head of Kiper" storageid="1001" startvalue="1" endvalue="3">
-			<missionstate id="1" description="Kill Kiper!"/>
-			<missionstate id="2" description="Give his head to Talaturen!"/>
-			<missionstate id="3" description="Take the medal you got from Talaturen to Ruly!"/>
-		</mission>
-		<mission name="Ruly's Revenge" storageid="30031" startvalue="4" endvalue="6">
-			<missionstate id="4" description="You received a document with instructions from Ruly, follow them."/>
-			<missionstate id="5" description="Go back to Ruly and tell him that you followed his instructions to the end."/>
-			<missionstate id="6" description="You got a reward from Ruly, he was very thankful with that you helped him to take his revenge."/>
+	<!-- Example 1: Quest with a single mission -->
+	<!--
+	<quest name="Rat Slayer" startstorageid="50000" startstoragevalue="1">
+		<mission name="Kill Rats" storageid="50001" startvalue="1" endvalue="5">
+			<missionstate id="1" description="Kill 5 rats."/>
+			<missionstate id="5" description="Return to the guard for your reward."/>
 		</mission>
 	</quest>
+	-->
+
+	<!-- Example 2: Quest with two missions -->
+	<!--
+	<quest name="Lost Amulet" startstorageid="51000" startstoragevalue="1">
+		<mission name="Find the Cave" storageid="51001" startvalue="1" endvalue="2">
+			<missionstate id="1" description="Search for the cave entrance."/>
+			<missionstate id="2" description="You found the cave."/>
+		</mission>
+		<mission name="Retrieve the Amulet" storageid="51002" startvalue="3" endvalue="4">
+			<missionstate id="3" description="Look for the amulet inside the cave."/>
+			<missionstate id="4" description="Return the amulet to the villager."/>
+		</mission>
+	</quest>
+	-->
+
+	<!-- Example 3: Mission with a range of states -->
+	<!--
+	<quest name="Hunter Training" startstorageid="52000" startstoragevalue="1">
+		<mission name="Practice Shots" storageid="52001" startvalue="10" endvalue="15">
+			<missionstate id="10-15" description="Hit the training targets to improve your aim."/>
+		</mission>
+	</quest>
+	-->
+
+	<!-- Example 4: Mission without missionstate (uses 'state') -->
+	<!--
+	<quest name="Herbalist Help" startstorageid="53000" startstoragevalue="1">
+		<mission name="Collect Herbs" state="Find 3 healing herbs in the forest."
+				 storageid="53001" startvalue="1" endvalue="3"/>
+	</quest>
+	-->
+
+	<!-- Example 5: Mission without notifications -->
+	<!--
+	<quest name="Silent Quest" startstorageid="54000" startstoragevalue="1">
+		<mission name="Secret Mission" storageid="54001" startvalue="1" endvalue="2" notify="false">
+			<missionstate id="1" description="A mysterious figure gave you instructions."/>
+			<missionstate id="2" description="You completed the secret task."/>
+		</mission>
+	</quest>
+	-->
 </quests>

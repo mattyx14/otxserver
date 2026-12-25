@@ -1,32 +1,35 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Protocol system: Handles low-level connection, encryption (XTEA/RSA),
+ * message framing, checksum, and dispatch of incoming/outgoing packets.
+ */
 
-#ifndef FS_PROTOCOL_H_D71405071ACF4137A4B1203899DE80E1
-#define FS_PROTOCOL_H_D71405071ACF4137A4B1203899DE80E1
+#ifndef OTX_PROTOCOL_H
+#define OTX_PROTOCOL_H
+
+#include <cstdint>
+#include <cstring>
+#include <memory>
 
 #include "connection.h"
+#include "networkmessage.h"
+#include "outputmessage.h"
 
 class Protocol : public std::enable_shared_from_this<Protocol>
 {
 	public:
-		explicit Protocol(Connection_ptr connection) : connection(connection), key(), encryptionEnabled(false), checksumEnabled(true), rawMessages(false) {}
+		explicit Protocol(Connection_ptr protocolConnection)
+			: outputBuffer(nullptr), connection(std::move(protocolConnection)), key{0, 0, 0, 0}, encryptionEnabled(false),
+			checksumEnabled(true), rawMessages(false)
+		{
+		}
+
 		virtual ~Protocol() = default;
 
-		// non-copyable
 		Protocol(const Protocol&) = delete;
 		Protocol& operator=(const Protocol&) = delete;
 
@@ -37,58 +40,52 @@ class Protocol : public std::enable_shared_from_this<Protocol>
 		virtual void onRecvFirstMessage(NetworkMessage& msg) = 0;
 		virtual void onConnect() {}
 
-		bool isConnectionExpired() const {
-			return connection.expired();
-		}
+		bool isConnectionExpired() const { return connection.expired(); }
 
-		Connection_ptr getConnection() const {
-			return connection.lock();
-		}
+		Connection_ptr getConnection() const { return connection.lock(); }
 
 		uint32_t getIP() const;
 
-		//Use this function for autosend messages only
 		OutputMessage_ptr getOutputBuffer();
 		OutputMessage_ptr getOutputBuffer(int32_t size);
 
-		OutputMessage_ptr& getCurrentBuffer() {
-			return outputBuffer;
-		}
+		OutputMessage_ptr& getCurrentBuffer() { return outputBuffer; }
 
-		void send(OutputMessage_ptr msg) const {
-			if (auto connection = getConnection()) {
-				connection->send(msg);
+		void send(OutputMessage_ptr msg) const
+		{
+			if (auto conn = getConnection())
+			{
+				conn->send(std::move(msg));
 			}
 		}
 
 	protected:
-		void disconnect() const {
-			if (auto connection = getConnection()) {
-				connection->close();
+		void disconnect() const
+		{
+			if (auto conn = getConnection())
+			{
+				conn->close();
 			}
 		}
-		void enableXTEAEncryption() {
-			encryptionEnabled = true;
-		}
-		void setXTEAKey(const uint32_t* key) {
-			memcpy(this->key, key, sizeof(*key) * 4);
-		}
-		void disableChecksum() {
-			checksumEnabled = false;
-		}
+
+		void enableXTEAEncryption() { encryptionEnabled = true; }
+
+		void setXTEAKey(const uint32_t* keyPtr) { std::memcpy(key, keyPtr, sizeof(uint32_t) * 4); }
+
+		void disableChecksum() { checksumEnabled = false; }
 
 		void XTEA_encrypt(OutputMessage& msg) const;
 		bool XTEA_decrypt(NetworkMessage& msg) const;
 		static bool RSA_decrypt(NetworkMessage& msg);
 
-		void setRawMessages(bool value) {
-			rawMessages = value;
-		}
+		void setRawMessages(bool value) { rawMessages = value; }
 
 		virtual void release() {}
+
 		friend class Connection;
 
 		OutputMessage_ptr outputBuffer;
+
 	private:
 		const ConnectionWeak_ptr connection;
 		uint32_t key[4];
@@ -96,4 +93,5 @@ class Protocol : public std::enable_shared_from_this<Protocol>
 		bool checksumEnabled;
 		bool rawMessages;
 };
-#endif
+
+#endif // OTX_PROTOCOL_H

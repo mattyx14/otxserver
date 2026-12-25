@@ -1,19 +1,14 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Modernized party system with dynamic vocation detection,
+ * optimized icon dispatching, shared experience validation,
+ * and extended compatibility for custom vocations and roles.
+ */
+
 #include "otpch.h"
 #include "party.h"
 
@@ -28,79 +23,100 @@ extern ConfigManager g_config;
 
 Party::Party(Player* _leader)
 {
-	sharedExpActive = sharedExpEnabled = false;
+	sharedExpActive = false;
+	sharedExpEnabled = false;
 	currentExpMultiplier = 1;
-	if(_leader)
+
+	if (_leader)
 	{
 		leader = _leader;
 		leader->setParty(this);
 		leader->sendPlayerIcons(leader);
 	}
+	else
+	{
+		leader = nullptr;
+	}
 }
 
 void Party::disband()
 {
-	leader->sendClosePrivate(CHANNEL_PARTY);
-	leader->setParty(NULL);
-	leader->sendTextMessage(MSG_PARTY, "Your party has been disbanded.");
-
-	leader->sendPlayerIcons(leader);
-	for(PlayerVector::iterator it = inviteList.begin(); it != inviteList.end(); ++it)
+	if (!leader)
 	{
-		(*it)->removePartyInvitation(this);
-		(*it)->sendPlayerIcons(leader);
-		(*it)->sendPlayerIcons(*it);
-		leader->sendPlayerIcons(*it);
+		g_chat.deletePartyChannel(this);
+		delete this;
+		return;
+	}
+
+	g_chat.removeUserFromChannel(leader, CHANNEL_PARTY);
+	leader->sendClosePrivate(CHANNEL_PARTY);
+	leader->setParty(nullptr);
+	leader->sendTextMessage(MSG_PARTY, "Your party has been disbanded.");
+	leader->sendPlayerIcons(leader);
+
+	for (auto player : inviteList)
+	{
+		player->removePartyInvitation(this);
+		player->sendPlayerIcons(leader);
+		player->sendPlayerIcons(player);
+		leader->sendPlayerIcons(player);
 	}
 
 	inviteList.clear();
-	for(PlayerVector::iterator it = memberList.begin(); it != memberList.end(); ++it)
-	{
-		(*it)->sendClosePrivate(CHANNEL_PARTY);
-		(*it)->setParty(NULL);
-		(*it)->sendTextMessage(MSG_PARTY, "Your party has been disbanded.");
 
-		(*it)->sendPlayerIcons(*it);
-		(*it)->sendPlayerIcons(leader);
-		leader->sendPlayerIcons(*it);
+	for (auto player : memberList)
+	{
+		g_chat.removeUserFromChannel(player, CHANNEL_PARTY);
+		player->sendClosePrivate(CHANNEL_PARTY);
+		player->setParty(nullptr);
+		player->sendTextMessage(MSG_PARTY, "Your party has been disbanded.");
+
+		player->sendPlayerIcons(player);
+		player->sendPlayerIcons(leader);
+		leader->sendPlayerIcons(player);
 	}
 
 	memberList.clear();
-	leader = NULL;
+
+	leader = nullptr;
+
+	g_chat.deletePartyChannel(this);
 	delete this;
 }
 
 bool Party::leave(Player* player)
 {
-	if(!isPlayerMember(player) && player != leader)
+	if (!player || player->isRemoved())
+		return false;
+
+	if (!isPlayerMember(player) && player != leader)
 		return false;
 
 	bool missingLeader = false;
-	if(leader == player)
+
+	if (leader == player)
 	{
-		if(!memberList.empty())
+		if (memberList.empty())
 		{
-			if(memberList.size() == 1 && inviteList.empty())
-				missingLeader = true;
-			else
-				passLeadership(memberList.front());
+			missingLeader = true;
 		}
 		else
-			missingLeader = true;
+		{
+			passLeadership(memberList.front());
+		}
 	}
 
-	//since we already passed the leadership, we remove the player from the list
-	PlayerVector::iterator it = std::find(memberList.begin(), memberList.end(), player);
-	if(it != memberList.end())
+	auto it = std::find(memberList.begin(), memberList.end(), player);
+	if (it != memberList.end())
 		memberList.erase(it);
 
 	it = std::find(inviteList.begin(), inviteList.end(), player);
-	if(it != inviteList.end())
+	if (it != inviteList.end())
 		inviteList.erase(it);
 
-	player->setParty(NULL);
+	g_chat.removeUserFromChannel(player, CHANNEL_PARTY);
 	player->sendClosePrivate(CHANNEL_PARTY);
-
+	player->setParty(nullptr);
 	player->sendTextMessage(MSG_PARTY, "You have left the party.");
 	player->sendPlayerIcons(player);
 
@@ -113,9 +129,9 @@ bool Party::leave(Player* player)
 
 	char buffer[105];
 	sprintf(buffer, "%s has left the party.", player->getName().c_str());
-
 	broadcastMessage(MSG_PARTY, buffer);
-	if(missingLeader || canDisband())
+
+	if (missingLeader || canDisband())
 		disband();
 
 	return true;
@@ -129,52 +145,59 @@ void Party::updateExperienceMult()
 		return;
 	}
 
-	int16_t sorc = 0;
-	int16_t druid = 0;
-	int16_t paladin = 0;
-	int16_t knight = 0;
+	// Detect existing vocations (dynamic)
+	std::unordered_set<uint16_t> vocationsPresent;
 
-	if ((leader)->getVocationId() == 1 || (leader)->getVocationId() == 5) // sorc
-		sorc = 1;
-	else if ((leader)->getVocationId() == 2 || (leader)->getVocationId() == 6) // druid
-		druid = 1;
-	else if ((leader)->getVocationId() == 3 || (leader)->getVocationId() == 7) // paladin
-		paladin = 1;
-	else if ((leader)->getVocationId() == 4 || (leader)->getVocationId() == 8) // knight
-		knight = 1;
-
-
-	for (PlayerVector::iterator it = memberList.begin(); it != memberList.end(); ++it)
+	auto addVoc = [&](Player* p)
 	{
-		if ((*it)->getVocationId() == 1 || (*it)->getVocationId() == 5) // sorc
-			sorc = 1;
-		else if ((*it)->getVocationId() == 2 || (*it)->getVocationId() == 6) // druid
-			druid = 1;
-		else if ((*it)->getVocationId() == 3 || (*it)->getVocationId() == 7) // paladin
-			paladin = 1;
-		else if ((*it)->getVocationId() == 4 || (*it)->getVocationId() == 8) // knight
-			knight = 1;
-	}
+		if (!p)
+			return;
 
-	int16_t addition = knight + druid + sorc + paladin;
-	if (addition == 1)
+		uint16_t vocId = p->getVocationId();
+		if (vocId > 0)
+		{
+			vocationsPresent.insert(vocId);
+		}
+	};
+
+	addVoc(leader);
+	for (auto m : memberList)
+		addVoc(m);
+
+	// Count different vocations
+	const int distinctCount = vocationsPresent.size();
+
+	// Apply multiplier based on different vocations
+	if (distinctCount <= 1)
+	{
 		currentExpMultiplier = 1;
-	else if (addition == 2)
+	}
+	else if (distinctCount == 2)
+	{
 		currentExpMultiplier = g_config.getDouble(ConfigManager::TWO_VOCATION_PARTY);
-	else if (addition == 3)
+	}
+	else if (distinctCount == 3)
+	{
 		currentExpMultiplier = g_config.getDouble(ConfigManager::THREE_VOCATION_PARTY);
-	else if (addition == 4)
+	}
+	else if (distinctCount >= 4)
+	{
+		// Maximum value even if there are 5+ different vocations
 		currentExpMultiplier = g_config.getDouble(ConfigManager::FOUR_VOCATION_PARTY);
+	}
+	else
+	{
+		currentExpMultiplier = 1;
+	}
 }
 
 bool Party::passLeadership(Player* player)
 {
-	if(!isPlayerMember(player) || player == leader)
+	if (!isPlayerMember(player) || player == leader)
 		return false;
 
-	//Remove it before to broadcast the message correctly
-	PlayerVector::iterator it = std::find(memberList.begin(), memberList.end(), player);
-	if(it != memberList.end())
+	auto it = std::find(memberList.begin(), memberList.end(), player);
+	if (it != memberList.end())
 		memberList.erase(it);
 
 	Player* oldLeader = leader;
@@ -186,31 +209,37 @@ bool Party::passLeadership(Player* player)
 	broadcastMessage(MSG_PARTY, buffer, true);
 
 	player->sendTextMessage(MSG_PARTY, "You are now the leader of the party.");
-	updateSharedExperience();
 
+	updateSharedExperience();
 	updateIcons(oldLeader);
 	updateIcons(player);
+
 	return true;
 }
 
 bool Party::join(Player* player)
 {
-	if(isPlayerMember(player) || !isPlayerInvited(player))
+	if (!player || player->isRemoved())
 		return false;
 
+	if (isPlayerMember(player) || !isPlayerInvited(player))
+		return false;
+
+	const bool firstMember = memberList.empty();
 	memberList.push_back(player);
 	player->setParty(this);
 
 	player->removePartyInvitation(this);
-	PlayerVector::iterator it = std::find(inviteList.begin(), inviteList.end(), player);
-	if(it != inviteList.end())
+
+	auto it = std::find(inviteList.begin(), inviteList.end(), player);
+	if (it != inviteList.end())
 		inviteList.erase(it);
 
 	char buffer[200];
 	sprintf(buffer, "%s has joined the party.", player->getName().c_str());
 	broadcastMessage(MSG_PARTY, buffer);
 
-	sprintf(buffer, "You have joined %s'%s party.\n", leader->getName().c_str(), (leader->getName()[leader->getName().length() - 1] == 's' ? "" : "s"));
+	sprintf(buffer, "You have joined %s'%s party.\n", leader->getName().c_str(), (leader->getName().back() == 's' ? "" : "s"));
 	player->sendTextMessage(MSG_PARTY, buffer);
 
 	updateSharedExperience();
@@ -219,23 +248,34 @@ bool Party::join(Player* player)
 	if (g_config.getBool(ConfigManager::PARTY_VOCATION_MULT))
 		updateExperienceMult();
 
+	if (firstMember)
+	{
+		ChatChannel* channel = g_chat.getChannel(leader, CHANNEL_PARTY);
+		if (!channel || !channel->hasUser(leader))
+			g_game.playerOpenChannel(leader->getID(), CHANNEL_PARTY);
+	}
+
+	if (player->getParty() == this)
+		g_game.playerOpenChannel(player->getID(), CHANNEL_PARTY);
+
 	return true;
 }
 
 bool Party::removeInvite(Player* player)
 {
-	if(!isPlayerInvited(player))
+	if (!isPlayerInvited(player))
 		return false;
 
-	PlayerVector::iterator it = std::find(inviteList.begin(), inviteList.end(), player);
-	if(it != inviteList.end())
+	auto it = std::find(inviteList.begin(), inviteList.end(), player);
+	if (it != inviteList.end())
 		inviteList.erase(it);
 
 	leader->sendPlayerIcons(player);
 	player->sendPlayerIcons(leader);
 
 	player->removePartyInvitation(this);
-	if(canDisband())
+
+	if (canDisband())
 		disband();
 
 	return true;
@@ -243,7 +283,7 @@ bool Party::removeInvite(Player* player)
 
 void Party::revokeInvitation(Player* player)
 {
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return;
 
 	char buffer[150];
@@ -252,12 +292,16 @@ void Party::revokeInvitation(Player* player)
 
 	sprintf(buffer, "Invitation for %s has been revoked.", player->getName().c_str());
 	leader->sendTextMessage(MSG_PARTY, buffer);
+
 	removeInvite(player);
 }
 
 bool Party::invitePlayer(Player* player)
 {
-	if(isPlayerInvited(player, true))
+	if (isPlayerMember(player))
+		return false;
+
+	if (isPlayerInvited(player))
 		return false;
 
 	inviteList.push_back(player);
@@ -272,25 +316,25 @@ bool Party::invitePlayer(Player* player)
 
 	leader->sendPlayerIcons(player);
 	player->sendPlayerIcons(leader);
+
 	return true;
 }
 
 void Party::updateIcons(Player* player)
 {
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return;
 
-	PlayerVector::iterator it;
-	for(it = memberList.begin(); it != memberList.end(); ++it)
+	for (auto m : memberList)
 	{
-		(*it)->sendPlayerIcons(player);
-		player->sendPlayerIcons((*it));
+		m->sendPlayerIcons(player);
+		player->sendPlayerIcons(m);
 	}
 
-	for(it = inviteList.begin(); it != inviteList.end(); ++it)
+	for (auto i : inviteList)
 	{
-		(*it)->sendPlayerIcons(player);
-		player->sendPlayerIcons((*it));
+		i->sendPlayerIcons(player);
+		player->sendPlayerIcons(i);
 	}
 
 	leader->sendPlayerIcons(player);
@@ -299,74 +343,83 @@ void Party::updateIcons(Player* player)
 
 void Party::updateAllIcons()
 {
-	PlayerVector::iterator it;
-	for(it = memberList.begin(); it != memberList.end(); ++it)
+	// Icons between members
+	for (auto m : memberList)
 	{
-		for(PlayerVector::iterator iit = memberList.begin(); iit != memberList.end(); ++iit)
-			(*it)->sendPlayerIcons((*iit));
+		// Member sees all members
+		for (auto other : memberList)
+			m->sendPlayerIcons(other);
 
-		(*it)->sendPlayerIcons(leader);
-		leader->sendPlayerIcons((*it));
+		// Member sees the leader
+		m->sendPlayerIcons(leader);
 	}
 
+	// Leader sees all members
+	for (auto m : memberList)
+		leader->sendPlayerIcons(m);
+
+	// Leader sees all members
 	leader->sendPlayerIcons(leader);
-	for(it = inviteList.begin(); it != inviteList.end(); ++it)
-		(*it)->sendPlayerIcons(leader);
+
+	// Guests see the leader, and the leader sees them.
+	for (auto i : inviteList)
+	{
+		i->sendPlayerIcons(leader);
+		leader->sendPlayerIcons(i);
+	}
 }
 
-void Party::broadcastMessage(MessageClasses messageClass, const std::string& text, bool sendToInvitations/* = false*/)
+void Party::broadcastMessage(MessageClasses messageClass, const std::string& text, bool sendToInvitations)
 {
-	PlayerVector::iterator it;
-	if(!memberList.empty())
-	{
-		for(it = memberList.begin(); it != memberList.end(); ++it)
-			(*it)->sendTextMessage(messageClass, text);
-	}
+	for (auto m : memberList)
+		m->sendTextMessage(messageClass, text);
 
 	leader->sendTextMessage(messageClass, text);
-	if(!sendToInvitations || inviteList.empty())
-		return;
 
-	for(it = inviteList.begin(); it != inviteList.end(); ++it)
-		(*it)->sendTextMessage(messageClass, text);
+	if (sendToInvitations)
+	{
+		for (auto i : inviteList)
+			i->sendTextMessage(messageClass, text);
+	}
 }
 
 void Party::updateSharedExperience()
 {
-	if(!sharedExpActive)
+	if (!sharedExpActive)
 		return;
 
 	bool result = canEnableSharedExperience();
-	if(result == sharedExpEnabled)
-		return;
 
 	if (g_config.getBool(ConfigManager::PARTY_VOCATION_MULT))
 		updateExperienceMult();
 
-	updateExperienceMult();
 	sharedExpEnabled = result;
+
 	updateAllIcons();
 }
 
 bool Party::setSharedExperience(Player* player, bool _sharedExpActive)
 {
-	if(!player || player->isRemoved() || player != leader)
+	if (!player || player->isRemoved() || player != leader)
 		return false;
 
-	if(sharedExpActive == _sharedExpActive)
+	if (sharedExpActive == _sharedExpActive)
 		return true;
 
 	sharedExpActive = _sharedExpActive;
-	if(sharedExpActive)
+
+	if (sharedExpActive)
 	{
 		sharedExpEnabled = canEnableSharedExperience();
-		if(sharedExpEnabled)
+		if (sharedExpEnabled)
 			leader->sendTextMessage(MSG_PARTY_MANAGEMENT, "Shared Experience is now active.");
 		else
 			leader->sendTextMessage(MSG_PARTY_MANAGEMENT, "Shared Experience has been activated.\n*Bonus Party*: Actived!");
 	}
 	else
+	{
 		leader->sendTextMessage(MSG_PARTY_MANAGEMENT, "Shared Experience has been deactivated.\n*Bonus Party*: Disabled!");
+	}
 
 	updateAllIcons();
 	return true;
@@ -375,129 +428,138 @@ bool Party::setSharedExperience(Player* player, bool _sharedExpActive)
 void Party::shareExperience(double experience, Creature* target, bool multiplied)
 {
 	double shareExperience = experience;
-	if(memberList.size() + 1 < 4 )
-		shareExperience /= memberList.size() + 1;
-	else if(memberList.size() + 1 >= 4 )
-	{
-		// fix downgrade with 5+ players in party shared
-		shareExperience = (shareExperience / ((memberList.size() + 1) * 0.5));
-	}
+	const size_t count = memberList.size() + 1;
 
-	// we need this, as onGainSharedExperience increases the value
+	if (count < 4)
+		shareExperience /= count;
+	else
+		shareExperience /= (count * 0.5);
+
 	double tmpExperience = shareExperience * currentExpMultiplier;
 
-	leader->onGainSharedExperience(tmpExperience, target, multiplied);
-	for(PlayerVector::iterator it = memberList.begin(); it != memberList.end(); ++it)
+	if (leader->getZone() != ZONE_PROTECTION)
+		leader->onGainSharedExperience(tmpExperience, target, multiplied);
+
+	for (auto m : memberList)
 	{
-		if((*it)->getZone() != ZONE_PROTECTION)
+		if (m->getZone() != ZONE_PROTECTION)
 		{
-			tmpExperience = shareExperience * currentExpMultiplier;
-			(*it)->onGainSharedExperience(tmpExperience, target, multiplied);
+			double exp = shareExperience * currentExpMultiplier;
+			m->onGainSharedExperience(exp, target, multiplied);
 		}
 	}
 }
 
-bool Party::canUseSharedExperience(const Player* player, uint32_t highestLevel/* = 0*/) const
+bool Party::canUseSharedExperience(const Player* player, uint32_t highestLevel) const
 {
-	if(!player || player->isRemoved() || !memberList.size())
+	if (!player || player->isRemoved() || memberList.empty())
 		return false;
 
-	if(!highestLevel)
+	if (!highestLevel)
 	{
 		highestLevel = leader->getLevel();
-		for(PlayerVector::const_iterator it = memberList.begin(); it != memberList.end(); ++it)
-		{
-			if((*it)->getLevel() > highestLevel)
-				highestLevel = (*it)->getLevel();
-		}
+		for (auto m : memberList)
+			if (m->getLevel() > highestLevel)
+				highestLevel = m->getLevel();
 	}
 
-	// Fix pz zone don't use shared
-	if(player->getZone() == ZONE_PROTECTION)
+	if (player->getZone() == ZONE_PROTECTION)
 		return false;
 
-	if(player->getLevel() < (uint32_t)std::ceil((double)highestLevel * g_config.getDouble(
-		ConfigManager::PARTY_DIFFERENCE)) || !Position::areInRange(Position(
-		g_config.getNumber(ConfigManager::PARTY_RADIUS_X), g_config.getNumber(
-		ConfigManager::PARTY_RADIUS_Y), g_config.getNumber(ConfigManager::PARTY_RADIUS_Z)),
-		leader->getPosition(), player->getPosition()))
+	if (player->getLevel() < uint32_t(std::ceil(highestLevel * g_config.getDouble(ConfigManager::PARTY_DIFFERENCE))))
 		return false;
 
-	CountMap::const_iterator it = pointMap.find(player->getID());
-	return it != pointMap.end() && (OTSYS_TIME() - it->second.ticks) <= g_config.getNumber(
-		ConfigManager::EXPERIENCE_SHARE_ACTIVITY);
+	if (!Position::areInRange(Position(g_config.getNumber(ConfigManager::PARTY_RADIUS_X), g_config.getNumber(ConfigManager::PARTY_RADIUS_Y),
+			g_config.getNumber(ConfigManager::PARTY_RADIUS_Z)),
+			leader->getPosition(), player->getPosition()))
+		return false;
+
+	auto it = pointMap.find(player->getID());
+	return it != pointMap.end() && (OTSYS_TIME() - it->second.ticks) <= g_config.getNumber(ConfigManager::EXPERIENCE_SHARE_ACTIVITY);
 }
 
 bool Party::canEnableSharedExperience()
 {
-	if(!memberList.size())
+	if (memberList.empty())
 		return false;
 
 	uint32_t highestLevel = leader->getLevel();
-	for(PlayerVector::iterator it = memberList.begin(); it != memberList.end(); ++it)
+	for (auto m : memberList)
+		if (m->getLevel() > highestLevel)
+			highestLevel = m->getLevel();
+
+	if (!canUseSharedExperience(leader, highestLevel))
 	{
-		if((*it)->getLevel() > highestLevel)
-			highestLevel = (*it)->getLevel();
+		leader->sendTextMessage(MSG_PARTY_MANAGEMENT, "Shared Experience cannot be activated because you do not meet the requirements.");
+		return false;
 	}
 
-	for(PlayerVector::iterator it = memberList.begin(); it != memberList.end(); ++it)
+	for (auto m : memberList)
 	{
-		if(!canUseSharedExperience((*it), highestLevel))
+		if (!canUseSharedExperience(m, highestLevel))
+		{
+			leader->sendTextMessage(MSG_PARTY_MANAGEMENT,
+				"Shared Experience cannot be activated because a party member does not meet the requirements.");
 			return false;
+		}
 	}
 
-	return canUseSharedExperience(leader, highestLevel);
+	return true;
 }
 
 void Party::addPlayerHealedMember(Player* player, uint32_t points)
 {
-	CountMap::iterator it = pointMap.find(player->getID());
-	if(it != pointMap.end())
+	auto it = pointMap.find(player->getID());
+	if (it != pointMap.end())
 	{
 		it->second.totalHeal += points;
 		it->second.ticks = OTSYS_TIME();
 	}
 	else
+	{
 		pointMap[player->getID()] = CountBlock_t(points, 0);
+	}
 
 	updateSharedExperience();
 }
 
 void Party::addPlayerDamageMonster(Player* player, uint32_t points)
 {
-	CountMap::iterator it = pointMap.find(player->getID());
-	if(it != pointMap.end())
+	auto it = pointMap.find(player->getID());
+	if (it != pointMap.end())
 	{
 		it->second.totalDamage += points;
 		it->second.ticks = OTSYS_TIME();
 	}
 	else
+	{
 		pointMap[player->getID()] = CountBlock_t(0, points);
+	}
 
 	updateSharedExperience();
 }
 
 void Party::clearPlayerPoints(Player* player)
 {
-	CountMap::iterator it = pointMap.find(player->getID());
-	if(it == pointMap.end())
-		return;
+	auto it = pointMap.find(player->getID());
+	if (it != pointMap.end())
+		pointMap.erase(it);
 
-	pointMap.erase(it);
 	updateSharedExperience();
+	updateAllIcons();
 }
 
-bool Party::isPlayerMember(const Player* player, bool result/* = false*/) const
+bool Party::isPlayerMember(const Player* player, bool result) const
 {
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return result;
 
 	return std::find(memberList.begin(), memberList.end(), player) != memberList.end();
 }
 
-bool Party::isPlayerInvited(const Player* player, bool result/* = false*/) const
+bool Party::isPlayerInvited(const Player* player, bool result) const
 {
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return result;
 
 	return std::find(inviteList.begin(), inviteList.end(), player) != inviteList.end();
@@ -505,5 +567,12 @@ bool Party::isPlayerInvited(const Player* player, bool result/* = false*/) const
 
 bool Party::canOpenCorpse(uint32_t ownerId)
 {
-	return leader->getGUID() == ownerId || isPlayerMember(g_game.getPlayerByGuid(ownerId));
+	if (leader->getGUID() == ownerId)
+		return true;
+
+	Player* owner = g_game.getPlayerByGuid(ownerId);
+	if (!owner)
+		return false;
+
+	return isPlayerMember(owner);
 }

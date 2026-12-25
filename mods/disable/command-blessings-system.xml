@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-blessings-system" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- LIB: Blessing logic -->
+	<lib name="bless-system-lib"><![CDATA[
+		blessSystem = blessSystem or {}
+		blessSystem.needPremium = getBooleanFromString(getConfigValue('blessingsOnlyPremium'))
+
+		function blessSystem.calculatePrice(level, enhanced)
+			local lowLevelEnd = tonumber(getConfigValue('blessingModernStartLevel'))
+			local highLevelStart = tonumber(getConfigValue('blessingModernHighLevelStart'))
+			local pricePerBless = 0
+
+			if level < highLevelStart then
+				if level <= lowLevelEnd then
+					pricePerBless = tonumber(getConfigValue('blessingModernBaseCost'))
+				else
+					pricePerBless = tonumber(getConfigValue('blessingModernLevelCost')) * (level - tonumber(getConfigValue('blessingModernLevelOffset')))
+				end
+			else
+				pricePerBless = tonumber(getConfigValue('blessingModernHighLevelBase')) + ((level - highLevelStart) * tonumber(getConfigValue('blessingModernHighLevelCost')))
+			end
+
+			if enhanced then
+				pricePerBless = pricePerBless * tonumber(getConfigValue('blessingModernEnhancedMultiplier'))
+			end
+
+			if getBooleanFromString(getConfigValue('blessingModernEnableLevelMultiplier')) and
+				level >= tonumber(getConfigValue('blessingModernConsiderLevelMultiplier')) then
+				pricePerBless = pricePerBless * tonumber(getConfigValue('blessingModernLevelMultiplier'))
+			end
+
+			return pricePerBless
+		end
+
+		function blessSystem.getPrice(level, blessing)
+			if blessing <= 5 and getConfigValue('blessingPriceMode') == 'classic' then
+				return tonumber(getConfigValue('blessingClassicCost'))
+			end
+
+			return blessSystem.calculatePrice(level, blessing >= 6)
+		end
+
+		function blessSystem.buyAllBlessings(cid, includeModern)
+			local level = getPlayerLevel(cid)
+			local count = includeModern and getBooleanFromString(getConfigValue('enableModernBlessings')) and 7 or 5
+			local missing = {}
+			for i = 1, count do
+				if not getPlayerBlessing(cid, i) then
+					table.insert(missing, i)
+				end
+			end
+			local price = 0
+			for _, blessing in ipairs(missing) do
+				price = price + blessSystem.getPrice(level, blessing)
+			end
+
+			if blessSystem.needPremium and not isPremium(cid) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"You need a premium account to buy blessings.")
+				return false
+			end
+
+			if #missing == 0 then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"You already have all blessings.")
+				return false
+			end
+
+			if not doPlayerRemoveMoney(cid, price, true, true) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"You need " .. price .. " gold to buy all blessings.")
+				return false
+			end
+
+			for _, blessing in ipairs(missing) do
+				doPlayerAddBlessing(cid, blessing)
+			end
+
+			doPlayerSendTextMessage(cid, MESSAGE_EVENT_ADVANCE, "You have been blessed!")
+			doSendMagicEffect(getCreaturePosition(cid), CONST_ME_BIGCLOUDS)
+			return true
+		end
+	]]></lib>
+
+	<!-- TALKACTION: !blesscheck -->
+	<talkaction words="!blesscheck" event="script"><![CDATA[
+		local BLESSINGS = {
+			"Wisdom of Solitude",
+			"Spark of the Phoenix",
+			"Fire of the Suns",
+			"Spiritual Shielding",
+			"Embrace of Tibia",
+			"Heart of the Mountain",
+			"Blood of the Mountain"
+		}
+
+		local EXHAUST = 5
+		local STORAGE = SYSTEM_STORAGE.BLESS_COOLDOWN
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, STORAGE) then
+				return true
+			end
+
+			if getPlayerPVPBlessing(cid) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "Special blessing: Twist of Fate.")
+			end
+
+			local owned = {}
+			for i = 1, #BLESSINGS do
+				if getPlayerBlessing(cid, i) then
+					table.insert(owned, BLESSINGS[i])
+				end
+			end
+
+			if #owned > 0 then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"Blessings: " .. table.concat(owned, ", ") .. ".")
+			else
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"You do not have any blessing.")
+			end
+
+			exhaustion.set(cid, STORAGE, EXHAUST)
+			return true
+		end
+	]]></talkaction>
+
+	<!-- TALKACTION: !bless -->
+	<talkaction words="!bless" event="script"><![CDATA[
+		domodlib('bless-system-lib')
+
+		local EXHAUST = 5
+		local STORAGE = SYSTEM_STORAGE.BLESS_INFO_COOLDOWN
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, STORAGE) then
+				return true
+			end
+
+			local option = string.lower((param or ""):match("^%s*(.-)%s*$"))
+			if (option == "modern" or option == "all") and not getBooleanFromString(getConfigValue('enableModernBlessings')) then
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"The modern blessings are disabled in the server configuration.")
+			else
+				blessSystem.buyAllBlessings(cid, option == "modern" or option == "all")
+			end
+			exhaustion.set(cid, STORAGE, EXHAUST)
+			return true
+		end
+	]]></talkaction>
+
+	<!-- ACTION: Bless statue -->
+	<action uniqueid="32001" event="script"><![CDATA[
+		domodlib('bless-system-lib')
+		blessSystem.buyAllBlessings(cid, false)
+		return true
+	]]></action>
+</mod>

@@ -1,0 +1,28 @@
+﻿<?xml version="1.0"?>
+<npc name="Bankman Billy" floorchange="0" walkinterval="4000">
+	<health now="150" max="150"/>
+	<look type="133" head="10" body="122" legs="19" feet="10"/>
+
+	<interaction range="3" idletime="300" idleinterval="300" defaultpublic="0">
+		<include file="bankman_catalog.xml"/>
+
+		<interact keywords="hi" focus="1">
+			<keywords>hello</keywords>
+			<response text="Welcome, |NAME|. I can check your {balance}, {deposit}, {withdraw}, {transfer}, or {change} coins. Ask for {help} for examples.">
+				<action name="topic" value="1"/>
+			</response>
+		</interact>
+
+		<interact keywords="bye" focus="0">
+			<keywords>farewell</keywords>
+
+			<response text="It was a pleasure to help you."/>
+		</interact>
+
+		<interact event="onPlayerLeave" focus="0">
+			<response text="It was a pleasure to help you |NAME|."/>
+		</interact>
+
+	</interaction>
+
+</npc>

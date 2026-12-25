@@ -1,25 +1,15 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+﻿/**
+ * OTX Server 2 â€” OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 â€” https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ScriptManager: Handles loading of system scripts, XML-based mods, Lua libraries,
+ * and event-driven gameplay extensions.
+ */
+
 #include "otpch.h"
 #include "scriptmanager.h"
-
-#include <boost/filesystem.hpp>
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
 
 #include "actions.h"
 #include "movement.h"
@@ -27,7 +17,7 @@
 #include "talkaction.h"
 #include "creatureevent.h"
 #include "globalevent.h"
-#include "weapons.h"
+#include "equipment.h"
 
 #include "monsters.h"
 #include "npc.h"
@@ -39,27 +29,31 @@
 #include "quests.h"
 #include "items.h"
 #include "chat.h"
+#include "spectators.h"
 
 #include "configmanager.h"
 #include "luascript.h"
+#include "platform.h"
 
-Actions* g_actions = NULL;
-CreatureEvents* g_creatureEvents = NULL;
-Spells* g_spells = NULL;
-TalkActions* g_talkActions = NULL;
-MoveEvents* g_moveEvents = NULL;
-Weapons* g_weapons = NULL;
-GlobalEvents* g_globalEvents = NULL;
+#include <pugixml.hpp>
+
+// Global script systems
+Actions* g_actions = nullptr;
+CreatureEvents* g_creatureEvents = nullptr;
+Spells* g_spells = nullptr;
+TalkActions* g_talkActions = nullptr;
+MoveEvents* g_moveEvents = nullptr;
+Equipment* g_equipment = nullptr;
+GlobalEvents* g_globalEvents = nullptr;
 
 extern Chat g_chat;
 extern ConfigManager g_config;
 extern Monsters g_monsters;
 extern Npcs g_npcs;
 
-ScriptManager::ScriptManager():
-modsLoaded(false)
+ScriptManager::ScriptManager() : modsLoaded(false)
 {
-	g_weapons = new Weapons();
+	g_equipment = new Equipment();
 	g_spells = new Spells();
 	g_actions = new Actions();
 	g_talkActions = new TalkActions();
@@ -70,107 +64,139 @@ modsLoaded(false)
 
 bool ScriptManager::loadSystem()
 {
-	std::clog << ">>> Loading weapons... ";
-	if(!g_weapons->loadFromXml())
+	auto log = [](const std::string& label, bool ok)
 	{
-		std::clog << "failed!" << std::endl;
-		return false;
-	}
+		std::clog << "[LOAD] " << label << (ok ? "\n" : "  FAILED\n");
+		return ok;
+	};
 
-	std::clog << "(done)." << std::endl << ">>> Preparing weapons... ";
-	if(!g_weapons->loadDefaults())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("equipment.xml", g_equipment->loadFromXml()))
 		return false;
-	}
-
-	std::clog << "(done)." << std::endl << ">>> Loading spells... ";
-	if(!g_spells->loadFromXml())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("equipment defaults", g_equipment->loadDefaults()))
 		return false;
-	}
-
-	std::clog << "(done)." << std::endl << ">>> Loading actions... ";
-	if(!g_actions->loadFromXml())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("spells.xml", g_spells->loadFromXml()))
 		return false;
-	}
-
-	std::clog << "(done)." << std::endl << ">>> Loading talkactions... ";
-	if(!g_talkActions->loadFromXml())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("actions.xml", g_actions->loadFromXml()))
 		return false;
-	}
-
-	std::clog << "(done)." << std::endl << ">>> Loading movements... ";
-	if(!g_moveEvents->loadFromXml())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("talkactions.xml", g_talkActions->loadFromXml()))
 		return false;
-	}
-
-	std::clog << "(done)." << std::endl << ">>> Loading creaturescripts... ";
-	if(!g_creatureEvents->loadFromXml())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("movements.xml", g_moveEvents->loadFromXml()))
 		return false;
-	}
-
-	std::clog << "(done)." << std::endl << ">>> Loading globalscripts... ";
-	if(!g_globalEvents->loadFromXml())
-	{
-		std::clog << "failed!" << std::endl;
+	if (!log("creaturescripts.xml", g_creatureEvents->loadFromXml()))
 		return false;
-	}
+	if (!log("globalscripts.xml", g_globalEvents->loadFromXml()))
+		return false;
 
-	std::clog << "(done)." << std::endl;
 	return true;
 }
 
-bool ScriptManager::loadMods()
+bool ScriptManager::loadMods(bool verbose)
 {
-	boost::filesystem::path modsPath(getFilePath(FILE_TYPE_MOD));
-	if(!boost::filesystem::exists(modsPath))
+	const std::string modsPath = getFilePath(FILE_TYPE_MOD);
+	if (!otx::platform::pathExists(modsPath))
 	{
-		std::clog << "[Error - ScriptManager::loadMods] Could not locate mods directory" << std::endl;
+		std::clog << "[ERROR] ScriptManager::loadMods - Could not locate mods directory\n";
 		return false;
 	}
 
-	int32_t i = 0, j = 0;
-	bool enabled = false;
-	for(boost::filesystem::directory_iterator it(modsPath), end; it != end; ++it)
+	int32_t total = 0;
+	int32_t disabled = 0;
+	int32_t failed = 0;
+
+	auto logMod = [&](const std::string& file, bool ok, bool enabled)
 	{
-		std::string s = BOOST_DIR_ITER_FILENAME(it);
-		if(boost::filesystem::is_directory(it->status()) && (s.size() > 4 ? s.substr(s.size() - 4) : "") != ".xml")
-			continue;
-
-		std::clog << ">>> Loading " << s << " ...";
-		if(loadFromXml(s, enabled))
+		if (ok)
 		{
-			std::clog << " (done)";
-			if(!enabled)
+			if (enabled && verbose)
+				std::clog << "[MOD] " << file << "\n";
+			else if (!enabled && verbose)
 			{
-				++j;
-				std::clog << ", but disabled";
+				std::clog << "[MOD] " << file << "  DISABLED\n";
+				++disabled;
 			}
-
-			std::clog << ".";
+			else if (!enabled)
+				++disabled;
 		}
 		else
-			std::clog << " failed!";
+		{
+			if (verbose)
+				std::clog << "[MOD] " << file << "  FAILED\n";
+			++failed;
+		}
+	};
 
-		std::clog << std::endl;
-		++i;
+	std::vector<otx::platform::DirectoryEntry> entries;
+	if (!otx::platform::listDirectory(modsPath, entries))
+	{
+		std::clog << "[ERROR] ScriptManager::loadMods - Could not enumerate mods directory\n";
+		return false;
 	}
 
-	std::clog << ">>> (" << j << ") mods were disabled";
+	for (const auto& entry : entries)
+	{
+		if (entry.directory)
+			continue;
 
-	std::clog << "." << std::endl;
-	modsLoaded = true;
-	return true;
+		std::string file = entry.name;
+		std::string lower = asLowerCaseString(file);
+
+		if (lower.size() < 4 || lower.substr(lower.size() - 4) != ".xml")
+			continue;
+
+		bool enabled = false;
+		bool ok = loadFromXml(file, enabled);
+
+		logMod(file, ok, enabled);
+		++total;
+	}
+
+	std::clog << "[LOAD] Mods: " << total - disabled - failed << " loaded, " << disabled << " disabled, " << failed << " failed)\n";
+	modsLoaded = (total > 0);
+	return failed == 0;
+}
+
+bool ScriptManager::reloadLibs()
+{
+	std::vector<Player*> activeOutfits;
+	for (auto& entry : Player::autoList)
+	{
+		Player* player = entry.second;
+		if (!player->hasOutfitAttributes())
+			continue;
+
+		if (!player->removeOutfitAttributes())
+		{
+			for (Player* previous : activeOutfits)
+				previous->applyOutfitAttributes();
+			return false;
+		}
+		activeOutfits.push_back(player);
+	}
+
+	Outfits::LuaAddonRegistry previousRegistry;
+	Outfits::getInstance()->swapLuaAddonRegistry(previousRegistry);
+	bool reloadSuccessful = true;
+
+	reloadSuccessful = g_actions->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_moveEvents->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_creatureEvents->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_globalEvents->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_spells->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_talkActions->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_equipment->reloadLibs() && reloadSuccessful;
+	reloadSuccessful = g_npcs.reloadLibs() && reloadSuccessful;
+
+	if (!reloadSuccessful)
+		Outfits::getInstance()->swapLuaAddonRegistry(previousRegistry);
+
+	for (auto& entry : Player::autoList)
+	{
+		Player* player = entry.second;
+		if (reloadSuccessful || std::find(activeOutfits.begin(), activeOutfits.end(), player) != activeOutfits.end())
+			player->applyOutfitAttributes();
+	}
+
+	return reloadSuccessful;
 }
 
 void ScriptManager::clearMods()
@@ -179,79 +205,92 @@ void ScriptManager::clearMods()
 	libMap.clear();
 }
 
-bool ScriptManager::reloadMods()
+bool ScriptManager::reloadMods(bool verbose)
 {
 	clearMods();
-	return loadMods();
+	if (!loadMods(verbose))
+		return false;
+
+	return !g_equipment || !g_equipment->isLoaded() || g_equipment->loadItemDefinitions(false);
+}
+
+bool ScriptManager::isModEnabled(const std::string& name) const
+{
+	const std::string key = asLowerCaseString(name);
+	const auto it = modMap.find(key);
+	if (it != modMap.end())
+		return it->second.enabled;
+
+	return false;
 }
 
 bool ScriptManager::loadFromXml(const std::string& file, bool& enabled)
 {
 	enabled = false;
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_MOD, file).c_str());
-	if(!doc)
+
+	pugi::xml_document doc;
+	auto result = doc.load_file(getFilePath(FILE_TYPE_MOD, file).c_str());
+	if (!result)
 	{
-		std::clog << "[Error - ScriptManager::loadFromXml] Cannot load mod " << file << std::endl;
-		std::clog << getLastXMLError() << std::endl;
+		std::clog << "[ERROR] ScriptManager::loadFromXml - Cannot load mod " << file << "\n";
+		std::clog << getLastXMLError() << "\n";
 		return false;
 	}
 
-	int32_t intValue;
-	std::string strValue;
-
-	xmlNodePtr p, root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"mod"))
+	pugi::xml_node root = doc.child("mod");
+	if (!root)
 	{
-		std::clog << "[Error - ScriptManager::loadFromXml] Malformed mod " << file << std::endl;
-		std::clog << getLastXMLError() << std::endl;
-
-		xmlFreeDoc(doc);
+		std::clog << "[ERROR] ScriptManager::loadFromXml - Malformed mod " << file << "\n";
+		std::clog << getLastXMLError() << "\n";
 		return false;
 	}
-
-	if(!readXMLString(root, "name", strValue))
-		strValue = file;
 
 	ModBlock mod;
-	mod.enabled = true;
+	std::string strValue;
+	int32_t intValue = 0;
+
+	if (!readXMLString(root, "name", strValue))
+		strValue = file;
+
 	mod.name = strValue;
-	if(readXMLString(root, "enabled", strValue) && !booleanString(strValue))
+	mod.file = file;
+	mod.enabled = true;
+
+	if (readXMLString(root, "enabled", strValue) && !booleanString(strValue))
 		mod.enabled = false;
 
-	mod.file = file;
-	if(readXMLString(root, "author", strValue))
+	if (readXMLString(root, "author", strValue))
 		mod.author = strValue;
-
-	if(readXMLString(root, "version", strValue))
+	if (readXMLString(root, "version", strValue))
 		mod.version = strValue;
-
-	if(readXMLString(root, "contact", strValue))
+	if (readXMLString(root, "contact", strValue))
 		mod.contact = strValue;
 
 	bool supported = true;
-	for(p = root->children; p; p = p->next)
-	{
-		if(xmlStrcmp(p->name, (const xmlChar*)"server"))
-			continue;
 
+	for (pugi::xml_node p = root.child("server"); p; p = p.next_sibling("server"))
+	{
 		supported = false;
-		for(xmlNodePtr versionNode = p->children; versionNode; versionNode = versionNode->next)
+
+		for (pugi::xml_node versionNode = p.first_child(); versionNode; versionNode = versionNode.next_sibling())
 		{
+			if (std::strcmp(versionNode.name(), "version") != 0)
+				continue;
+
 			std::string id = SOFTWARE_VERSION;
-			if(readXMLString(versionNode, "id", strValue))
+			if (readXMLString(versionNode, "id", strValue))
 				id = asLowerCaseString(strValue);
 
-			IntegerVec protocol;
-			protocol.push_back(CLIENT_VERSION_MIN);
-			if(readXMLString(versionNode, "protocol", strValue))
+			IntegerVec protocol{CLIENT_VERSION_MIN};
+			if (readXMLString(versionNode, "protocol", strValue))
 				protocol = vectorAtoi(explodeString(strValue, "-"));
 
 			int16_t database = VERSION_DATABASE;
-			if(readXMLInteger(versionNode, "database", intValue))
+			if (readXMLInteger(versionNode, "database", intValue))
 				database = intValue;
 
-			if(id == asLowerCaseString(SOFTWARE_VERSION) && database >= VERSION_DATABASE
-				&& protocol[0] >= CLIENT_VERSION_MIN && (protocol.size() < 2 || protocol[1] <= CLIENT_VERSION_MAX))
+			if (id == asLowerCaseString(SOFTWARE_VERSION) && database >= VERSION_DATABASE && protocol[0] >= CLIENT_VERSION_MIN &&
+				(protocol.size() < 2 || protocol[1] <= CLIENT_VERSION_MAX))
 			{
 				supported = true;
 				break;
@@ -259,94 +298,123 @@ bool ScriptManager::loadFromXml(const std::string& file, bool& enabled)
 		}
 	}
 
-	if(!supported)
+	if (!supported)
 	{
-		std::clog << "[Warning - ScriptManager::loadFromXml] Your server is not supported by mod " << file << std::endl;
-		xmlFreeDoc(doc);
+		std::clog << "[WARN] ScriptManager::loadFromXml - Mod not supported: " << file << "\n";
 		return false;
 	}
 
-	if(mod.enabled)
+	if (mod.enabled)
 	{
 		std::string scriptsPath = getFilePath(FILE_TYPE_MOD, "scripts/");
-		for(p = root->children; p; p = p->next)
+
+		for (pugi::xml_node p = root.first_child(); p; p = p.next_sibling())
 		{
-			if(!xmlStrcmp(p->name, (const xmlChar*)"quest"))
+			if (std::strcmp(p.name(), "quest") == 0)
 				Quests::getInstance()->parseQuestNode(p, modsLoaded);
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"outfit"))
+
+			else if (std::strcmp(p.name(), "outfit") == 0)
 				Outfits::getInstance()->parseOutfitNode(p);
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"vocation"))
-				Vocations::getInstance()->parseVocationNode(p); //duplicates checking is dangerous, shouldn't be performed until we find some good solution
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"group"))
-				Groups::getInstance()->parseGroupNode(p); //duplicates checking is dangerous, shouldn't be performed until we find some good solution
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"raid"))
-				Raids::getInstance()->parseRaidNode(p, modsLoaded, FILE_TYPE_MOD); //TODO: support mods path
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"spawn"))
+
+			else if (std::strcmp(p.name(), "vocation") == 0)
+				Vocations::getInstance()->parseVocationNode(p);
+
+			else if (std::strcmp(p.name(), "group") == 0)
+				Groups::getInstance()->parseGroupNode(p);
+
+			else if (std::strcmp(p.name(), "raid") == 0)
+				Raids::getInstance()->parseRaidNode(p, modsLoaded, FILE_TYPE_MOD);
+
+			else if (std::strcmp(p.name(), "spawn") == 0)
 				Spawns::getInstance()->parseSpawnNode(p, modsLoaded);
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"channel"))
-				g_chat.parseChannelNode(p); //TODO: duplicates- channel destructor needs to send closeChannel to users!
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"npc"))
+
+			else if (std::strcmp(p.name(), "channel") == 0)
+				g_chat.parseChannelNode(p);
+
+			else if (std::strcmp(p.name(), "npc") == 0)
 				g_npcs.parseNpcNode(p, FILE_TYPE_MOD);
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"monster"))
+
+			else if (std::strcmp(p.name(), "monster") == 0)
 			{
 				std::string path, name;
-				if((readXMLString(p, "file", path) || readXMLString(p, "path", path)) && readXMLString(p, "name", name))
+				if ((readXMLString(p, "file", path) || readXMLString(p, "path", path)) && readXMLString(p, "name", name))
+				{
 					g_monsters.loadMonster(getFilePath(FILE_TYPE_MOD, "monster/" + path), name, true);
+				}
 			}
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"item"))
+
+			else if (std::strcmp(p.name(), "item") == 0)
 			{
-				if(readXMLInteger(p, "id", intValue))
+				for (pugi::xml_node attr = p.first_child(); attr; attr = attr.next_sibling())
+				{
+					if (attr.type() == pugi::node_element && std::strcmp(attr.name(), "attribute") == 0 &&
+						asLowerCaseString(attr.attribute("key").value()) == "equipment")
+					{
+						std::clog << "[ERROR] ScriptManager::loadFromXml] Equipment blocks in mod items are not supported: " << file
+							<< ", item " << p.attribute("id").value() << "\n";
+						return false;
+					}
+				}
+
+				if (readXMLInteger(p, "id", intValue))
 					Item::items.parseItemNode(p, intValue);
 			}
-			if(!xmlStrcmp(p->name, (const xmlChar*)"description") || !xmlStrcmp(p->name, (const xmlChar*)"info"))
+
+			else if (std::strcmp(p.name(), "castRewards") == 0)
+				Spectators::parseRewardsConfig(p);
+
+			else if (std::strcmp(p.name(), "description") == 0 || std::strcmp(p.name(), "info") == 0)
 			{
-				if(parseXMLContentString(p->children, strValue))
+				if (parseXMLContentString(p.first_child(), strValue))
 				{
-					replaceString(strValue, "\t", "");
+					replaceString(strValue, "\t", " ");
+					trimString(strValue);
 					mod.description = strValue;
 				}
 			}
-			else if(!xmlStrcmp(p->name, (const xmlChar*)"lib") || !xmlStrcmp(p->name, (const xmlChar*)"config"))
+
+			else if (std::strcmp(p.name(), "lib") == 0 || std::strcmp(p.name(), "config") == 0)
 			{
-				if(!readXMLString(p, "name", strValue))
+				if (!readXMLString(p, "name", strValue))
 				{
-					if(!xmlStrcmp(p->name, (const xmlChar*)"lib"))
-						strValue = mod.name + "-lib";
-					else if(!xmlStrcmp(p->name, (const xmlChar*)"config"))
-						strValue = mod.name + "-config";
+					strValue = (std::strcmp(p.name(), "lib") == 0) ? mod.name + "-lib" : mod.name + "-config";
 				}
 				else
 					toLowerCaseString(strValue);
 
 				std::string strLib;
-				if(parseXMLContentString(p->children, strLib))
+				if (parseXMLContentString(p.first_child(), strLib))
 				{
-					LibMap::iterator it = libMap.find(strValue);
-					if(it == libMap.end())
+					std::string key = asLowerCaseString(strValue);
+					auto it = libMap.find(key);
+
+					if (it == libMap.end())
 					{
 						LibBlock lb;
 						lb.first = file;
 						lb.second = strLib;
-
-						libMap[strValue] = lb;
+						libMap[key] = lb;
 					}
 					else
-						std::clog << "[Warning - ScriptManager::loadFromXml] Duplicated lib in mod "
-							<< strValue << ", previously declared in " << it->second.first << std::endl;
+					{
+						std::clog << "[WARN] ScriptManager::loadFromXml] Duplicate lib \"" << key << "\" in mod " << file
+							<< " (previously declared in " << it->second.first << ")\n";
+					}
 				}
 			}
-			else if(!g_actions->parseEventNode(p, scriptsPath, modsLoaded))
+
+			else if (!g_actions->parseEventNode(p, scriptsPath, modsLoaded))
 			{
-				if(!g_talkActions->parseEventNode(p, scriptsPath, modsLoaded))
+				if (!g_talkActions->parseEventNode(p, scriptsPath, modsLoaded))
 				{
-					if(!g_moveEvents->parseEventNode(p, scriptsPath, modsLoaded))
+					if (!g_moveEvents->parseEventNode(p, scriptsPath, modsLoaded))
 					{
-						if(!g_creatureEvents->parseEventNode(p, scriptsPath, modsLoaded))
+						if (!g_creatureEvents->parseEventNode(p, scriptsPath, modsLoaded))
 						{
-							if(!g_globalEvents->parseEventNode(p, scriptsPath, modsLoaded))
+							if (!g_globalEvents->parseEventNode(p, scriptsPath, modsLoaded))
 							{
-								if(!g_spells->parseEventNode(p, scriptsPath, modsLoaded))
-									g_weapons->parseEventNode(p, scriptsPath, modsLoaded);
+								if (!g_spells->parseEventNode(p, scriptsPath, modsLoaded))
+									g_equipment->parseEventNode(p, scriptsPath, modsLoaded);
 							}
 						}
 					}
@@ -356,8 +424,10 @@ bool ScriptManager::loadFromXml(const std::string& file, bool& enabled)
 	}
 
 	enabled = mod.enabled;
-	modMap[mod.name] = mod;
 
-	xmlFreeDoc(doc);
+	std::string key = asLowerCaseString(mod.name);
+	trimString(key);
+	modMap[key] = mod;
+
 	return true;
 }

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Stalker" nameDescription="a stalker" race="blood" experience="90" speed="210" manacost="0">
-	<health now="150" max="150"/>
+<monster name="Stalker" nameDescription="a stalker" race="blood" experience="90" speed="323" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="invisible" -->
+	<health now="120" max="120"/>
 	<look type="128" head="95" body="116" legs="95" feet="114" corpse="6080"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary targeting strategy requires equivalence verification. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,34 +17,43 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="60" attack="20"/>
-		<attack name="lifedrain" interval="1000" chance="100" range="1" min="-20" max="-30">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-70"/>
+		<attack name="lifedrain" interval="1000" chance="15" range="1" min="-20" max="-30">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="14" defense="10">
-		<defense name="invisible" interval="1000" chance="25" duration="9000">
+	<defenses armor="14" defense="15">
+		<defense name="invisible" interval="2000" chance="40" duration="10000">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element deathPercent="10"/>
-		<element physicalPercent="-12"/>
-		<element holyPercent="-5"/>
+		<element physicalPercent="-10"/>
+		<element holyPercent="-10"/>
 	</elements>
 	<immunities>
 		<immunity invisible="1"/>
 	</immunities>
+	<!-- Canary lifedrain resistance, condition immunities and targeting strategy require verification. -->
+	<voices interval="5000" chance="10">
+	</voices>
 	<loot>
-		<item id="2148" countmax="8" chance="5000"/><!-- gold coin -->
-		<item id="2410" countmax="2" chance="3000"/><!-- throwing knife -->
+		<!-- Legacy drops not listed by Canary remain pending review. -->
+		<item id="2148" countmax="8" chance="13000"/><!-- gold coin -->
+		<item id="2410" countmax="2" chance="11170"/><!-- throwing knife -->
 		<item id="2649" chance="9500"/><!-- leather legs -->
-		<item id="2478" chance="7000"/><!-- brass legs -->
-		<item id="2260" chance="6000"/><!-- blank rune -->
-		<item id="2412" chance="5500"/><!-- katana -->
-		<item id="2425" chance="1000"/><!-- obsidian lance -->
+		<item id="2478" chance="3500"/><!-- brass legs -->
+		<item id="2260" chance="8670"/><!-- blank rune -->
+		<item id="2412" chance="530"/><!-- katana -->
+		<item id="2425" chance="1210"/><!-- obsidian lance -->
 		<item id="2165" chance="300"/><!-- stealth ring -->
+		<item id="2511" chance="5510"/><!-- brass shield -->
+		<item id="12430" chance="1550"/><!-- miraculum -->
 	</loot>
 </monster>

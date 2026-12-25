@@ -1,0 +1,184 @@
+﻿<?xml version="1.0"?>
+<npc name="Merchant Glut" floorchange="0" walkinterval="4000" speed="220">
+	<health now="150" max="150"/>
+	<look type="100" head="0" body="0" legs="0" feet="0"/>
+
+	<interaction range="3" idletime="300" defaultpublic="0">
+		<!--The merchant interaction can be shared by multiple NPCs.-->
+		<include file="merchant_catalog.xml"/>
+
+		<interact keywords="hi" focus="1">
+			<!--These are the alternative keywords-->
+			<keywords>hello</keywords>
+
+			<response text="Hello, |NAME|. Say {wares} to see my entire stock, or ask for {help} to browse categories and trade by conversation."/>
+		</interact>
+
+		<interact keywords="bye" focus="0">
+			<!--These are the alternative keywords-->
+			<keywords>farewell</keywords>
+
+			<response text="It was a pleasure to help you.">
+				<action name="script"><![CDATA[
+					npcCloseMerchantShop(cid)
+				]]></action>
+			</response>
+		</interact>
+
+		<!--
+		<interact event="onBusy">
+			<response text="One moment please, |NAME|.">
+				<action name="addqueue" value="|PLAYER|"/>
+			</response>
+		</interact>
+		-->
+
+		<interact event="onPlayerLeave" focus="0">
+			<response text="It was a pleasure to help you |NAME|."/>
+		</interact>
+
+		<interact keywords="name">
+			<response text="My name is |NPCNAME|."/>
+		</interact>
+
+		<interact keywords="job">
+			<response text="I buy and sell goods. Ask for {wares} or {help} to learn how to trade."/>
+		</interact>
+
+		<interact keywords="help">
+			<response text="Browse {wares armor}, {wares helmet}, {wares runes}, {wares tapestry}, {wares food} or {wares backpack}. To trade by conversation, try {buy 1 brass armor} or {sell 1 brass armor}."/>
+		</interact>
+
+		<interact keywords="wares;armor">
+			<list>armor</list>
+			<response><action name="script"><![CDATA[
+				npcOpenMerchantShop(cid, itemlist)
+			]]></action></response>
+		</interact>
+		<interact keywords="wares;helmet">
+			<list>helmet</list>
+			<response><action name="script"><![CDATA[
+				npcOpenMerchantShop(cid, itemlist)
+			]]></action></response>
+		</interact>
+		<interact keywords="wares;rune">
+			<list>runes</list>
+			<response><action name="script"><![CDATA[
+				npcOpenMerchantShop(cid, itemlist)
+			]]></action></response>
+		</interact>
+		<interact keywords="wares;tapestry">
+			<list>tapestry</list>
+			<response><action name="script"><![CDATA[
+				npcOpenMerchantShop(cid, itemlist)
+			]]></action></response>
+		</interact>
+		<interact keywords="wares;food">
+			<list>food</list>
+			<response><action name="script"><![CDATA[
+				npcOpenMerchantShop(cid, itemlist)
+			]]></action></response>
+		</interact>
+		<interact keywords="wares;backpack">
+			<list>backpack</list>
+			<response><action name="script"><![CDATA[
+				npcOpenMerchantShop(cid, itemlist)
+			]]></action></response>
+		</interact>
+
+		<interact keywords="wares">
+			<list>armor</list>
+			<list>helmet</list>
+			<list>runes</list>
+			<list>tapestry</list>
+			<list>food</list>
+			<list>backpack</list>
+			<response>
+				<action name="script">
+				<![CDATA[
+					npcOpenMerchantShop(cid, itemlist)
+				]]>
+				</action>
+			</response>
+		</interact>
+
+		<interact event="onPlayerShopSell">
+			<response>
+				<action name="price" value="|SELLPRICE|"/>
+				<action name="sell" value="|PRICE|"/>
+			</response>
+		</interact>
+
+		<interact event="onPlayerShopBuy">
+			<response>
+				<action name="price" value="|BUYPRICE|"/>
+				<action name="buy" value="|PRICE|"/>
+			</response>
+		</interact>
+
+		<interact keywords="sell;|AMOUNT|;|LIST|">
+			<!-- See merchant_catalog.xml to add more items/lists-->
+			<list>armor</list>
+			<list>helmet</list>
+			<list>tapestry</list>
+			<list>food</list>
+			<list>backpack</list>
+
+			<response>
+				<action name="amount" value="|AMOUNT|"/>
+				<action name="price" value="|SELLPRICE|"/>
+
+				<action name="script">
+				<![CDATA[
+					npcConfirmMerchantTrade(cid, _state, "sell")
+				]]>
+				</action>
+
+				<interact keywords="yes">
+					<response param="noamount" text="Sorry, you do not have one."/>
+					<response param="lowamount" text="Sorry, you do not have that many."/>
+					<response>
+						<action name="sell" value="|PRICE|"/>
+					</response>
+				</interact>
+				<interact keywords="no">
+					<response text="All right, perhaps another time."/>
+				</interact>
+
+			</response>
+		</interact>
+
+		<interact keywords="buy;|AMOUNT|;|LIST|">
+			<!-- See merchant_catalog.xml to add more items/lists-->
+			<list>armor</list>
+			<list>helmet</list>
+			<list>runes</list>
+			<list>tapestry</list>
+			<list>food</list>
+			<list>backpack</list>
+
+			<response>
+				<action name="amount" value="|AMOUNT|"/>
+				<action name="price" value="|BUYPRICE|"/>
+
+				<action name="script">
+				<![CDATA[
+					npcConfirmMerchantTrade(cid, _state, "buy")
+				]]>
+				</action>
+
+				<interact keywords="yes">
+					<response param="lowmoney" text="Sorry, you do not have enough gold."/>
+					<response>
+						<action name="buy" value="|PRICE|"/>
+					</response>
+				</interact>
+				<interact keywords="no">
+					<response text="All right, perhaps another time."/>
+				</interact>
+
+			</response>
+		</interact>
+	</interaction>
+
+</npc>

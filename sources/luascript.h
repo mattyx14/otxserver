@@ -1,44 +1,34 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Lua script system: Core integration between C++ and Lua 5.1.5.
+ * Provides initialization of the Lua state, registration of server functions,
+ * and binding of gameplay logic (players, creatures, items, spells, actions).
+ * Ensures safe stack handling, error propagation, and compatibility with legacy scripts.
+ */
 
-#ifndef __LUASCRIPT__
-#define __LUASCRIPT__
+#ifndef OTX_LUASCRIPT_H
+#define OTX_LUASCRIPT_H
 #include "otsystem.h"
 
-#if defined(__ALT_LUA_PATH__)
 extern "C"
 {
-	#include <lua5.1/lua.h>
-	#include <lua5.1/lauxlib.h>
-	#include <lua5.1/lualib.h>
+#include <lua.h>
+#include <lauxlib.h>
+#include <lualib.h>
 }
-#else
-extern "C"
-{
-	#include <lua.h>
-	#include <lauxlib.h>
-	#include <lualib.h>
 
-	#ifdef __LUAJIT__
-	#include <luajit.h>
-	#endif
-}
-#endif
-
+// Modern C++ includes (C++14)
+#include <cstdint>
+#include <map>
+#include <vector>
+#include <list>
+#include <memory>
+#include <string>
+#include <sstream>
 
 #include "database.h"
 #include "position.h"
@@ -68,7 +58,7 @@ struct LuaVariant
 	uint32_t number;
 };
 
-typedef std::map<std::string, std::string> StorageMap;
+using StorageMap = std::map<std::string, std::string>;
 
 class Game;
 class Thing;
@@ -96,27 +86,30 @@ class ScriptEnviroment
 		static bool loadGameState();
 
 		bool getStorage(const std::string& key, std::string& value) const;
-		void setStorage(const std::string& key, const std::string& value) {m_storageMap[key] = value;}
-		void eraseStorage(const std::string& key) {m_storageMap.erase(key);}
+		void setStorage(const std::string& key, const std::string& value) { m_storageMap[key] = value; }
+		void eraseStorage(const std::string& key) { m_storageMap.erase(key); }
 
-		inline StorageMap::const_iterator getStorageBegin() const {return m_storageMap.begin();}
-		inline StorageMap::const_iterator getStorageEnd() const {return m_storageMap.end();}
+		inline StorageMap::const_iterator getStorageBegin() const { return m_storageMap.begin(); }
+		inline StorageMap::const_iterator getStorageEnd() const { return m_storageMap.end(); }
 
-		int32_t getScriptId() const {return m_scriptId;};
+		int32_t getScriptId() const { return m_scriptId; };
 		void setScriptId(int32_t scriptId, LuaInterface* interface)
-			{m_scriptId = scriptId; m_interface = interface;}
+		{
+			m_scriptId = scriptId;
+			m_interface = interface;
+		}
 
-		int32_t getCallbackId() const {return m_callbackId;};
+		int32_t getCallbackId() const { return m_callbackId; };
 		bool setCallbackId(int32_t callbackId, LuaInterface* interface);
 
-		std::string getEvent() const {return m_event;};
-		void setEvent(const std::string& desc) {m_event = desc;}
+		std::string getEvent() const { return m_event; };
+		void setEvent(const std::string& desc) { m_event = desc; }
 
-		Position getRealPos() const {return m_realPos;};
-		void setRealPos(const Position& realPos) {m_realPos = realPos;}
+		Position getRealPos() const { return m_realPos; };
+		void setRealPos(const Position& realPos) { m_realPos = realPos; }
 
-		Npc* getNpc() const {return m_curNpc;}
-		void setNpc(Npc* npc) {m_curNpc = npc;}
+		Npc* getNpc() const { return m_curNpc; }
+		void setNpc(Npc* npc) { m_curNpc = npc; }
 
 		static uint32_t addCombatArea(CombatArea* area);
 		static CombatArea* getCombatArea(uint32_t areaId);
@@ -125,7 +118,7 @@ class ScriptEnviroment
 		static Combat* getCombatObject(uint32_t combatId);
 
 		static uint32_t addConditionObject(Condition* condition);
-		static uint32_t addTempConditionObject(Condition* condition);
+		uint32_t addTempConditionObject(Condition* condition);
 		static Condition* getConditionObject(uint32_t conditionId, bool loaded);
 
 		Thing* getThingByUID(uint32_t uid);
@@ -149,22 +142,24 @@ class ScriptEnviroment
 		static void addUniqueThing(Thing* thing);
 		static void removeUniqueThing(Thing* thing);
 
-		static uint32_t getLastConditionId() {return m_lastConditionId;}
-		static uint32_t getLastCombatId() {return m_lastCombatId;}
-		static uint32_t getLastAreaId() {return m_lastAreaId;}
+		static uint32_t getLastConditionId() { return m_lastConditionId; }
+		static uint32_t getLastCombatId() { return m_lastCombatId; }
+		static uint32_t getLastAreaId() { return m_lastAreaId; }
 
-		void setTimerEvent() {m_timerEvent = true;}
-		void resetTimerEvent() {m_timerEvent = false;}
+		void setTimerEvent() { m_timerEvent = true; }
+		void resetTimerEvent() { m_timerEvent = false; }
 
-		LuaInterface* getInterface() {return m_interface;}
+		LuaInterface* getInterface() { return m_interface; }
 		void getInfo(int32_t& scriptId, std::string& desc, LuaInterface*& interface, int32_t& callbackId, bool& timerEvent);
 		void reset();
-		void resetCallback() {m_callbackId = 0;}
+		void resetCallback() { m_callbackId = 0; }
 
 		void streamVariant(std::ostringstream& stream, const std::string& local, const LuaVariant& var);
 		void streamThing(std::ostringstream& stream, const std::string& local, Thing* thing, uint32_t id = 0);
 		void streamPosition(std::ostringstream& stream, const std::string& local, const PositionEx& position)
-			{streamPosition(stream, local, position, position.stackpos);}
+		{
+			streamPosition(stream, local, position, position.stackpos);
+		}
 		void streamPosition(std::ostringstream& stream, const std::string& local, const Position& position, uint32_t stackpos);
 		void streamOutfit(std::ostringstream& stream, const std::string& local, const Outfit_t& outfit);
 
@@ -179,13 +174,15 @@ class ScriptEnviroment
 		typedef std::map<uint32_t, Condition*> ConditionMap;
 		typedef std::map<uint32_t, DBResult*> DBResultMap;
 
-		LuaInterface* m_interface;
-		int32_t m_scriptId, m_callbackId;
+		LuaInterface* m_interface = nullptr;
+		int32_t m_scriptId = 0;
+		int32_t m_callbackId = 0;
 		std::string m_event;
-		bool m_timerEvent;
+		bool m_timerEvent = false;
 
 		ThingMap m_localMap;
 		DBResultMap m_tempResults;
+		std::vector<uint32_t> m_tempConditionIds;
 
 		static TempItemListMap m_tempItems;
 		static StorageMap m_storageMap;
@@ -201,10 +198,10 @@ class ScriptEnviroment
 		static ConditionMap m_conditionMap;
 		static ConditionMap m_tempConditionMap;
 
-		int32_t m_lastUID;
-		bool m_loaded;
+		int32_t m_lastUID = 0;
+		bool m_loaded = false;
 		Position m_realPos;
-		Npc* m_curNpc;
+		Npc* m_curNpc = nullptr;
 };
 
 enum ErrorCode_t
@@ -237,7 +234,7 @@ enum Recursive_t
 class LuaInterface
 {
 	public:
-		LuaInterface(std::string interfaceName);
+		LuaInterface(const std::string& interfaceName);
 		virtual ~LuaInterface();
 
 		virtual bool initState();
@@ -245,7 +242,7 @@ class LuaInterface
 
 		static bool reserveEnv()
 		{
-			if(++m_scriptEnvIndex > 20)
+			if (++m_scriptEnvIndex > 20)
 			{
 				--m_scriptEnvIndex;
 				return false;
@@ -255,23 +252,25 @@ class LuaInterface
 		}
 		static void releaseEnv()
 		{
-			if(m_scriptEnvIndex >= 0)
+			if (m_scriptEnvIndex >= 0)
 			{
 				m_scriptEnv[m_scriptEnvIndex].reset();
 				--m_scriptEnvIndex;
 			}
 		}
+		static bool hasActiveEnv() { return m_scriptEnvIndex >= 0; }
 
-		bool loadBuffer(const std::string& text, Npc* npc = NULL);
-		bool loadFile(const std::string& file, Npc* npc = NULL);
-		bool loadDirectory(std::string dir, bool recursively, bool loadSystems, Npc* npc = NULL);
+		bool loadBuffer(const std::string& text, Npc* npc = nullptr);
+		bool loadFile(const std::string& file, Npc* npc = nullptr);
+		bool loadDirectory(std::string dir, bool recursively, bool loadSystems, Npc* npc = nullptr);
 
-		std::string getName() const {return m_interfaceName;};
+		std::string getName() const { return m_interfaceName; };
+		std::weak_ptr<bool> getStateLifetime() const { return m_stateLifetime; }
 		std::string getScript(int32_t scriptId);
-		std::string getLastError() const {return m_lastError;}
+		std::string getLastError() const { return m_lastError; }
 
 		int32_t getEvent(const std::string& eventName);
-		lua_State* getState() {return m_luaState;}
+		lua_State* getState() { return m_luaState; }
 		static ScriptEnviroment* getEnv()
 		{
 			assert(m_scriptEnvIndex >= 0 && m_scriptEnvIndex < 21);
@@ -282,12 +281,12 @@ class LuaInterface
 		bool callFunction(uint32_t params);
 		static int32_t handleFunction(lua_State* L);
 
-		void dumpStack(lua_State* L = NULL);
+		void dumpStack(lua_State* L = nullptr);
 
 		//push/pop common structures
 		static void pushThing(lua_State* L, Thing* thing, uint32_t id = 0, Recursive_t recursive = RECURSE_FIRST);
 		static void pushVariant(lua_State* L, const LuaVariant& var);
-		static void pushPosition(lua_State* L, const PositionEx& position) {pushPosition(L, position, position.stackpos);}
+		static void pushPosition(lua_State* L, const PositionEx& position) { pushPosition(L, position, position.stackpos); }
 		static void pushPosition(lua_State* L, const Position& position, uint32_t stackpos);
 		static void pushOutfit(lua_State* L, const Outfit_t& outfit);
 		static void pushCallback(lua_State* L, int32_t callback);
@@ -342,7 +341,7 @@ class LuaInterface
 		static int32_t luaDoRemoveItem(lua_State* L);
 		static int32_t luaDoPlayerFeed(lua_State* L);
 		static int32_t luaDoPlayerSendCancel(lua_State* L);
-		static int32_t luaDoPlayerSendCastList(lua_State* L);	//spy
+		static int32_t luaDoPlayerSendCastList(lua_State* L); //spy
 		static int32_t luaDoSendDefaultCancel(lua_State* L);
 		static int32_t luaGetSearchString(lua_State* L);
 		static int32_t luaGetClosestFreeTile(lua_State* L);
@@ -374,8 +373,29 @@ class LuaInterface
 		static int32_t luaDoMoveCreature(lua_State* L);
 		static int32_t luaDoSteerCreature(lua_State* L);
 		static int32_t luaDoCreatureSay(lua_State* L);
+		static int32_t luaDoAccountManagerSay(lua_State* L);
+		static Player* getAccountManagerSession(lua_State* L);
+		static int32_t luaAccountManagerGetOutfits(lua_State* L);
+		static int32_t luaDoAccountManagerSetOutfit(lua_State* L);
+		static int32_t luaAccountManagerGetContext(lua_State* L);
+		static int32_t luaAccountManagerValidateName(lua_State* L);
+		static int32_t luaAccountManagerCheckPassword(lua_State* L);
+		static int32_t luaAccountManagerCheckAccountName(lua_State* L);
+		static int32_t luaAccountManagerCreateAccount(lua_State* L);
+		static int32_t luaAccountManagerCreateCharacter(lua_State* L);
+		static int32_t luaAccountManagerDeleteCharacter(lua_State* L);
+		static int32_t luaAccountManagerSetPassword(lua_State* L);
+		static int32_t luaAccountManagerSetEmail(lua_State* L);
+		static int32_t luaAccountManagerGenerateRecoveryKey(lua_State* L);
+		static int32_t luaAccountManagerAccountExists(lua_State* L);
+		static int32_t luaAccountManagerRecover(lua_State* L);
+		static int32_t luaAccountManagerRenameCharacter(lua_State* L);
 		static int32_t luaDoPlayerAddSkillTry(lua_State* L);
+		static int32_t luaDoPlayerAdvanceOneSkill(lua_State* L);
+		static int32_t luaDoPlayerValidateLevelChange(lua_State* L);
 		static int32_t luaDoCreatureAddHealth(lua_State* L);
+		static int32_t luaDoCreatureChangeHealth(lua_State* L);
+		static int32_t luaDoCreatureSetBaseSpeed(lua_State* L);
 		static int32_t luaDoCreatureAddMana(lua_State* L);
 		static int32_t luaSetCreatureMaxHealth(lua_State* L);
 		static int32_t luaSetCreatureMaxMana(lua_State* L);
@@ -385,6 +405,9 @@ class LuaInterface
 		static int32_t luaDoPlayerAddItemEx(lua_State* L);
 		static int32_t luaDoTileAddItemEx(lua_State* L);
 		static int32_t luaDoAddContainerItemEx(lua_State* L);
+		static int32_t luaDoAddItemToParentEx(lua_State* L);
+		static int32_t luaDoMoveItemToContainer(lua_State* L);
+		static int32_t luaDoCreateNestedBackpack(lua_State* L);
 		static int32_t luaDoRelocate(lua_State* L);
 		static int32_t luaDoCleanTile(lua_State* L);
 		static int32_t luaDoPlayerSendTextMessage(lua_State* L);
@@ -404,9 +427,20 @@ class LuaInterface
 		static int32_t luaDoPlayerSetExtraAttackSpeed(lua_State* L);
 		static int32_t luaDoPlayerSetStamina(lua_State* L);
 		static int32_t luaDoPlayerAddExperience(lua_State* L);
+		static int32_t luaDoPlayerCreateGuild(lua_State* L);
+		static int32_t luaGetGuildHouse(lua_State* L);
+		static int32_t luaDoPlayerAddGuildInvitation(lua_State* L);
+		static int32_t luaDoPlayerRemoveGuildInvitation(lua_State* L);
+		static int32_t luaDoPlayerDeleteGuildChannel(lua_State* L);
+		static int32_t luaDoScheduleGameState(lua_State* L);
+		static int32_t luaIsPlayerGuildInvited(lua_State* L);
+		static int32_t luaIsPlayerInGuildWar(lua_State* L);
+		static int32_t luaDoGuildChannelMessage(lua_State* L);
 		static int32_t luaDoPlayerSetGuildId(lua_State* L);
+		static int32_t luaDoPlayerSetGuildRankId(lua_State* L);
 		static int32_t luaDoPlayerSetGuildLevel(lua_State* L);
 		static int32_t luaDoPlayerSetGuildNick(lua_State* L);
+		static int32_t luaDoPlayerSetGhostMode(lua_State* L);
 		static int32_t luaDoPlayerSetSex(lua_State* L);
 		static int32_t luaDoPlayerSetIdleTime(lua_State* L);
 		static int32_t luaGetPlayerIdleTime(lua_State* L);
@@ -415,6 +449,7 @@ class LuaInterface
 		static int32_t luaDoCreatureSetHideHealth(lua_State* L);
 		static int32_t luaGetCreatureSpeakType(lua_State* L);
 		static int32_t luaDoCreatureSetSpeakType(lua_State* L);
+		static int32_t luaDoCreatureSetSpeakTypeRaw(lua_State* L);
 		static int32_t luaGetCreatureGuildEmblem(lua_State* L);
 		static int32_t luaDoCreatureSetGuildEmblem(lua_State* L);
 		static int32_t luaGetCreaturePartyShield(lua_State* L);
@@ -469,6 +504,8 @@ class LuaInterface
 		static int32_t luaGetPlayerRates(lua_State* L);
 		static int32_t luaDoPlayerSetRate(lua_State* L);
 		static int32_t luaDoCreatureSetDropLoot(lua_State* L);
+		static int32_t luaDoCreatureSetLootMode(lua_State* L);
+		static int32_t luaDoCreatureSetLossSkill(lua_State* L);
 		static int32_t luaGetPlayerLossPercent(lua_State* L);
 		static int32_t luaDoPlayerSetLossPercent(lua_State* L);
 		static int32_t luaDoPlayerSetLossSkill(lua_State* L);
@@ -487,6 +524,17 @@ class LuaInterface
 		static int32_t luaGetTileInfo(lua_State* L);
 		static int32_t luaDoTileQueryAdd(lua_State* L);
 		static int32_t luaGetHouseInfo(lua_State* L);
+		static int32_t luaGetHouseSaleInfo(lua_State* L);
+		static int32_t luaDoHouseStartTrade(lua_State* L);
+		static int32_t luaGetHousePurchaseInfo(lua_State* L);
+		static int32_t luaDoHouseReservePurchase(lua_State* L);
+		static int32_t luaDoHouseCancelPurchase(lua_State* L);
+		static int32_t luaDoHouseSaleOffer(lua_State* L);
+		static int32_t luaDoHouseSaleAccept(lua_State* L);
+		static int32_t luaDoHouseSaleCancel(lua_State* L);
+		static int32_t luaGetHouseDoorId(lua_State* L);
+		static int32_t luaDoPlayerOpenHouseWindow(lua_State* L);
+		static int32_t luaDoHouseKickPlayer(lua_State* L);
 		static int32_t luaGetHouseAccessList(lua_State* L);
 		static int32_t luaGetHouseByPlayerGUID(lua_State* L);
 		static int32_t luaGetHouseFromPosition(lua_State* L);
@@ -513,7 +561,7 @@ class LuaInterface
 		static int32_t luaGetCreatureBaseSpeed(lua_State* L);
 		static int32_t luaGetCreatureTarget(lua_State* L);
 		static int32_t luaGetCreatureLookDirection(lua_State* L);
-		static int32_t luaExistMonsterByName(lua_State* L);	
+		static int32_t luaExistMonsterByName(lua_State* L);
 		static int32_t luaGetPlayerSkillLevel(lua_State* L);
 		static int32_t luaGetPlayerSkillTries(lua_State* L);
 		static int32_t luaDoPlayerSetOfflineTrainingSkill(lua_State* L);
@@ -538,6 +586,15 @@ class LuaInterface
 		static int32_t luaGetPlayerAccountId(lua_State* L);
 		static int32_t luaGetPlayerAccount(lua_State* L);
 		static int32_t luaGetPlayerDepotItems(lua_State* L);
+		static int32_t luaGetPlayerDepotSummary(lua_State* L);
+		static int32_t luaGetFacingVisibleItem(lua_State* L);
+		static int32_t luaGetFacingVisibleCreature(lua_State* L);
+		static int32_t luaGetFacingVisibleThing(lua_State* L);
+		static int32_t luaGetFacingVisibleTarget(lua_State* L, bool creature);
+		static int32_t luaRefreshTile(lua_State* L);
+		static int32_t luaGetPlayerAutoLootState(lua_State* L);
+		static int32_t luaConfigurePlayerAutoLoot(lua_State* L);
+		static int32_t luaChangePlayerAutoLootItem(lua_State* L);
 		static int32_t luaGetPlayerGuildId(lua_State* L);
 		static int32_t luaGetPlayerGuildName(lua_State* L);
 		static int32_t luaGetPlayerGuildRank(lua_State* L);
@@ -557,15 +614,18 @@ class LuaInterface
 		static int32_t luaGetVocationInfo(lua_State* L);
 		static int32_t luaGetGroupInfo(lua_State* L);
 		static int32_t luaGetMonsterInfo(lua_State* L);
+		static int32_t luaGetMonsterList(lua_State* L);
 		static int32_t luaGetPlayerPromotionLevel(lua_State* L);
 		static int32_t luaDoPlayerSetPromotionLevel(lua_State* L);
 		static int32_t luaGetPlayerGroupId(lua_State* L);
 		static int32_t luaDoPlayerSetGroupId(lua_State* L);
+		static int32_t luaDoPlayerSetGroupIdRaw(lua_State* L);
 		static int32_t luaDoPlayerLearnInstantSpell(lua_State* L);
 		static int32_t luaDoPlayerUnlearnInstantSpell(lua_State* L);
 		static int32_t luaGetPlayerLearnedInstantSpell(lua_State* L);
 		static int32_t luaGetPlayerInstantSpellCount(lua_State* L);
 		static int32_t luaGetPlayerInstantSpellInfo(lua_State* L);
+		static int32_t luaGetPlayerVocationSpells(lua_State* L);
 		static int32_t luaGetInstantSpellInfo(lua_State* L);
 		static int32_t luaDoCreatureCastSpell(lua_State* L);
 		static int32_t luaGetPlayerPartner(lua_State* L);
@@ -578,6 +638,7 @@ class LuaInterface
 		static int32_t luaGetCreatureStorageList(lua_State* L);
 		static int32_t luaGetCreatureStorage(lua_State* L);
 		static int32_t luaDoCreatureSetStorage(lua_State* L);
+		static int32_t luaDoCreatureSetStorageText(lua_State* L);
 		static int32_t luaGetPlayerSpectators(lua_State* L);
 		static int32_t luaDoPlayerSetSpectators(lua_State* L);
 		static int32_t luaDoPlayerAddBlessing(lua_State* L);
@@ -590,13 +651,17 @@ class LuaInterface
 		static int32_t luaGetStorage(lua_State* L);
 		static int32_t luaDoSetStorage(lua_State* L);
 		static int32_t luaDoPlayerAddOutfit(lua_State* L);
+		static int32_t luaRegisterOutfitAddonAttributes(lua_State* L);
 		static int32_t luaGetOutfitIdByLooktype(lua_State* L);
+		static int32_t luaGetOutfitNameByLooktype(lua_State* L);
+		static int32_t luaHasOutfitAddonAttributes(lua_State* L);
 		static int32_t luaDoPlayerRemoveOutfit(lua_State* L);
 		static int32_t luaDoPlayerAddOutfitId(lua_State* L);
 		static int32_t luaDoPlayerRemoveOutfitId(lua_State* L);
 		static int32_t luaCanPlayerWearOutfit(lua_State* L);
 		static int32_t luaCanPlayerWearOutfitId(lua_State* L);
 		static int32_t luaGetWorldType(lua_State* L);
+		static int32_t luaGetWorldId(lua_State* L);
 		static int32_t luaSetWorldType(lua_State* L);
 		static int32_t luaGetWorldTime(lua_State* L);
 		static int32_t luaGetWorldLight(lua_State* L);
@@ -670,6 +735,24 @@ class LuaInterface
 		static int32_t luaDoPlayerAddPremiumDays(lua_State* L);
 		static int32_t luaGetCreatureNoMove(lua_State* L);
 		static int32_t luaUpdatePlayerStats(lua_State* L);
+		static int32_t luaDoNpcSellItemDrop(lua_State* L);
+
+		// Software
+		static int luaGetNetworkVersion(lua_State* L);
+		static int luaGetPlatform(lua_State* L);
+		static int luaGetCompiler(lua_State* L);
+		static int luaGetXMLVersion(lua_State* L);
+		static int luaGetLuaVersion(lua_State* L);
+		static int luaGetAdditionalLibraryVersions(lua_State* L);
+		static int luaGetServerName(lua_State* L);
+		static int luaGetServerVersion(lua_State* L);
+		static int luaGetServerCodename(lua_State* L);
+		static int luaGetServerDevelopers(lua_State* L);
+		static int luaGetServerArchitecture(lua_State* L);
+		static int luaGetServerOS(lua_State* L);
+		static int luaGetServerBuildDate(lua_State* L);
+		static int luaGetServerBuildMode(lua_State* L);
+		static int luaGetServerDiagnostics(lua_State* L);
 
 		// reset system
 		static int32_t luaGetPlayerResets(lua_State* L);
@@ -690,6 +773,7 @@ class LuaInterface
 		static int32_t luaDoExecuteRaid(lua_State* L);
 		static int32_t luaDoReloadInfo(lua_State* L);
 		static int32_t luaDoSaveServer(lua_State* L);
+		static int32_t luaDoGlobalSave(lua_State* L);
 		static int32_t luaDoSaveHouse(lua_State* L);
 		static int32_t luaDoCleanHouse(lua_State* L);
 		static int32_t luaDoCleanMap(lua_State* L);
@@ -697,7 +781,7 @@ class LuaInterface
 		static int32_t luaDoUpdateHouseAuctions(lua_State* L);
 		static int32_t luaGetItemIdByName(lua_State* L);
 		static int32_t luaGetItemInfo(lua_State* L);
-		static int32_t luaisItemDoor(lua_State* L);
+		static int32_t luaIsItemDoor(lua_State* L);
 		static int32_t luaDoItemSetDuration(lua_State* L);
 		static int32_t luaGetItemDurationTime(lua_State* L);
 		static int32_t luaGetItemWeight(lua_State* L);
@@ -705,6 +789,8 @@ class LuaInterface
 		static int32_t luaGetItemAttribute(lua_State* L);
 		static int32_t luaDoItemSetAttribute(lua_State* L);
 		static int32_t luaDoItemEraseAttribute(lua_State* L);
+		static int32_t luaDoItemSetTypedAttribute(lua_State* L);
+		static int32_t luaDoItemEraseRawAttribute(lua_State* L);
 		static int32_t luaGetVocationList(lua_State* L);
 		static int32_t luaGetGroupList(lua_State* L);
 		static int32_t luaGetChannelList(lua_State* L);
@@ -731,7 +817,7 @@ class LuaInterface
 		static const luaL_Reg luaSystemTable[2];
 		static int32_t luaSystemTime(lua_State* L);
 
-		static const luaL_Reg luaDatabaseTable[13];
+		static const luaL_Reg luaDatabaseTable[14];
 		static int32_t luaDatabaseExecute(lua_State* L);
 		static int32_t luaDatabaseStoreQuery(lua_State* L);
 		static int32_t luaDatabaseEscapeString(lua_State* L);
@@ -744,6 +830,7 @@ class LuaInterface
 		static int32_t luaDatabaseTransBegin(lua_State* L);
 		static int32_t luaDatabaseTransRollback(lua_State* L);
 		static int32_t luaDatabaseTransCommit(lua_State* L);
+		static int32_t luaDatabaseAtomic(lua_State* L);
 
 		static const luaL_Reg luaResultTable[7];
 		static int32_t luaResultGetDataInt(lua_State* L);
@@ -828,27 +915,32 @@ class LuaInterface
 		};
 		static int32_t internalGetPlayerInfo(lua_State* L, PlayerInfo_t info);
 
-		int32_t m_runningEvent;
-		uint32_t m_lastTimer;
-		std::string m_loadingFile, m_interfaceName;
+		int32_t m_runningEvent = 0;
+		uint32_t m_lastTimer = 0;
+		std::string m_loadingFile = {};
+		std::string m_interfaceName = {};
 
 		static ScriptEnviroment m_scriptEnv[21];
 		static int32_t m_scriptEnvIndex;
 
-		//events information
+		// events information
 		struct LuaTimerEvent
 		{
-			int32_t scriptId, function;
-			uint32_t eventId;
-			Npc* npc;
+			int32_t scriptId = 0;
+			int32_t function = 0;
+			uint32_t eventId = 0;
+			Npc* npc = nullptr;
+			std::weak_ptr<uint8_t> npcLifetime;
 			std::list<int32_t> parameters;
 		};
 
-		typedef std::map<uint32_t, LuaTimerEvent> LuaTimerEvents;
+		using LuaTimerEvents = std::map<uint32_t, LuaTimerEvent>;
 		LuaTimerEvents m_timerEvents;
+		std::shared_ptr<bool> m_stateLifetime;
+		std::shared_ptr<uint8_t> m_timerLifetime;
 
-		//script file cache
-		typedef std::map<int32_t, std::string> ScriptsCache;
+		// script file cache
+		using ScriptsCache = std::map<int32_t, std::string>;
 		ScriptsCache m_cacheFiles;
 };
-#endif
+#endif // OTX_LUASCRIPT_H

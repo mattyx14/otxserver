@@ -1,21 +1,13 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
-#include "otpch.h"
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Dispatcher: task scheduling and execution thread.
+ */
 
+#include "otpch.h"
 #include "dispatcher.h"
 #include "game.h"
 #include "outputmessage.h"
@@ -34,84 +26,92 @@ Task* createNewTask(uint32_t expiration, std::function<void(void)> f, const std:
 
 void Dispatcher::threadMain()
 {
-	// NOTE: second argument defer_lock is to prevent from immediate locking
-	std::unique_lock<std::mutex> taskLockUnique(taskLock, std::defer_lock);
-	std::chrono::high_resolution_clock::time_point time_point;
-
 	while (getState() != THREAD_STATE_TERMINATED)
 	{
-		// check if there are tasks waiting
-		taskLockUnique.lock();
+		Task* task = nullptr;
 
-		if(taskList.empty())
 		{
-			//if the list is empty wait for signal
-			time_point = std::chrono::high_resolution_clock::now();
-			taskSignal.wait(taskLockUnique);
-			g_stats.dispatcherWaitTime(dispatcherId) += std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now() - time_point).count();
+			std::unique_lock<std::mutex> lock(taskLock);
+			auto hasTaskOrTerminated = [this]
+			{
+				return !taskList.empty() || getState() == THREAD_STATE_TERMINATED;
+			};
+			taskSignal.wait(lock, std::move(hasTaskOrTerminated));
+
+			if (getState() == THREAD_STATE_TERMINATED)
+				break;
+
+			task = taskList.front();
+			taskList.pop_front();
 		}
 
-		if(!taskList.empty())
+		const auto start = std::chrono::steady_clock::now();
+
+		if (task && !task->hasExpired())
 		{
-			time_point = std::chrono::high_resolution_clock::now();
-
-			// take the first task
-			Task* task = taskList.front();
-			taskList.pop_front();
-			taskLockUnique.unlock();
-
-			if(!task->hasExpired())
+			++dispatcherCycle;
+			try
 			{
-				++dispatcherCycle;
-
-				// execute it
 				(*task)();
-
 				g_game.clearSpectatorCache();
 			}
-
-			task->executionTime = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::high_resolution_clock::now() - time_point).count();
-			g_stats.addDispatcherTask(dispatcherId, task);
-
+			catch (const std::exception& e)
+			{
+				std::cerr << "[Dispatcher] Task exception: " << e.what() << std::endl;
+			}
+			catch (...)
+			{
+				std::cerr << "[Dispatcher] Task exception: unknown error" << std::endl;
+			}
 		}
-		else
-			taskLockUnique.unlock();
+
+		if (task)
+		{
+			task->executionTime = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
+			g_stats.addDispatcherTask(dispatcherId, task);
+		}
 	}
 }
 
-void Dispatcher::addTask(Task* task, bool push_front /*= false*/)
+void Dispatcher::addTask(Task* task, bool push_front)
 {
 	bool do_signal = false;
-	std::unique_lock<std::mutex> lock(taskLock); // lock mutex with unique_lock
 
-	if(getState() == THREAD_STATE_RUNNING)
 	{
-		do_signal = taskList.empty();
+		std::lock_guard<std::mutex> lock(taskLock);
 
-		if (push_front)
-			taskList.push_front(task);
+		if (getState() == THREAD_STATE_RUNNING)
+		{
+			do_signal = taskList.empty();
+			if (push_front)
+			{
+				taskList.push_front(task);
+			}
+			else
+			{
+				taskList.push_back(task);
+			}
+		}
 		else
-			taskList.push_back(task);
+		{
+			// Invalid state: freeing to prevent a leak.
+			delete task;
+		}
 	}
-	else
-		delete task;
 
-	lock.unlock();
-
-	// Send a signal if the list is empty
-	if(do_signal)
+	if (do_signal)
 		taskSignal.notify_one();
 }
 
 void Dispatcher::shutdown()
 {
-	Task* task = createTask([this]() {
+	std::deque<Task*> pendingTasks;
+	{
+		std::lock_guard<std::mutex> lock(taskLock);
 		setState(THREAD_STATE_TERMINATED);
-		taskSignal.notify_one();
-	});
-
-	std::lock_guard<std::mutex> lockClass(taskLock);
-	taskList.push_back(task);
-
+		pendingTasks.swap(taskList);
+	}
+	for (Task* task : pendingTasks)
+		delete task;
 	taskSignal.notify_one();
 }

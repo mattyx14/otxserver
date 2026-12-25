@@ -1,66 +1,112 @@
 local config = {
-	deathAssistCount = getConfigValue('deathAssistCount') + 1,
-	maxDeathRecords = getConfigValue('maxDeathRecords'),
+	deathAssistCount = getConfigValue("deathAssistCount") + 1,
+	maxDeathRecords = getConfigValue("maxDeathRecords"),
 	limit = ""
 }
-if(config.deathAssistCount > 0) then
+
+-- Assist limit
+if config.deathAssistCount > 0 then
 	config.limit = " LIMIT 0, " .. config.deathAssistCount
 end
 
 function onSay(cid, words, param, channel)
-	if(not checkExhausted(cid, 666, 10)) then
+	if not checkExhausted(cid, SYSTEM_STORAGE.DEATHLIST_COOLDOWN) then
 		return true
 	end
 
-	local target = db.getResult("SELECT `name`, `id` FROM `players` WHERE `name` = " .. db.escapeString(param) .. ";")
-	if(target:getID() == -1) then
+	-- Basic param validation
+	if param == "" then
+		doPlayerSendCancel(cid, "You must enter a player name.")
+		return true
+	end
+
+	-- Fetch target player
+	local q = db.getResult(
+		"SELECT `name`, `id` FROM `players` WHERE `name` = "
+			.. db.escapeString(param)
+			.. " AND `world_id` = "
+			.. getWorldId()
+			.. " LIMIT 1;"
+	)
+	if q:getID() == -1 then
 		doPlayerSendCancel(cid, "A player with that name does not exist.")
 		return true
 	end
 
-	local targetName, targetId = target:getDataString("name"), target:getDataInt("id")
-	target:free()
+	local targetName = q:getDataString("name")
+	local targetId = q:getDataInt("id")
+	q:free()
 
-	local str, deaths = "", db.getResult("SELECT `id`, `date`, `level` FROM `player_deaths` WHERE `player_id` = " .. targetId .." ORDER BY `date` DESC LIMIT 0, " .. config.maxDeathRecords)
-	if(deaths:getID() ~= -1) then
+	-- Fetch death records
+	local str = ""
+	local deaths = db.getResult(
+		"SELECT `id`, `date`, `level` FROM `player_deaths` WHERE `player_id` = " ..
+		targetId .. " ORDER BY `date` DESC LIMIT 0, " .. config.maxDeathRecords
+	)
+
+	if deaths:getID() ~= -1 then
 		repeat
-			local killers = db.getResult("SELECT environment_killers.name AS monster_name, players.name AS player_name FROM killers LEFT JOIN environment_killers ON killers.id = environment_killers.kill_id LEFT JOIN player_killers ON killers.id = player_killers.kill_id LEFT JOIN players ON players.id = player_killers.player_id WHERE killers.death_id = " .. deaths:getDataInt("id") .. " ORDER BY killers.final_hit DESC, killers.id ASC" .. config.limit)
-			if(killers:getID() ~= -1) then
-				if(str ~= "") then
-					str = str .. "\n" .. os.date("%d %B %Y %X ", deaths:getDataLong("date"))
+			local deathId = deaths:getDataInt("id")
+			local deathDate = deaths:getDataLong("date")
+			local deathLevel = deaths:getDataInt("level")
+
+			-- Fetch killers for this death
+			local killers = db.getResult(
+				"SELECT environment_killers.name AS monster_name, players.name AS player_name " ..
+				"FROM killers " ..
+				"LEFT JOIN environment_killers ON killers.id = environment_killers.kill_id " ..
+				"LEFT JOIN player_killers ON killers.id = player_killers.kill_id " ..
+				"LEFT JOIN players ON players.id = player_killers.player_id AND players.world_id = " .. getWorldId() .. " " ..
+				"WHERE killers.death_id = " .. deathId ..
+				" ORDER BY killers.final_hit DESC, killers.id ASC" ..
+				config.limit
+			)
+
+			if killers:getID() ~= -1 then
+				-- Add date header
+				if str ~= "" then
+					str = str .. "\n" .. os.date("%d %B %Y %X ", deathDate)
 				else
-					str = os.date("%d %B %Y %X ", deaths:getDataLong("date"))
+					str = os.date("%d %B %Y %X ", deathDate)
 				end
 
-				local count, i = killers:getRows(false), 0
+				local count = killers:getRows(false)
+				local i = 0
+
 				repeat
 					local monster = killers:getDataString("monster_name")
-					if(i == 0 or i == (count - 1)) then
-						monster = string.gsub(monster:gsub("an ", ""), "a ", "")
+					local killerPlayer = killers:getDataString("player_name")
+
+					-- Clean monster name (remove "a " / "an ")
+					if i == 0 or i == (count - 1) then
+						monster = monster:gsub("an ", ""):gsub("a ", "")
 					end
 
-					if(killers:getDataString("player_name") ~= "") then
-						if(i == 0) then
-							str = str .. "Killed at level " .. deaths:getDataInt("level") .. " by:\n  "
-						elseif(i == count) then
+					-- Build text
+					if killerPlayer ~= "" then
+						-- Player killer
+						if i == 0 then
+							str = str .. "Killed at level " .. deathLevel .. " by:\n  "
+						elseif i == count then
 							str = str .. " and by "
-						elseif(i % 4 == 0) then
+						elseif i % 4 == 0 then
 							str = str .. ",\n  "
 						else
 							str = str .. ", "
 						end
 
-						if(monster ~= "") then
+						if monster ~= "" then
 							str = str .. monster .. " summoned by "
 						end
 
-						str = str .. killers:getDataString("player_name")
+						str = str .. killerPlayer
 					else
-						if(i == 0) then
-							str = str .. "Died at level " .. deaths:getDataInt("level") .. " by:\n  "
-						elseif(i == count) then
+						-- Monster killer
+						if i == 0 then
+							str = str .. "Died at level " .. deathLevel .. " by:\n  "
+						elseif i == count then
 							str = str .. " and by "
-						elseif(i % 4 == 0) then
+						elseif i % 4 == 0 then
 							str = str .. ",\n  "
 						else
 							str = str .. ", "
@@ -70,18 +116,21 @@ function onSay(cid, words, param, channel)
 					end
 
 					i = i + 1
-					if(i == count) then
+					if i == count then
 						str = str .. "."
 					end
-				until not(killers:next())
+				until not killers:next()
+
 				killers:free()
 			end
-		until not(deaths:next())
+		until not deaths:next()
+
 		deaths:free()
 	else
 		str = "No deaths recorded."
 	end
 
+	-- Show popup
 	doPlayerPopupFYI(cid, "Deathlist for player: " .. targetName .. ".\n\n" .. str)
 	return true
 end

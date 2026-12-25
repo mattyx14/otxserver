@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Rotworm Queen" nameDescription="a rotworm queen" race="blood" experience="300" speed="126" manacost="0">
-	<health now="85" max="85"/>
+<monster name="Rotworm Queen" nameDescription="a rotworm queen" race="blood" experience="75" speed="162" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
+	<health now="105" max="105"/>
 	<look type="295" corpse="8947"/>
 	<targetchange interval="60000" chance="0"/>
 	<strategy attack="100" defense="0"/>
@@ -11,10 +11,15 @@
 		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
-		<flag canpushitems="0"/>
+		<flag canpushitems="1"/>
 		<flag staticattack="50"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" min="-5" max="-80"/>
@@ -25,4 +30,5 @@
 		<item id="8971" chance="3333"/><!-- gland -->
 		<item id="3976" countmax="45" chance="20000"/><!-- worm -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

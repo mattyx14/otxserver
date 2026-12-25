@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Diblis the fair" nameDescription="a vampire lord" race="undead" experience="1800" speed="280" manacost="0">
-    <health now="1600" max="1600"/>
+<monster name="Diblis the fair" nameDescription="a vampire lord" race="undead" experience="1800" speed="345" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
+    <health now="1500" max="1500"/>
     <look type="287" corpse="8937"/>
     <targetchange interval="5000" chance="10"/>
     <strategy attack="100" defense="0"/>
@@ -16,9 +16,13 @@
         <flag targetdistance="1"/>
         <flag staticattack="90"/>
         <flag runonhealth="0"/>
+        <flag hidehealth="0"/>
+        <flag canwalkonenergy="1"/>
+        <flag canwalkonfire="1"/>
+        <flag canwalkonpoison="1"/>
     </flags>
     <attacks>
-        <attack name="melee" interval="2000" skill="70" attack="95"/>
+        <attack name="melee" interval="2000" min="0" max="-380"/>
         <attack name="death" interval="1000" chance="12" target="1" min="0" max="-155">
             <attribute key="areaEffect" value="mortarea"/>
             <attribute key="shootEffect" value="suddendeath"/>
@@ -43,22 +47,26 @@
         <immunity invisible="1"/>
     </immunities>
     <voices interval="5000" chance="10">
+        <voice sentence="Not in my face you barbarian!"/>
         <voice sentence="I envy you to be slain by someone as beautiful as me."/>
         <voice sentence="I will drain your ugly corpses of the last drop of blood."/>
+        <voice sentence="My brides will feast on your souls!"/>
     </voices>
     <summons maxSummons="4">
         <summon name="Banshee" interval="4500" chance="50"/>
     </summons>
     <loot>
         <item id="2229" chance="15000"/> -- skull
-        <item id="7588" chance="1500"/> -- strong health potion
         <item id="2144" chance="8900" countmax="2"/> -- black pearl
-        <item id="2152" chance="50000" countmax="5"/> -- platinum coin
-        <item id="2148" chance="100000" countmax="99"/> -- gold coin
         <item id="2216" chance="14111"/> -- ring of healing
 		<item id="13224" chance="500" /><!-- Leather Whip -->
-        <item id="9020" chance1="100000" /> -- vampire token
-        <item id="2534" chance="2100"/> -- vampire shield :: Def 34
-        <item id="8903" chance="300"/> -- spellbook of lost souls :: Def 20
+        <item id="2148" chance="100000"/><!-- gold coin -->
+        <item id="9020" chance="100000"/><!-- vampire lord token -->
+        <item id="12405" chance="94000"/><!-- blood preservation -->
+        <item id="2534" chance="22000"/><!-- vampire shield -->
+        <item id="7588" chance="18000"/><!-- strong health potion -->
+        <item id="2152" chance="12000" countmax="5"/><!-- platinum coin -->
+        <item id="8903" chance="2000"/><!-- spellbook of lost souls -->
     </loot>
+    <!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 3098, 3114; existing OTX loot retained where not matched. Existing OTX loot 13224 is absent from OTB. -->
 </monster>

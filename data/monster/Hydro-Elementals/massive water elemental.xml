@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Massive Water Elemental" nameDescription="a massive water elemental" race="undead" experience="800" speed="500" manacost="0">
+<monster name="Massive Water Elemental" nameDescription="a massive water elemental" race="undead" experience="1100" speed="491" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1250" max="1250"/>
 	<look type="11" corpse="10499" corpseAid="102"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target-selection weights and mitigation are not mapped. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -14,27 +15,32 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag staticattack="90"/>
+		<flag lightlevel="4"/>
+		<flag lightcolor="143"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="80"/>
-		<attack name="poison" interval="2000" chance="50" range="7" radius="6" target="0" min="-255" max="-440">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-220" poison="300" tick="4000"/>
+		<attack name="drown" interval="2000" chance="15" range="7" radius="2" target="1" min="-330" max="-450">
 			<attribute key="areaEffect" value="bluebubble"/>
 		</attack>
-		<attack name="poison" interval="1000" chance="30" range="7" min="-220" max="-340">
-			<attribute key="shootEffect" value="poison"/>
-			<attribute key="areaEffect" value="poison"/>
+		<attack name="ice" interval="2000" chance="20" range="7" min="-170" max="-210">
+			<attribute key="shootEffect" value="smallice"/>
 		</attack>
-		<attack name="poison" interval="2000" chance="20" range="7" radius="6" target="0" min="-335" max="-450">
+		<attack name="poisoncondition" interval="2000" chance="20" radius="5" target="0" min="-355" max="-420" tick="2000">
 			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="20" defense="22">
+	<defenses armor="45" defense="25">
 		<defense name="healing" interval="1000" chance="17" min="30" max="50">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary resistance/immunity semantics require verification; existing elements and immunities retained. -->
 	<elements>
 		<element firePercent="100"/>
 		<element earthPercent="100"/>
@@ -49,4 +55,17 @@
 		<immunity invisible="1"/>
 		<immunity drown="1"/>
 	</immunities>
+	<loot>
+		<item id="2145" countmax="2" chance="1900"/><!-- small diamond -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2149" countmax="2" chance="1000"/><!-- small emerald -->
+		<item id="2152" countmax="2" chance="20000"/><!-- platinum coin -->
+		<item id="2167" chance="910"/><!-- energy ring -->
+		<item id="2168" chance="1000"/><!-- life ring -->
+		<item id="2667" countmax="2" chance="40000"/><!-- fish -->
+		<item id="7158" chance="1340"/><!-- rainbow trout -->
+		<item id="7159" chance="1590"/><!-- green perch -->
+		<item id="7590" chance="10400"/><!-- great mana potion -->
+		<item id="7591" chance="10000"/><!-- great health potion -->
+	</loot>
 </monster>

@@ -1,71 +1,94 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * GameServers: XML-driven server registry,
+ * version checks, address/port parsing,
+ * and runtime reload support.
+ */
 
-#ifndef __GAMESERVER__
-#define __GAMESERVER__
+#ifndef OTX_GAMESERVERS_H
+#define OTX_GAMESERVERS_H
+
 #include "otsystem.h"
 #include "const.h"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+using IntegerVec = std::vector<int32_t>;
+
+extern bool g_loginServerMode;
 
 class GameServer
 {
 	public:
-		GameServer(): name("TheOTXServer"), address(LOCALHOST),
-			versionMin(CLIENT_VERSION_MIN), versionMax(CLIENT_VERSION_MAX) {}
-		GameServer(std::string _name, uint32_t _versionMin, uint32_t _versionMax, uint32_t _address, std::vector<int32_t> _ports):
-			name(_name), address(_address), versionMin(_versionMin), versionMax(_versionMax), ports(_ports) {}
-		virtual ~GameServer() {}
+		GameServer() : name_("TheOTXServer"), versionMin_(CLIENT_VERSION_MIN), versionMax_(CLIENT_VERSION_MAX), ip_(LOCALHOST) {}
 
-		std::string getName() const {return name;}
-		uint32_t getVersionMin() const {return versionMin;}
-		uint32_t getVersionMax() const {return versionMax;}
+		GameServer(std::string name, uint32_t versionMin, uint32_t versionMax, uint32_t ip, IntegerVec ports, std::string worldType,
+			uint32_t loginPort, uint32_t statusPort)
+			: name_(std::move(name)), versionMin_(versionMin), versionMax_(versionMax), ip_(ip), ports_(std::move(ports)),
+				worldType_(std::move(worldType)), loginPort_(loginPort), statusPort_(statusPort)
+		{
+		}
 
-		uint32_t getAddress() const {return address;}
-		std::vector<int32_t> getPorts() const {return ports;}
+		const std::string& getName() const { return name_; }
+		uint32_t getVersionMin() const { return versionMin_; }
+		uint32_t getVersionMax() const { return versionMax_; }
+		uint32_t getAddress() const { return ip_; }
+		const IntegerVec& getPorts() const { return ports_; }
+		const std::string& getWorldType() const { return worldType_; }
+		uint32_t getLoginPort() const { return loginPort_; }
+		uint32_t getStatusPort() const { return statusPort_; }
 
-	protected:
-		std::string name;
-		uint32_t address, versionMin, versionMax;
-		std::vector<int32_t> ports;
+	private:
+		std::string name_;
+		uint32_t versionMin_{};
+		uint32_t versionMax_{};
+		uint32_t ip_{};
+		IntegerVec ports_;
+		std::string worldType_;
+		uint32_t loginPort_{};
+		uint32_t statusPort_{};
 };
 
-typedef std::map<uint32_t, GameServer*> GameServersMap;
+using GameServersMap = std::map<uint32_t, std::unique_ptr<GameServer>>;
+
 class GameServers
 {
 	public:
-		GameServers() {}
-		virtual ~GameServers() {clear();}
-
 		static GameServers* getInstance()
 		{
 			static GameServers instance;
 			return &instance;
 		}
 
-		bool loadFromXml(bool result);
-		bool reload();
-
-		GameServer* getServerById(uint32_t id) const;
-
-		GameServersMap::const_iterator getFirstServer() const {return serverList.begin();}
-		GameServersMap::const_iterator getLastServer() const {return serverList.end();}
-
-	protected:
 		void clear();
+		bool reload();
+		bool loadFromXml(bool result);
+		bool applyWorldConfig(uint32_t id) const;
+		bool applyLoginConfig() const;
+		GameServer* getServerById(uint32_t id) const;
+		uint32_t getLoginPort() const { return loginPort_; }
+		uint32_t getStatusPort() const { return statusPort_; }
+
+		GameServersMap::const_iterator getFirstServer() const { return serverList.begin(); }
+		GameServersMap::const_iterator getLastServer() const { return serverList.end(); }
+
+	private:
+		GameServers() = default;
+		~GameServers() = default;
+
+		GameServers(const GameServers&) = delete;
+		GameServers& operator=(const GameServers&) = delete;
 
 		GameServersMap serverList;
+		uint32_t loginPort_ = 7171;
+		uint32_t statusPort_ = 7170;
 };
-#endif
+
+#endif // OTX_GAMESERVERS_H

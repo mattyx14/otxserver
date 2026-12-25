@@ -1,10 +1,10 @@
 function doPlayerSendToChannel(cid, target, type, text, channel, time)
-	return doCreatureChannelSay(cid, target, text, type, channel)
+	return doCreatureChannelSay(cid, target, type, text, channel)
 end
 
 function getItemWeaponType(uid)
 	local thing = getThing(uid)
-	if(thing.itemid < 100) then
+	if thing.itemid < 100 then
 		return false
 	end
 
@@ -13,16 +13,16 @@ end
 
 function getItemRWInfo(uid)
 	local thing = getThing(uid)
-	if(thing.itemid < 100) then
+	if thing.itemid < 100 then
 		return false
 	end
 
 	local item, flags = getItemInfo(thing.itemid), 0
-	if(item.readable) then
+	if item.readable then
 		flags = 1
 	end
 
-	if(item.writable) then
+	if item.writable then
 		flags = flags + 2
 	end
 
@@ -71,7 +71,7 @@ end
 
 function isCorpse(uid)
 	local thing = getThing(uid)
-	if(thing.itemid < 100) then
+	if thing.itemid < 100 then
 		return false
 	end
 
@@ -81,7 +81,7 @@ end
 
 function getContainerCapById(itemid)
 	local item = getItemInfo(itemid)
-	if(not item or item.group ~= 2) then
+	if not item or item.group ~= 2 then
 		return false
 	end
 
@@ -123,7 +123,7 @@ end
 
 function getItemDescriptions(uid)
 	local thing = getThing(uid)
-	if(thing.itemid < 100) then
+	if thing.itemid < 100 then
 		return false
 	end
 
@@ -135,12 +135,12 @@ function getItemDescriptions(uid)
 		special = getItemAttribute(uid, "description") or "",
 		text = getItemAttribute(uid, "text") or "",
 		writer = getItemAttribute(uid, "writer") or "",
-		date = getItemAttribute(uid, "date") or 0
+		date = getItemAttribute(uid, "date") or 0,
 	}
 end
 
 function doRemoveThing(uid)
-	if(isCreature(uid)) then
+	if isCreature(uid) then
 		return doRemoveCreature(uid)
 	end
 
@@ -159,7 +159,7 @@ end
 
 function doChangeTypeItem(uid, subtype)
 	local thing = getThing(uid)
-	if(thing.itemid < 100) then
+	if thing.itemid < 100 then
 		return false
 	end
 
@@ -185,7 +185,7 @@ end
 
 function getPartyLeader(cid)
 	local party = getPartyMembers(cid)
-	if(type(party) ~= 'table') then
+	if type(party) ~= "table" then
 		return 0
 	end
 
@@ -193,7 +193,7 @@ function getPartyLeader(cid)
 end
 
 function isInParty(cid)
-	return type(getPartyMembers(cid)) == 'table'
+	return type(getPartyMembers(cid)) == "table"
 end
 
 function doShutdown()
@@ -205,11 +205,22 @@ function getPlayerGroupName(cid)
 end
 
 function getPlayerVocationName(cid)
-	return getVocationInfo(getPlayerVocation(cid)).name
+	local vocationId = getPlayerVocation(cid)
+	if type(vocationId) ~= "number" then
+		print("[Error - getPlayerVocationName] Could not read the player's vocation.")
+		return false
+	end
+	local vocation = getVocationInfo(vocationId)
+	return vocation and vocation.name or false
 end
 
 function getPromotedVocation(vid)
-	return getVocationInfo(vid).promotedVocation
+	if type(vid) ~= "number" and type(vid) ~= "string" then
+		print("[Error - getPromotedVocation] Invalid vocation id.")
+		return false
+	end
+	local vocation = getVocationInfo(vid)
+	return vocation and vocation.promotedVocation or false
 end
 
 function doPlayerRemovePremiumDays(cid, days)
@@ -306,11 +317,11 @@ end
 
 function getTileZoneInfo(pos)
 	local tmp = getTileInfo(pos)
-	if(tmp.pvp) then
+	if tmp.pvp then
 		return 2
 	end
 
-	if(tmp.nopvp) then
+	if tmp.nopvp then
 		return 1
 	end
 
@@ -337,32 +348,31 @@ function isNumeric(str)
 	return tonumber(str) ~= nil
 end
 
-function doPlayerBuyItem(cid, itemid, count, cost, charges)
-	return doPlayerRemoveMoney(cid, cost) and doPlayerGiveItem(cid, itemid, count, charges)
-end
-
-function doPlayerBuyItemContainer(cid, containerid, itemid, count, cost, charges)
-	return doPlayerRemoveMoney(cid, cost) and doPlayerGiveItemContainer(cid, containerid, itemid, count, charges)
-end
-
 function isPlayerUsingOtclient(cid)
 	return getPlayerOperatingSystem(cid) >= CLIENTOS_OTCLIENT_LINUX
 end
 
 function getPlayerPassword(cid)
-local AccInfo = db.getResult("SELECT `password` FROM `accounts` WHERE `id` = " .. getPlayerAccountId(cid) .. " LIMIT 1")
+	local AccInfo =
+		db.getResult("SELECT `password` FROM `accounts` WHERE `id` = " .. getPlayerAccountId(cid) .. " LIMIT 1")
 	local AccPass = AccInfo:getDataString("password")
 	return AccPass
 end
 
 function doPlayerAddPremiumPoints(cid, points)
-	return db.Query("UPDATE `accounts` SET `premium_points` = `premium_points` + " .. points .. " WHERE `id` = " .. getPlayerAccountId(cid) .. ";")
+	return db.Query(
+		"UPDATE `accounts` SET `premium_points` = `premium_points` + "
+			.. points
+			.. " WHERE `id` = "
+			.. getPlayerAccountId(cid)
+			.. ";"
+	)
 end
 
 function doRemoveHouse(cid)
 	local pid = getPlayerGUID(cid)
-		cleanHouse(getHouseByPlayerGUID(pid))
-		setHouseOwner(getHouseByPlayerGUID(pid), NO_OWNER_PHRASE,true)
+	cleanHouse(getHouseByPlayerGUID(pid))
+	setHouseOwner(getHouseByPlayerGUID(pid), NO_OWNER_PHRASE, true)
 	return true
 end
 
@@ -373,31 +383,31 @@ end
 
 function createCombat(typea, effect, distEffect, area, mins, maxs)
 	local combat = createCombatObject()
-		setCombatParam(combat, COMBAT_PARAM_TYPE, typea)
-		setCombatParam(combat, COMBAT_PARAM_EFFECT, effect)
-		if(distEffect)then
-			setCombatParam(combat, COMBAT_PARAM_DISTANCEEFFECT, distEffect)
-		end
-		if(type(mins) == "string" and type(maxs) == "string")then
-			function getSpellDamage(cid, skill, att, attackStrength)
-				local lvl, mlvl, minss, maxss = getPlayerLevel(cid), getPlayerMagLevel(cid), "", ""
-				minss = "return " .. mins
-				minss = minss:gsub("lvl", lvl)
-				minss = minss:gsub("mlv", mlvl)
-				maxss = "return " .. maxs
-				maxss = maxss:gsub("lvl", lvl)
-				maxss = maxss:gsub("mlv", mlvl)
-				local min = -math.ceil(loadstring(minss)())
-				local max = -math.ceil(loadstring(maxss)())
+	setCombatParam(combat, COMBAT_PARAM_TYPE, typea)
+	setCombatParam(combat, COMBAT_PARAM_EFFECT, effect)
+	if distEffect then
+		setCombatParam(combat, COMBAT_PARAM_DISTANCEEFFECT, distEffect)
+	end
+	if type(mins) == "string" and type(maxs) == "string" then
+		function getSpellDamage(cid, skill, att, attackStrength)
+			local lvl, mlvl, minss, maxss = getPlayerLevel(cid), getPlayerMagLevel(cid), "", ""
+			minss = "return " .. mins
+			minss = minss:gsub("lvl", lvl)
+			minss = minss:gsub("mlv", mlvl)
+			maxss = "return " .. maxs
+			maxss = maxss:gsub("lvl", lvl)
+			maxss = maxss:gsub("mlv", mlvl)
+			local min = -math.ceil(load(minss)())
+			local max = -math.ceil(load(maxss)())
 
-				return min, max
-			end
+			return min, max
+		end
 		setCombatCallback(combat, CALLBACK_PARAM_SKILLVALUE, "getSpellDamage")
 	end
 
-		if(type(area) == "table")then
-			local areaa = createCombatArea(area)
-			setCombatArea(combat, areaa)
-		end
+	if type(area) == "table" then
+		local areaa = createCombatArea(area)
+		setCombatArea(combat, areaa)
+	end
 	return combat
 end

@@ -1,174 +1,208 @@
 function onSay(cid, words, param, channel)
+	if not checkExhausted(cid, SYSTEM_STORAGE.WAR_COOLDOWN) then
+		return true
+	end
+
+	-- Must be guild leader
 	local guild = getPlayerGuildId(cid)
-	if(not guild or getPlayerGuildLevel(cid) < GUILDLEVEL_LEADER) then
+	if guild == 0 or getPlayerGuildLevel(cid) < GUILDLEVEL_LEADER then
 		doPlayerSendChannelMessage(cid, "", "You cannot execute this talkaction.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 		return true
 	end
 
+	-- Parse parameters
 	local t = string.explode(param, ",")
-	if(not t[2]) then
+	if not t[1] or not t[2] then
 		doPlayerSendChannelMessage(cid, "", "Not enough param(s).", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 		return true
 	end
 
-	local enemy = getGuildId(t[2])
-	if(not enemy) then
-		doPlayerSendChannelMessage(cid, "", "Guild \"" .. t[2] .. "\" does not exists.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
+	local action = t[1]:lower()
+	local enemyNameInput = t[2]:trim()
+
+	-- Validate enemy guild
+	local enemy = getGuildId(enemyNameInput)
+	if enemy == 0 then
+		doPlayerSendChannelMessage(cid, "", 'Guild "' .. enemyNameInput .. '" does not exist.', TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 		return true
 	end
 
-	if(enemy == guild) then
+	if enemy == guild then
 		doPlayerSendChannelMessage(cid, "", "You cannot perform war action on your own guild.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 		return true
 	end
 
-	local enemyName, tmp = "", db.getResult("SELECT `name` FROM `guilds` WHERE `id` = " .. enemy)
-	if(tmp:getID() ~= -1) then
-		enemyName = tmp:getDataString("name")
-		tmp:free()
-	end
+	-- Fetch enemy guild name
+	local q = db.getResult("SELECT `name` FROM `guilds` WHERE `id` = " .. enemy)
+	local enemyName = q:getID() ~= -1 and q:getDataString("name") or enemyNameInput
+	q:free()
 
-	if(isInArray({"accept", "reject", "cancel"}, t[1])) then
+	-- ACCEPT / REJECT / CANCEL
+	if isInArray({"accept", "reject", "cancel"}, action) then
 		local query = "`guild_id` = " .. enemy .. " AND `enemy_id` = " .. guild
-		if(t[1] == "cancel") then
+		if action == "cancel" then
 			query = "`guild_id` = " .. guild .. " AND `enemy_id` = " .. enemy
 		end
 
-		tmp = db.getResult("SELECT `id`, `begin`, `end`, `payment` FROM `guild_wars` WHERE " .. query .. " AND `status` = 0")
-		if(tmp:getID() == -1) then
+		local war = db.getResult("SELECT `id`, `begin`, `end`, `payment` FROM `guild_wars` WHERE " .. query .. " AND `status` = 0")
+		if war:getID() == -1 then
 			doPlayerSendChannelMessage(cid, "", "Currently there's no pending invitation for a war with " .. enemyName .. ".", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 			return true
 		end
 
-		if(t[1] == "accept") then
-			local _tmp = db.getResult("SELECT `balance` FROM `guilds` WHERE `id` = " .. guild)
-			local state = _tmp:getID() < 0 or _tmp:getDataInt("balance") < tmp:getDataInt("payment")
+		-- Accept: check guild balance
+		if action == "accept" then
+			local bal = db.getResult("SELECT `balance` FROM `guilds` WHERE `id` = " .. guild)
+			local insufficient = bal:getID() == -1 or bal:getDataInt("balance") < war:getDataInt("payment")
+			bal:free()
 
-			_tmp:free()
-			if(state) then
+			if insufficient then
+				war:free()
 				doPlayerSendChannelMessage(cid, "", "Your guild balance is too low to accept this invitation.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 				return true
 			end
 
-			db.executeQuery("UPDATE `guilds` SET `balance` = `balance` - " .. tmp:getDataInt("payment") .. " WHERE `id` = " .. guild)
+			db.executeQuery("UPDATE `guilds` SET `balance` = `balance` - " .. war:getDataInt("payment") .. " WHERE `id` = " .. guild)
 		end
 
-		query = "UPDATE `guild_wars` SET "
-		local msg = "accepted " .. enemyName .. " invitation to war."
-		if(t[1] == "reject") then
-			query = query .. "`end` = " .. os.time() .. ", `status` = 2"
+		-- Build update query
+		local update = "UPDATE `guild_wars` SET "
+		local msg = ""
+
+		if action == "reject" then
+			update = update .. "`end` = " .. os.time() .. ", `status` = 2"
 			msg = "rejected " .. enemyName .. " invitation to war."
-		elseif(t[1] == "cancel") then
-			query = query .. "`end` = " .. os.time() .. ", `status` = 3"
+		elseif action == "cancel" then
+			update = update .. "`end` = " .. os.time() .. ", `status` = 3"
 			msg = "canceled invitation to a war with " .. enemyName .. "."
 		else
-			query = query .. "`begin` = " .. os.time() .. ", `end` = " .. (tmp:getDataInt("end") > 0 and (os.time() + ((tmp:getDataInt("begin") - tmp:getDataInt("end")) / 86400)) or 0) .. ", `status` = 1"
+			-- Accept war
+			local begin = os.time()
+			local endTime = war:getDataInt("end")
+			local newEnd = (endTime > 0) and (begin + ((war:getDataInt("begin") - endTime) / 86400)) or 0
+
+			update = update .. "`begin` = " .. begin .. ", `end` = " .. newEnd .. ", `status` = 1"
+			msg = "accepted " .. enemyName .. " invitation to war."
+
+			-- Add enemies
+			doGuildAddEnemy(guild, enemy, war:getDataInt("id"), WAR_ENEMY)
+			doGuildAddEnemy(enemy, guild, war:getDataInt("id"), WAR_GUILD)
 		end
 
-		query = query .. " WHERE `id` = " .. tmp:getDataInt("id")
-		if(t[1] == "accept") then
-			doGuildAddEnemy(guild, enemy, tmp:getDataInt("id"), WAR_GUILD)
-			doGuildAddEnemy(enemy, guild, tmp:getDataInt("id"), WAR_ENEMY)
-		end
+		update = update .. " WHERE `id` = " .. war:getDataInt("id")
+		war:free()
 
-		tmp:free()
-		db.executeQuery(query)
+		db.executeQuery(update)
 		doBroadcastMessage(getPlayerGuildName(cid) .. " has " .. msg, MESSAGE_EVENT_ADVANCE)
 		return true
 	end
 
-	if(t[1] == "invite") then
-		local str = ""
-                tmp = db.getResult("SELECT `guild_id`, `status` FROM `guild_wars` WHERE `guild_id` IN (" .. guild .. "," .. enemy .. ") AND `enemy_id` IN (" .. enemy .. "," .. guild .. ") AND `status` IN (0, 1)")
-                if(tmp:getID() ~= -1) then
-                        if(tmp:getDataInt("status") == 0) then
-                                if(tmp:getDataInt("guild_id") == guild) then
-                                        str = "You have already invited " .. enemyName .. " to war."
-                                else
-                                        str = enemyName .. " have already invited you to war."
-                                end
+	-- INVITE
+	if action == "invite" then
+		local check = db.getResult(
+			"SELECT `guild_id`, `status` FROM `guild_wars` WHERE `guild_id` IN (" .. guild .. "," .. enemy .. ") AND `enemy_id` IN (" .. enemy .. "," .. guild .. ") AND `status` IN (0,1)"
+		)
+
+		if check:getID() ~= -1 then
+			local status = check:getDataInt("status")
+			local g = check:getDataInt("guild_id")
+			check:free()
+
+			if status == 0 then
+				if g == guild then
+					doPlayerSendChannelMessage(cid, "", "You have already invited " .. enemyName .. " to war.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
+				else
+					doPlayerSendChannelMessage(cid, "", enemyName .. " have already invited you to war.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
+				end
 			else
-				str = "You are already on a war with " .. enemyName .. "."
+				doPlayerSendChannelMessage(cid, "", "You are already on a war with " .. enemyName .. ".", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 			end
-
-			tmp:free()
-		end
-
-		if(str ~= "") then
-			doPlayerSendChannelMessage(cid, "", str, TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 			return true
 		end
 
-		local frags = tonumber(t[3])
-		if(frags ~= nil) then
-			frags = math.max(10, math.min(1000, frags))
-		else
-			frags = 100
-		end
+		-- Frags
+		local frags = tonumber(t[3]) or 100
+		frags = math.max(10, math.min(1000, frags))
 
-		local payment = tonumber(t[4])
-		if(payment ~= nil) then
+		-- Payment
+		local payment = tonumber(t[4]) or 0
+		if payment > 0 then
 			payment = math.max(100000, math.min(1000000000, payment))
-			tmp = db.getResult("SELECT `balance` FROM `guilds` WHERE `id` = " .. guild)
 
-			local state = tmp:getID() < 0 or tmp:getDataInt("balance") < payment
-			tmp:free()
-			if(state) then
+			local bal = db.getResult("SELECT `balance` FROM `guilds` WHERE `id` = " .. guild)
+			local insufficient = bal:getID() == -1 or bal:getDataInt("balance") < payment
+			bal:free()
+
+			if insufficient then
 				doPlayerSendChannelMessage(cid, "", "Your guild balance is too low for such payment.", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 				return true
 			end
 
 			db.executeQuery("UPDATE `guilds` SET `balance` = `balance` - " .. payment .. " WHERE `id` = " .. guild)
-		else
-			payment = 0
 		end
 
-		local begining, ending = os.time(), tonumber(t[5])
-		if(ending ~= nil and ending ~= 0) then
-			ending = begining + (ending * 86400)
-		else
-			ending = 0
-		end
+		-- Duration
+		local begin = os.time()
+		local days = tonumber(t[5]) or 0
+		local ending = (days > 0) and (begin + days * 86400) or 0
 
-		db.executeQuery("INSERT INTO `guild_wars` (`guild_id`, `enemy_id`, `begin`, `end`, `frags`, `payment`) VALUES (" .. guild .. ", " .. enemy .. ", " .. begining .. ", " .. ending .. ", " .. frags .. ", " .. payment .. ");")
+		db.executeQuery(
+			"INSERT INTO `guild_wars` (`guild_id`, `enemy_id`, `begin`, `end`, `frags`, `payment`) VALUES (" ..
+			guild .. ", " .. enemy .. ", " .. begin .. ", " .. ending .. ", " .. frags .. ", " .. payment .. ");"
+		)
+
 		doBroadcastMessage(getPlayerGuildName(cid) .. " has invited " .. enemyName .. " to war till " .. frags .. " frags.", MESSAGE_EVENT_ADVANCE)
 		return true
 	end
 
-	if(not isInArray({"end", "finish"}, t[1])) then
+	-- END / FINISH
+	if not isInArray({"end", "finish"}, action) then
 		return false
 	end
 
-	local status = (t[1] == "end" and 1 or 4)
-	tmp = db.getResult("SELECT `id` FROM `guild_wars` WHERE `guild_id` = " .. guild .. " AND `enemy_id` = " .. enemy .. " AND `status` = " .. status)
-	if(tmp:getID() ~= -1) then
-		local query = "UPDATE `guild_wars` SET `end` = " .. os.time() .. ", `status` = 5 WHERE `id` = " .. tmp:getDataInt("id")
-		tmp:free()
-		doGuildRemoveEnemy(guild, enemy)
-		doGuildRemoveEnemy(enemy, guild)
+	local status = (action == "end") and 1 or 4
 
-		db.executeQuery(query)
-		doBroadcastMessage(getPlayerGuildName(cid) .. " has " .. (status == 4 and "mend fences" or "ended up a war") .. " with " .. enemyName .. ".", MESSAGE_EVENT_ADVANCE)
+	local war = db.getResult(
+		"SELECT `id` FROM `guild_wars` WHERE `guild_id` = " .. guild .. " AND `enemy_id` = " .. enemy .. " AND `status` = " .. status
+	)
+
+	if war:getID() ~= -1 then
+		local id = war:getDataInt("id")
+		war:free()
+
+		local finalStatus = (status == 4) and 7 or 8
+		db.executeQuery("UPDATE `guild_wars` SET `end` = " .. os.time() .. ", `status` = " .. finalStatus .. " WHERE `id` = " .. id)
+
+		doBroadcastMessage(
+			getPlayerGuildName(cid) .. " has " .. (status == 4 and "mend fences" or "ended up a war") .. " with " .. enemyName .. ".",
+			MESSAGE_EVENT_ADVANCE
+		)
 		return true
 	end
 
-	if(status == 4) then
+	-- Truce request
+	if status == 4 then
 		doPlayerSendChannelMessage(cid, "", "Currently there's no pending war truce from " .. enemyName .. ".", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 		return true
 	end
 
-	tmp = db.getResult("SELECT `id`, `end` FROM `guild_wars` WHERE `guild_id` = " .. enemy .. " AND `enemy_id` = " .. guild .. " AND `status` = 1")
-	if(tmp:getID() ~= -1) then
-		if(tmp:getDataInt("end") > 0) then
-			tmp:free()
+	-- Enemy side request
+	local enemyWar = db.getResult(
+		"SELECT `id`, `end` FROM `guild_wars` WHERE `guild_id` = " .. enemy .. " AND `enemy_id` = " .. guild .. " AND `status` = 1"
+	)
+
+	if enemyWar:getID() ~= -1 then
+		if enemyWar:getDataInt("end") > 0 then
+			enemyWar:free()
 			doPlayerSendChannelMessage(cid, "", "You cannot request ending for war with " .. enemyName .. ".", TALKTYPE_CHANNEL_HIGHLIGHT, CHANNEL_GUILD)
 			return true
 		end
 
-		local query = "UPDATE `guild_wars` SET `status` = 4, `end` = " .. os.time() .. " WHERE `id` = " .. tmp:getDataInt("id")
-		tmp:free()
+		local id = enemyWar:getDataInt("id")
+		enemyWar:free()
 
-		db.executeQuery(query)
+		db.executeQuery("UPDATE `guild_wars` SET `status` = 4, `end` = " .. os.time() .. " WHERE `id` = " .. id)
+
 		doBroadcastMessage(getPlayerGuildName(cid) .. " has signed an armstice declaration on a war with " .. enemyName .. ".", MESSAGE_EVENT_ADVANCE)
 		return true
 	end

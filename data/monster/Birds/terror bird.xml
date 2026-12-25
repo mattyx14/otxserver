@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Terror Bird" nameDescription="a terror bird" race="blood" experience="150" speed="280" manacost="490">
+<monster name="Terror Bird" nameDescription="a terror bird" race="blood" experience="150" speed="269" manacost="490">
 	<health now="300" max="300"/>
 	<look type="218" corpse="6057"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,14 +13,17 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="35" attack="40"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-90"/>
 	</attacks>
-	<defenses armor="13" defense="21"/>
+	<defenses armor="13" defense="13"/>
 	<elements>
 		<element energyPercent="20"/>
 		<element icePercent="20"/>
@@ -29,16 +32,18 @@
 		<element deathPercent="-5"/>
 	</elements>
 	<voices interval="5000" chance="10">
-		<voice sentence="CRAAAHHH!"/>
+		<voice sentence="Carrah! Carrah!"/>
 		<voice sentence="Gruuuh Gruuuh."/>
-		<voice sentence="Carrah Carrah!"/>
+		<voice sentence="CRAAAHHH!" yell="1"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="30" chance="22500"/><!-- gold coin -->
-		<item id="3976" countmax="3" chance="15000"/><!-- worm -->
-		<item id="2148" countmax="3" chance="11000"/><!-- meat -->
-		<item id="3970" chance="2000"/><!-- health potion -->
-		<item id="3970" chance="750"/><!-- feather headdress -->
-		<item id="3970" chance="2500"/><!-- seeds -->
+		<item id="2148" countmax="30" chance="82430"/><!-- gold coin -->
+		<item id="2666" countmax="3" chance="48550"/><!-- meat -->
+		<item id="11190" chance="10310"/><!-- terrorbird beak -->
+		<item id="3976" countmax="3" chance="9540"/><!-- worm -->
+		<item id="12470" chance="3090"/><!-- colourful feather -->
+		<item id="7618" chance="690"/><!-- health potion -->
+		<item id="7732" chance="280"/><!-- seeds -->
+		<item id="3970" chance="100"/><!-- feather headdress -->
 	</loot>
 </monster>

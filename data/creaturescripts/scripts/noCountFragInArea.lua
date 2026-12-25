@@ -1,6 +1,6 @@
 -- Add positions here for which you do not want to count frags
 local areas = {
-	[1] = {from = {x = 91, y = 122, z = 7}, to = {x = 98, y = 127, z = 7}},
+	[1] = { from = { x = 91, y = 122, z = 7 }, to = { x = 98, y = 127, z = 7 } },
 }
 
 local onlyKillerInArea = false

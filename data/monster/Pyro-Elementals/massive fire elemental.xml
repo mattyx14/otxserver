@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Massive Fire Elemental" nameDescription="a massive fire elemental" race="fire" experience="950" speed="260" manacost="0">
+<monster name="Massive Fire Elemental" nameDescription="a massive fire elemental" race="fire" experience="1400" speed="299" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="firefield"; attacks #3 name="firefield"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; attacks #5 name="combat" type="COMBAT_FIREDAMAGE"; attacks #6 name="massive fire elemental soulfire" -->
 	<health now="1800" max="1800"/>
-	<look type="242" corpse="1492"/>
-	<targetchange interval="5000" chance="8"/>
+	<look type="242" corpse="6324"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target-selection weights, mitigation and resistance/immunity semantics remain pending. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,6 +17,11 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag lightlevel="5"/>
+		<flag lightcolor="206"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="40" attack="100" fire="200"/>
@@ -27,7 +33,7 @@
 			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 	</attacks>
-	<defenses armor="25" defense="25"/>
+	<defenses armor="57" defense="30"/>
 	<elements>
 		<element icePercent="-25"/>
 	</elements>
@@ -37,4 +43,16 @@
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<loot>
+		<item id="2147" countmax="2" chance="6100"/><!-- small ruby -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="100" chance="25000"/><!-- gold coin -->
+		<item id="2148" countmax="12" chance="25000"/><!-- gold coin -->
+		<item id="2187" chance="2240"/><!-- wand of inferno -->
+		<item id="2392" chance="530"/><!-- fire sword -->
+		<item id="7890" chance="1300"/><!-- magma amulet -->
+		<item id="7891" chance="560"/><!-- magma boots -->
+		<item id="7894" chance="210"/><!-- magma legs -->
+		<item id="9809" chance="1330"/><!-- rusted armor -->
+	</loot>
 </monster>

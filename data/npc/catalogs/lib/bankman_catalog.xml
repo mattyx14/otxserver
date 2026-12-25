@@ -1,0 +1,41 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<interaction>
+
+	<interact keywords="|*|" topic="1">
+		<response>
+			<action name="topic" value="1"/>
+			<action name="script"><![CDATA[npcBankmanTalk(cid, text, _state)]]></action>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="2">
+		<response>
+			<action name="topic" value="2"/>
+			<action name="script"><![CDATA[npcBankmanTalk(cid, text, _state)]]></action>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="3">
+		<response>
+			<action name="topic" value="3"/>
+			<action name="script"><![CDATA[npcBankmanTalk(cid, text, _state)]]></action>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="4">
+		<response>
+			<action name="topic" value="4"/>
+			<action name="script"><![CDATA[npcBankmanTalk(cid, text, _state)]]></action>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="5">
+		<response>
+			<action name="topic" value="5"/>
+			<action name="script"><![CDATA[npcBankmanTalk(cid, text, _state)]]></action>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="6">
+		<response>
+			<action name="topic" value="6"/>
+			<action name="script"><![CDATA[npcBankmanTalk(cid, text, _state)]]></action>
+		</response>
+	</interact>
+
+</interaction>

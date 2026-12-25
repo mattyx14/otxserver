@@ -1,24 +1,18 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Core logic for NPC behavior, interaction, scripting, and event handling.
+ * Manages speech, trading, movement, focus targeting, and Lua-driven actions.
+ */
 
-#ifndef __NPC__
-#define __NPC__
+#ifndef OTX_NPC_H
+#define OTX_NPC_H
 #include "templates.h"
 #include "const.h"
+#include <memory>
 
 #include "creature.h"
 #include "luascript.h"
@@ -35,10 +29,11 @@ class Npcs
 	public:
 		Npcs() {}
 		virtual ~Npcs();
-		void reload();
+		bool reload();
+		bool reloadLibs();
 
 		bool loadFromXml(bool reloading = false);
-		bool parseNpcNode(xmlNodePtr node, FileType_t path, bool reloading = false);
+		bool parseNpcNode(pugi::xml_node node, FileType_t path, bool reloading = false);
 
 		NpcType* getType(const std::string& name) const;
 		bool setType(std::string name, NpcType* nType);
@@ -46,6 +41,7 @@ class Npcs
 	private:
 		typedef std::map<std::string, NpcType*> DataMap;
 		DataMap data;
+		std::vector<NpcType*> retiredTypes;
 };
 
 struct NpcState;
@@ -56,7 +52,7 @@ class NpcScript : public LuaInterface
 		virtual ~NpcScript() {}
 
 		static void pushState(lua_State* L, NpcState* state);
-		static void popState(lua_State* L, NpcState* &state);
+		static void popState(lua_State* L, NpcState*& state);
 
 	protected:
 		virtual void registerFunctions();
@@ -89,20 +85,20 @@ class NpcEvents
 		virtual void onCreatureMove(const Creature* creature, const Position& oldPos, const Position& newPos);
 		virtual void onCreatureSay(const Creature* creature, MessageClasses, const std::string& text, Position* pos = NULL);
 
-		virtual void onPlayerTrade(const Player* player, int32_t callback, uint16_t itemid,
-			uint8_t count, uint8_t amount, bool ignore, bool inBackpacks);
+		virtual void onPlayerTrade(const Player* player, int32_t callback, uint16_t itemid, uint8_t count, uint8_t amount, bool ignore,
+			bool inBackpacks);
 		virtual void onPlayerEndTrade(const Player* player);
 		virtual void onPlayerCloseChannel(const Player* player);
 
 		virtual void onThink();
-		bool isLoaded() const {return m_loaded;}
+		bool isLoaded() const { return m_loaded; }
 
 	private:
 		Npc* m_npc;
 		bool m_loaded;
 		NpcScript* m_interface;
-		int32_t m_onCreatureAppear, m_onCreatureDisappear, m_onCreatureMove, m_onCreatureSay,
-			m_onPlayerCloseChannel, m_onPlayerEndTrade, m_onThink;
+		int32_t m_onCreatureAppear, m_onCreatureDisappear, m_onCreatureMove, m_onCreatureSay, m_onPlayerCloseChannel, m_onPlayerEndTrade,
+			m_onThink;
 };
 
 enum InteractType_t
@@ -276,9 +272,7 @@ class NpcResponse
 			std::list<ListItem> itemList;
 		};
 
-		NpcResponse(const ResponseProperties& _prop,
-			ResponseList _subResponseList,
-			ScriptVars _scriptVars)
+		NpcResponse(const ResponseProperties& _prop, ResponseList _subResponseList, ScriptVars _scriptVars)
 		{
 			prop = _prop;
 			subResponseList = _subResponseList;
@@ -289,7 +283,7 @@ class NpcResponse
 		{
 			prop = rhs.prop;
 			scriptVars = rhs.scriptVars;
-			for(ResponseList::iterator it = rhs.subResponseList.begin(); it != rhs.subResponseList.end(); ++it)
+			for (ResponseList::iterator it = rhs.subResponseList.begin(); it != rhs.subResponseList.end(); ++it)
 			{
 				NpcResponse* response = new NpcResponse(*(*it));
 				subResponseList.push_back(response);
@@ -298,36 +292,36 @@ class NpcResponse
 
 		virtual ~NpcResponse()
 		{
-			for(ResponseList::iterator it = subResponseList.begin(); it != subResponseList.end(); ++it)
+			for (ResponseList::iterator it = subResponseList.begin(); it != subResponseList.end(); ++it)
 				delete *it;
 
 			subResponseList.clear();
 		}
 
-		uint32_t getParams() const {return prop.params;}
-		std::string getInputText() const {return (prop.inputList.empty() ? "" : *prop.inputList.begin());}
-		int32_t getTopic() const {return prop.topic;}
-		int32_t getFocusState() const {return prop.focusStatus;}
-		std::string getStorageId() const {return prop.storageId;}
-		std::string getStorage() const {return prop.storageValue;}
-		ResponseType_t getResponseType() const {return prop.responseType;}
-		InteractType_t getInteractType() const {return prop.interactType;}
-		StorageComparision_t getStorageComp() const {return prop.storageComp;}
-		const std::string& getKnowSpell() const {return prop.knowSpell;}
-		const std::string& getText() const {return prop.output;}
-		int32_t getAmount() const {return prop.amount;}
-		void setAmount(int32_t _amount) {prop.amount = _amount;}
-		bool publicize() const {return prop.publicize;}
+		uint32_t getParams() const { return prop.params; }
+		std::string getInputText() const { return (prop.inputList.empty() ? "" : *prop.inputList.begin()); }
+		int32_t getTopic() const { return prop.topic; }
+		int32_t getFocusState() const { return prop.focusStatus; }
+		std::string getStorageId() const { return prop.storageId; }
+		std::string getStorage() const { return prop.storageValue; }
+		ResponseType_t getResponseType() const { return prop.responseType; }
+		InteractType_t getInteractType() const { return prop.interactType; }
+		StorageComparision_t getStorageComp() const { return prop.storageComp; }
+		const std::string& getKnowSpell() const { return prop.knowSpell; }
+		const std::string& getText() const { return prop.output; }
+		int32_t getAmount() const { return prop.amount; }
+		void setAmount(int32_t _amount) { prop.amount = _amount; }
+		bool publicize() const { return prop.publicize; }
 
 		std::string formatResponseString(Creature* creature) const;
-		void addAction(ResponseAction action) {prop.actionList.push_back(action);}
-		const std::list<std::string>& getInputList() const {return prop.inputList;}
+		void addAction(ResponseAction action) { prop.actionList.push_back(action); }
+		const std::list<std::string>& getInputList() const { return prop.inputList; }
 
-		void setResponseList(ResponseList _list) {subResponseList.insert(subResponseList.end(),_list.begin(),_list.end());}
-		const ResponseList& getResponseList() const {return subResponseList;}
+		void setResponseList(ResponseList _list) { subResponseList.insert(subResponseList.end(), _list.begin(), _list.end()); }
+		const ResponseList& getResponseList() const { return subResponseList; }
 
-		ActionList::const_iterator getFirstAction() const {return prop.actionList.begin();}
-		ActionList::const_iterator getEndAction() const {return prop.actionList.end();}
+		ActionList::const_iterator getFirstAction() const { return prop.actionList.begin(); }
+		ActionList::const_iterator getEndAction() const { return prop.actionList.end(); }
 
 		ResponseProperties prop;
 		ResponseList subResponseList;
@@ -365,90 +359,122 @@ class Npc : public Creature
 		static uint32_t npcAutoID;
 		void setID() override
 		{
-			if(id == 0)
+			if (id == 0)
 				id = npcAutoID++;
 		}
 
 		static Npc* createNpc(NpcType* nType);
 		static Npc* createNpc(const std::string& name);
 
-		virtual Npc* getNpc() {return this;}
-		virtual const Npc* getNpc() const {return this;}
-		virtual CreatureType_t getType() const {return CREATURETYPE_NPC;}
+		virtual Npc* getNpc() { return this; }
+		std::weak_ptr<uint8_t> getLifetimeToken() const { return lifetime; }
+		virtual const Npc* getNpc() const { return this; }
+		virtual CreatureType_t getType() const { return CREATURETYPE_NPC; }
 
-		virtual uint32_t rangeId() {return NPC_ID_RANGE;}
+		virtual uint32_t rangeId() { return NPC_ID_RANGE; }
 		static AutoList<Npc> autoList;
 
-		void addList() {autoList[id] = this;}
-		void removeList() {autoList.erase(id);}
+		void addList() { autoList[id] = this; }
+		void removeList() { autoList.erase(id); }
 
-		virtual bool isPushable() const {return false;}
-		virtual bool isAttackable() const {return attackable;}
-		virtual bool isWalkable() const {return walkable;}
+		virtual bool isPushable() const { return false; }
+		virtual bool isAttackable() const { return attackable; }
+		virtual bool isWalkable() const { return walkable; }
+
+		void setSpawnZone(const Position& center, int32_t radius)
+		{
+			spawnCenter = center;
+			spawnRadius = radius;
+		}
+		bool isInSpawnZone(const Position& pos) const;
 
 		virtual bool canSee(const Position& pos) const;
-		virtual bool canSeeInvisibility() const {return true;}
+		virtual bool canSeeInvisibility() const { return true; }
 
-		bool isLoaded() {return loaded;}
+		bool isLoaded() { return loaded; }
 		bool load();
-		void reload();
+		bool reload();
 
 		void setNpcPath(const std::string& _name, bool fromXmlFile = false);
 
-		virtual const std::string& getName() const {return nType->name;}
-		virtual const std::string& getNameDescription() const {return nType->nameDescription;}
+		virtual const std::string& getName() const { return nType->name; }
+		virtual const std::string& getNameDescription() const { return nType->nameDescription; }
 
 		void doSay(const std::string& text, MessageClasses type, Player* player);
 
-		void onPlayerTrade(Player* player, ShopEvent_t type, int32_t callback, uint16_t itemId, uint8_t count,
-			uint8_t amount, bool ignore = false, bool inBackpacks = false);
-		void onPlayerEndTrade(Player* player, int32_t buyCallback,
-			int32_t sellCallback);
+		void onPlayerTrade(Player* player, ShopEvent_t type, int32_t callback, uint16_t itemId, uint8_t count, uint8_t amount,
+			bool ignore = false, bool inBackpacks = false);
+		void onPlayerEndTrade(Player* player, int32_t buyCallback, int32_t sellCallback);
 		void onPlayerCloseChannel(const Player* player);
 
 		void setCreatureFocus(Creature* creature);
 		NpcScript* getInterface();
+		virtual void onCreatureSay(const Creature* creature, MessageClasses type, const std::string& text, Position* pos = NULL);
 
 	protected:
 		Npc(NpcType* _nType);
 		NpcType* nType;
 		bool loaded;
+		Position spawnCenter;
+		int32_t spawnRadius = -1;
 
 		void reset();
 		bool loadFromXml();
 
+		void applyNpcBasicInfo(pugi::xml_node root);
+		void applyNpcVisibility(pugi::xml_node root);
+		void applyNpcMovement(pugi::xml_node root);
+		void applyNpcCombatFlags(pugi::xml_node root);
+
+		bool applyNpcHealth(pugi::xml_node node);
+		bool applyNpcLook(pugi::xml_node node);
+		bool applyNpcVoices(pugi::xml_node node);
+		bool applyNpcParameters(pugi::xml_node node);
+		bool applyNpcInteraction(pugi::xml_node node);
+
 		virtual void onCreatureAppear(const Creature* creature);
 		virtual void onCreatureDisappear(const Creature* creature, bool isLogout);
-		virtual void onCreatureMove(const Creature* creature, const Tile* newTile, const Position& newPos,
-			const Tile* oldTile, const Position& oldPos, bool teleport);
-		virtual void onCreatureSay(const Creature* creature, MessageClasses type, const std::string& text, Position* pos = NULL);
+		virtual void onCreatureMove(const Creature* creature, const Tile* newTile, const Position& newPos, const Tile* oldTile,
+			const Position& oldPos, bool teleport);
 		virtual void onThink(uint32_t interval);
 
-		bool isImmune(CombatType_t) const {return true;}
-		bool isImmune(ConditionType_t) const {return true;}
+		bool isImmune(CombatType_t) const { return true; }
+		bool isImmune(ConditionType_t) const { return true; }
 
-		virtual std::string getDescription(int32_t) const {return nType->nameDescription + ".";}
+		virtual std::string getDescription(int32_t) const { return nType->nameDescription + "."; }
 		virtual bool getNextStep(Direction& dir, uint32_t& flags);
 		bool getRandomStep(Direction& dir);
 		bool canWalkTo(const Position& fromPos, Direction dir);
 
-		const NpcResponse* getResponse(const ResponseList& list, const Player* player,
-			NpcState* npcState, const std::string& text, bool exactMatch = false);
+		const NpcResponse* getResponse(const ResponseList& list, const Player* player, NpcState* npcState, const std::string& text,
+			bool exactMatch = false);
 		const NpcResponse* getResponse(const Player* player, NpcState* npcState, const std::string& text);
 		const NpcResponse* getResponse(const Player* player, NpcEvent_t eventType);
 		const NpcResponse* getResponse(const Player* player, NpcState* npcState, NpcEvent_t eventType);
 		std::string getEventResponseName(NpcEvent_t eventType);
 
 		NpcState* getState(const Player* player, bool makeNew = true);
-		uint32_t getMatchCount(NpcResponse* response, StringVec wordList,
-			bool exactMatch, int32_t& matchAllCount, int32_t& totalKeywordCount);
+		uint32_t getMatchCount(const NpcResponse* response, const StringVec& wordList, bool exactMatch, int32_t& matchAllCount,
+			int32_t& totalKeywordCount, int32_t& amount, const ListItem*& item);
 		uint32_t getListItemPrice(uint16_t itemId, ShopEvent_t type);
 
 		std::string formatResponse(Creature* creature, const NpcState* npcState, const NpcResponse* response) const;
 		void executeResponse(Player* player, NpcState* npcState, const NpcResponse* response);
 
-		uint32_t parseParamsNode(xmlNodePtr node);
-		ResponseList parseInteractionNode(xmlNodePtr node);
+		bool executeResponseActions(Player* player, NpcState* npcState, const NpcResponse* response, bool& resetTopic);
+		void executeResponseDefaultText(Player* player, NpcState* npcState, const NpcResponse* response);
+		void executeResponseScript(Player* player, NpcState* npcState, const NpcResponse* response);
+
+		uint64_t resolvePrice(const ResponseAction& action, const NpcState* npcState) const;
+		int32_t resolveItemId(const ResponseAction& action, const NpcState* npcState) const;
+		std::string resolveSpellName(const ResponseAction& action, const NpcState* state) const;
+
+		uint32_t parseParamsNode(pugi::xml_node node);
+		ResponseList parseInteractionNode(pugi::xml_node node);
+
+		bool handleInteractionIncludeNode(pugi::xml_node node, ResponseList& outList);
+		bool handleInteractionItemListNode(pugi::xml_node node);
+		bool handleInteractionInteractNode(pugi::xml_node node, ResponseList& outList);
 
 		void onPlayerEnter(Player* player, NpcState* state);
 		void onPlayerLeave(Player* player, NpcState* state);
@@ -462,9 +488,10 @@ class Npc : public Creature
 
 		int32_t talkRadius, idleTime, idleInterval, focusCreature;
 		uint32_t walkTicks;
+		uint32_t thinkTicks;
 		int64_t lastVoice;
 
-		typedef std::map<std::string, std::list<ListItem> > ItemListMap;
+		typedef std::map<std::string, std::list<ListItem>> ItemListMap;
 		ItemListMap itemListMap;
 
 		typedef std::map<std::string, std::string> ParametersMap;
@@ -486,9 +513,13 @@ class Npc : public Creature
 		ResponseList responseList;
 
 		NpcEvents* m_npcEventHandler;
+		std::shared_ptr<uint8_t> lifetime = std::make_shared<uint8_t>(0);
 		static NpcScript* m_interface;
 
 		friend class Npcs;
 		friend class NpcScript;
+
+		std::unordered_map<uint16_t, uint32_t> buyPriceMap;
+		std::unordered_map<uint16_t, uint32_t> sellPriceMap;
 };
-#endif
+#endif // OTX_NPC_H

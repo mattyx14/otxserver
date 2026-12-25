@@ -1,22 +1,167 @@
 local keywordHandler = KeywordHandler:new()
 local npcHandler = NpcHandler:new(keywordHandler)
+
 NpcSystem.parseParameters(npcHandler)
 
-function onCreatureAppear(cid)				npcHandler:onCreatureAppear(cid) 			end
-function onCreatureDisappear(cid) 			npcHandler:onCreatureDisappear(cid) 		end
-function onCreatureSay(cid, type, msg) 		npcHandler:onCreatureSay(cid, type, msg) 	end
-function onThink() 							npcHandler:onThink() 						end
-function onPlayerEndTrade(cid)				npcHandler:onPlayerEndTrade(cid)			end
-function onPlayerCloseChannel(cid)			npcHandler:onPlayerCloseChannel(cid)		end
+-- Cache handler methods (performance)
+local onAppear = npcHandler.onCreatureAppear
+local onDisappear = npcHandler.onCreatureDisappear
+local onSay = npcHandler.onCreatureSay
+local onThinkHandler = npcHandler.onThink
+local onEndTrade = npcHandler.onPlayerEndTrade
+local onCloseChannel = npcHandler.onPlayerCloseChannel
 
--- Don't forget npcHandler = npcHandler in the parameters. It is required for all StdModule functions!
-keywordHandler:addKeyword({'helmets'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy royal (40k), warrior (6k), crusader (9k), crown (5k), devil (4k), chain (35gp) and iron helmets (30gp), also mystic turbans (500gp).'})
-keywordHandler:addKeyword({'boots'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy golden boots (100k), steel boots (40k) and boots of haste (40k).'})
-keywordHandler:addKeyword({'armors'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy golden (30k), crown (20k), knight (5k), lady (7,5k), plate (400gp), brass (200gp) and chain armors (100gp), also mpa (100k), dsm (60k) and blue robes (15k).'})
-keywordHandler:addKeyword({'legs'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy golden (80k), crown (15k), knight (6k), plate (500gp) and brass legs (100gp).'})
-keywordHandler:addKeyword({'shields'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy blessed (150k), great (100k), demon (40k), vampire (25k), medusa (8k), amazon (4k), crown (5k), tower (4k), dragon (3k), guardian (2k), beholder (1k), and dwarven shields (100gp), also mms (80k).'})
-keywordHandler:addKeyword({'swords'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy giant (10k), bright (6k), fire (3k) serpent (1.5k), spike (800gp) and two handed swords (400gp), also ice rapiers (4k), magic longswords (150k), magic swords (90k), warlord swords (100k) broad swords (70gp), short swords (30gp), sabres (25gp) and swords (25gp).'})
-keywordHandler:addKeyword({'axes'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy fire (10k), guardian halberds (7,5k) knight (2k), double (200gp) and battle axes (100gp), also dragon lances (10k), stonecutters axes (90k), halberds (200gp) and hatchets (20gp).'})
-keywordHandler:addKeyword({'clubs'}, StdModule.say, {npcHandler = npcHandler, onlyFocus = true, text = 'I buy thunder hammers (90k), war (6k), dragon (2k) and battle hammers (60gp), also skull staffs (10k) and clerical maces (200gp).'})
+function onCreatureAppear(cid)
+	onAppear(npcHandler, cid)
+end
+
+function onCreatureDisappear(cid)
+	onDisappear(npcHandler, cid)
+end
+
+function onCreatureSay(cid, type, msg)
+	onSay(npcHandler, cid, type, msg)
+end
+
+function onThink()
+	-- Optimization: only process think when NPC has focus
+	if (type(npcHandler.focuses) == "table" and next(npcHandler.focuses) ~= nil) or
+		(type(npcHandler.focuses) == "number" and npcHandler.focuses ~= 0) or
+		(npcHandler.focus and npcHandler.focus ~= 0) then
+		onThinkHandler(npcHandler)
+	end
+end
+
+function onPlayerEndTrade(cid)
+	onEndTrade(npcHandler, cid)
+end
+
+function onPlayerCloseChannel(cid)
+	onCloseChannel(npcHandler, cid)
+end
+
+local equipment = {
+	{ "royal helmet", 2498, 10000 }, { "warrior helmet", 2475, 1500 },
+	{ "crusader helmet", 2497, 2250 }, { "crown helmet", 2491, 1250 },
+	{ "devil helmet", 2462, 1000 }, { "mystic turban", 2663, 125 },
+	{ "chain helmet", 2458, 10 }, { "iron helmet", 2459, 10 },
+	{ "steel boots", 2645, 40000 }, { "boots of haste", 2195, 8000 },
+	{ "golden boots", 2646, 20000 }, { "magic plate armor", 2472, 20000 },
+	{ "dragon scale mail", 2492, 12000 }, { "demon armor", 2494, 18000 },
+	{ "golden armor", 2466, 6000 }, { "crown armor", 2487, 4000 },
+	{ "knight armor", 2476, 1250 }, { "blue robe", 2656, 3000 },
+	{ "amazon armor", 2500, 625 }, { "plate armor", 2463, 100 },
+	{ "brass armor", 2465, 50 }, { "chain armor", 2464, 25 },
+	{ "golden legs", 2470, 16000 }, { "crown legs", 2488, 3000 },
+	{ "knight legs", 2477, 1200 }, { "plate legs", 2647, 125 },
+	{ "brass legs", 2478, 25 }, { "mastermind shield", 2514, 16000 },
+	{ "demon shield", 2520, 8000 }, { "blessed shield", 2523, 30000 },
+	{ "great shield", 2522, 20000 }, { "vampire shield", 2534, 5000 },
+	{ "medusa shield", 2536, 1600 }, { "amazon shield", 2537, 800 },
+	{ "crown shield", 2519, 1000 }, { "tower shield", 2528, 800 },
+	{ "guardian shield", 2515, 40 }, { "bonelord shield", 2518, 300 },
+	{ "dwarven shield", 2525, 25 }, { "magic longsword", 2390, 30000 },
+	{ "warlord sword", 2408, 20000 }, { "magic sword", 2400, 18000 },
+	{ "giant sword", 2393, 2000 }, { "bright sword", 2407, 1200 },
+	{ "ice rapier", 2396, 800 }, { "fire sword", 2392, 600 },
+	{ "serpent sword", 2409, 300 }, { "spike sword", 2383, 160 },
+	{ "two handed sword", 2377, 80 }, { "broadsword", 2413, 15 },
+	{ "short sword", 2406, 10 }, { "sword", 2376, 10 },
+	{ "dragon lance", 2414, 2000 }, { "stonecutter axe", 2431, 18000 },
+	{ "guardian halberd", 2427, 1500 }, { "fire axe", 2432, 2000 },
+	{ "knight axe", 2430, 400 }, { "double axe", 2387, 40 },
+	{ "halberd", 2381, 40 }, { "battle axe", 2378, 25 },
+	{ "hatchet", 2388, 10 }, { "war hammer", 2391, 1200 },
+	{ "thunder hammer", 2421, 18000 }, { "skull staff", 2436, 200 },
+	{ "dragon hammer", 2434, 400 }, { "clerical mace", 2423, 40 },
+	{ "battle hammer", 2417, 15 }, { "mace", 2398, 10 }
+}
+
+local shopModule = ShopModule:new()
+npcHandler:addModule(shopModule)
+for _, item in ipairs(equipment) do
+	shopModule:addSellableItem({ item[1] }, item[2], item[3], item[1])
+end
+
+-- INFO KEYWORDS (NPC only talks, does not buy automatically)
+keywordHandler:addKeyword(
+	{ "helmets" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy royal, warrior, crusader, crown, devil, chain and iron helmets, as well as mystic turbans. Ask for {trade} to see my prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "boots" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy golden boots, steel boots and boots of haste. Ask for {trade} to see my prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "armors" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy several armors, including magic plate armor, dragon scale mail and blue robes. Ask for {trade} to see the full list and prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "legs" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy golden, crown, knight, plate and brass legs. Ask for {trade} to see my prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "shields" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy several shields, including blessed, great, demon and mastermind shields. Ask for {trade} to see the full list and prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "swords" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy several swords, including giant swords, magic swords and ice rapiers. Ask for {trade} to see the full list and prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "axes" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy several axes and polearms, including fire axes, guardian halberds and dragon lances. Ask for {trade} to see the full list and prices."
+	}
+)
+
+keywordHandler:addKeyword(
+	{ "clubs" },
+	StdModule.say,
+	{
+		npcHandler = npcHandler,
+		onlyFocus = true,
+		text = "I buy hammers, skull staffs and maces. Ask for {trade} to see the full list and prices."
+	}
+)
 
 npcHandler:addModule(FocusModule:new())

@@ -2,7 +2,7 @@
 -- Modified by TheForgottenServer Team,
 -- Modified by The OTX Server Team.
 
-if(Queue == nil) then
+if Queue == nil then
 	Queue = {
 		customers = nil,
 		handler = nil,
@@ -26,14 +26,14 @@ if(Queue == nil) then
 
 	-- Pushes a new cid onto the tail of this queue.
 	function Queue:push(cid)
-		if(isPlayer(cid)) then
+		if isPlayer(cid) then
 			table.insert(self.customers, cid)
 		end
 	end
 
 	-- Returns true if the given cid is already in the queue.
 	function Queue:isInQueue(cid)
-		return (isInArray(self.customers, cid))
+		return isInArray(self.customers, cid)
 	end
 
 	-- Removes and returns the first cid from the queue
@@ -46,42 +46,50 @@ if(Queue == nil) then
 		return self.customers[1]
 	end
 
-	-- Returns true if htis queue is empty.
+	-- Returns true if this queue is empty.
 	function Queue:empty()
-		return(self:peek() == nil)
+		return (self:peek() == nil)
 	end
 
 	-- Returns the amount of players currently in the queue.
 	function Queue:getSize()
-		return table.maxn(self.customers)
+		return #self.customers
 	end
 
 	-- Returns true if the creature with the given cid can be greeted by this npc.
 	function Queue:canGreet(cid)
-		if(isPlayer(cid)) then
-			return self.handler:isInRange(cid)
+		if not isPlayer(cid) then
+			return false
 		end
 
-		return false
+		-- npc.cpp: onCreatureMove/onCreatureAppear use isInRange internally
+		return self.handler:isInRange(cid)
 	end
 
 	-- Greets the player with the given cid.
 	function Queue:greet(cid)
-		if(self.handler ~= nil) then
+		if self.handler ~= nil then
 			self.handler:greet(cid)
 		else
-			error('No handler assigned to queue!')
+			error("No handler assigned to queue!")
 		end
 	end
 
 	-- Makes sure the next greetable player in the queue is greeted.
 	function Queue:greetNext()
-		while (not self:empty()) do
+		while not self:empty() do
 			local nextPlayer = self:pop()
-			if(self:canGreet(nextPlayer)) then
-				if(callback == nil or callback(nextPlayer)) then
-					self:greet(nextPlayer)
-					return true
+
+			-- npc.cpp: players can be removed at any moment
+			if not isPlayer(nextPlayer) then
+				-- skip invalid players
+			else
+				if self:canGreet(nextPlayer) then
+					-- callback is optional; avoid nil global crash
+					if callback == nil or callback(nextPlayer) then
+						self:greet(nextPlayer)
+						return true
+					end
 				end
 			end
 		end

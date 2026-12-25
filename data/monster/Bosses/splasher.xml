@@ -40,7 +40,7 @@
   <immunities>
     <immunity ice="1"/>
     <immunity fire="1"/>
-    <immunity Drown="1"/>
+    <immunity drown="1"/>
 	<immunity paralyze="1"/>
   </immunities>
       <elements>

@@ -1,60 +1,68 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Waypoints: Named map positions used by NPCs, scripts, and pathfinding.
+ */
 
-#ifndef __WAYPOINTS__
-#define __WAYPOINTS__
+#ifndef OTX_WAYPOINTS_H
+#define OTX_WAYPOINTS_H
+
 #include "otsystem.h"
+#include "position.h"
+#include <map>
+#include <memory>
+#include <string>
 
 class Waypoint
 {
 	public:
-		Waypoint(const std::string& _name, const Position& _pos):
-		name(_name), pos(_pos) {}
+		Waypoint(const std::string& name, const Position& pos) : name_(name), pos_(pos) {}
 
-		std::string name;
-		Position pos;
+		const std::string& getName() const { return name_; }
+		const Position& getPosition() const { return pos_; }
+
+	private:
+		std::string name_;
+		Position pos_;
 };
 
-typedef boost::shared_ptr<Waypoint> WaypointPtr;
-typedef std::map<std::string, WaypointPtr> WaypointMap;
+using WaypointPtr = std::shared_ptr<Waypoint>;
+using WaypointMap = std::map<std::string, WaypointPtr>;
 
 class Waypoints
 {
 	public:
-		// Does not require either constructor nor destructor
-		inline void addWaypoint(WaypointPtr waypoint);
-		WaypointPtr getWaypointByName(const std::string& name) const;
-		const WaypointMap& getWaypointsMap() const {return waypoints;}
+		// Add waypoint (does not overwrite silently)
+		inline bool addWaypoint(const WaypointPtr& waypoint);
 
-	protected:
-		WaypointMap waypoints;
+		WaypointPtr getWaypointByName(const std::string& name) const;
+
+		const WaypointMap& getWaypointsMap() const { return waypoints_; }
+
+	private:
+		WaypointMap waypoints_;
 };
 
-
-inline void Waypoints::addWaypoint(WaypointPtr waypoint)
+inline bool Waypoints::addWaypoint(const WaypointPtr& waypoint)
 {
-	waypoints[waypoint->name] = waypoint;
+	const std::string& name = waypoint->getName();
+
+	// Avoid silent overwrite
+	auto it = waypoints_.find(name);
+	if (it != waypoints_.end())
+		return false;
+
+	waypoints_[name] = waypoint;
+	return true;
 }
+
 inline WaypointPtr Waypoints::getWaypointByName(const std::string& name) const
 {
-	WaypointMap::const_iterator it = waypoints.find(name);
-	if(it != waypoints.end())
-		return it->second;
-
-	return WaypointPtr();
+	auto it = waypoints_.find(name);
+	return (it != waypoints_.end()) ? it->second : nullptr;
 }
-#endif
+
+#endif // OTX_WAYPOINTS_H

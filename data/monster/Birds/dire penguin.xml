@@ -1,39 +1,53 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<monster name="Dire Penguin" nameDescription="dire penguin" race="blood" experience="120" speed="156" manacost="0">
+<monster name="Dire Penguin" nameDescription="a dire penguin" race="blood" experience="119" speed="223" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="speed"; defenses #1 name="speed" -->
 	<health now="173" max="173"/>
 	<look type="250" corpse="7334"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
-		<flag canpushitems="0"/>
+		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
+		<flag staticattack="95"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
+		<!-- Canary attack #1: name=melee; conversion pending -->
+		<!-- Canary attack #2: name=combat, type=physical; conversion pending -->
+		<!-- Canary attack #3: name=speed; conversion pending; retaining OTX attacks -->
 		<attack name="melee" interval="2000" skill="30" attack="40"/>
 		<attack name="physical" interval="2000" chance="20" range="7" min="-0" max="-60">
 			<attribute key="shootEffect" value="suddendeath"/>
 			<attribute key="areaEffect" value="mortarea"/>
 		</attack>
 	</attacks>
+	<defenses armor="16" defense="16">
+		<!-- Canary defense #1: name=speed; conversion pending -->
+	</defenses>
+	<!-- Canary elements and immunities pending review; retaining OTX immunities -->
 	<immunities>
 		<immunity lifedrain="1"/>
 		<immunity paralyze="1"/>
 		<immunity outfit="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="Grrrrrr"/>
+	</voices>
 	<loot>
-		<item id="2148" countmax="10" chance="18000"/><!-- gold coin -->
-		<item id="2667" countmax="4" chance="8000"/><!-- fish -->
-		<item id="7159" chance="7000"/><!-- green perch -->
-		<item id="7158" chance="8000"/><!-- rainbow trout -->
-		<item id="2434"  chance="500"/><!-- dragon hammer -->
+		<item id="2148" countmax="10" chance="78260"/><!-- gold coin -->
+		<item id="2667" countmax="3" chance="11040"/><!-- fish -->
+		<item id="7158" chance="4800"/><!-- rainbow trout -->
+		<item id="2669" chance="5900"/><!-- northern pike -->
+		<item id="7159" chance="6200"/><!-- green perch -->
 	</loot>
 </monster>

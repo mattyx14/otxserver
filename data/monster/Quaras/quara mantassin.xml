@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Quara Mantassin" nameDescription="a quara mantassin" race="blood" experience="400" speed="520" manacost="480">
+<monster name="Quara Mantassin" nameDescription="a quara mantassin" race="blood" experience="600" speed="625" manacost="480"><!-- Canary source spells (migration pending): defenses #1 name="invisible"; defenses #2 name="speed" -->
 	<health now="800" max="800"/>
 	<look type="72" corpse="6064"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,14 +13,17 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
-		<flag staticattack="90"/>
+		<flag staticattack="80"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="40"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="60" attack="140"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-138"><attribute key="areaEffect" value="redspark"/></attack>
 	</attacks>
-	<defenses armor="15" defense="15">
+	<defenses armor="16" defense="15">
 		<defense name="invisible" interval="2000" chance="25" duration="2000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
@@ -32,6 +35,7 @@
 		<element earthPercent="-10"/>
 		<element energyPercent="-25"/>
 	</elements>
+	<!-- Existing immunities retained: damage and condition immunity behavior requires review. -->
 	<immunities>
 		<immunity lifedrain="1"/>
 		<immunity drown="1"/>
@@ -43,17 +47,17 @@
 		<voice sentence="Shrrrr"/>
 	</voices>
 	<loot>
-    <item id="2148" countmax="100" chance="50000" /><!-- gold coin -->
-    <item id="2148" countmax="24" chance="50000" /><!-- gold coin -->
-    <item id="12445" chance="10000" /><!-- mantassin tail -->
-    <item id="2670" chance="5000" /><!-- shrimp -->
-    <item id="2381" chance="4166" /><!-- halberd -->
-    <item id="2377" chance="1149" /><!-- two handed sword -->
-    <item id="2654" chance="1123" /><!-- cape -->
-    <item id="2165" chance="840" /><!-- stealth ring -->
-    <item id="2146" chance="819" /><!-- small sapphire -->
-    <item id="5895" chance="613" /><!-- fish fin -->
-    <item id="2479" chance="179" /><!-- strange helmet -->
-    <item id="2656" chance="102" /><!-- blue robe -->
-</loot>
+		<item id="2148" countmax="100" chance="5000"/><!-- gold coin -->
+		<item id="2148" countmax="29" chance="29000"/><!-- gold coin -->
+		<item id="12445" chance="12600"/><!-- mantassin tail -->
+		<item id="2670" countmax="5" chance="5170"/><!-- shrimp -->
+		<item id="2381" chance="4970"/><!-- halberd -->
+		<item id="2146" chance="1130"/><!-- small sapphire -->
+		<item id="2654" chance="1090"/><!-- cape -->
+		<item id="2165" chance="1050"/><!-- stealth ring: Canary server id 3049; variant unverified -->
+		<item id="2377" chance="990"/><!-- two handed sword -->
+		<item id="5895" chance="610"/><!-- fish fin -->
+		<item id="2479" chance="100"/><!-- strange helmet -->
+		<item id="2656" chance="60"/><!-- blue robe -->
+	</loot>
 </monster>

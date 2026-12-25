@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Quara Predator" nameDescription="a quara predator" race="blood" experience="1600" speed="520" manacost="0">
+<monster name="Quara Predator" nameDescription="a quara predator" race="blood" experience="1850" speed="509" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="speed"; defenses #2 name="combat" type="COMBAT_HEALING" -->
 	<health now="2200" max="2200"/>
 	<look type="20" corpse="6067"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,9 +16,12 @@
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="470"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-473"><attribute key="areaEffect" value="redspark"/></attack>
 	</attacks>
 	<defenses armor="40" defense="45">
 		<defense name="speed" interval="2000" chance="15" speedchange="210">
@@ -32,6 +35,7 @@
 		<element earthPercent="-10"/>
 		<element energyPercent="-25"/>
 	</elements>
+	<!-- Existing immunities retained: damage and condition immunity behavior requires review. -->
 	<immunities>
 		<immunity lifedrain="1"/>
 		<immunity invisible="1"/>
@@ -40,23 +44,26 @@
 		<immunity ice="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
+		<voice sentence="Gnarrr!"/>
+		<voice sentence="Tcharrr!"/>
 		<voice sentence="Rrrah!"/>
 		<voice sentence="Rraaar!"/>
 	</voices>
 	<loot>
-    <item id="2148" countmax="100" chance="50000" /><!-- gold coin -->
-    <item id="2148" countmax="52" chance="50000" /><!-- gold coin -->
-    <item id="12447" chance="9090" /><!-- quara bone -->
-    <item id="7378" countmax="7" chance="8333" /><!-- royal spear -->
-    <item id="2145" countmax="2" chance="4761" /><!-- small diamond -->
-    <item id="2670" chance="4761" /><!-- shrimp -->
-    <item id="2387" chance="2941" /><!-- double axe -->
-    <item id="5895" countmax="2" chance="2127" /><!-- fish fin -->
-    <item id="7591" chance="961" /><!-- great health potion -->
-    <item id="7368" chance="649" /><!-- assassin star -->
-    <item id="7383" chance="558" /><!-- relic sword -->
-    <item id="7897" chance="483" /><!-- glacier robe -->
-    <item id="5741" chance="424" /><!-- skull helmet -->
-    <item id="13305" chance="18" /><!-- giant shrimp -->
-</loot>
+		<item id="2148" countmax="100" chance="28000"/><!-- gold coin -->
+		<item id="2148" countmax="54" chance="50000"/><!-- gold coin -->
+		<item id="12447" chance="9860"/><!-- quara bone -->
+		<item id="7378" countmax="7" chance="9240"/><!-- royal spear -->
+		<item id="2145" countmax="2" chance="5300"/><!-- small diamond -->
+		<item id="2670" countmax="5" chance="4980"/><!-- shrimp -->
+		<item id="2387" chance="3011"/><!-- double axe -->
+		<item id="5895" chance="1920"/><!-- fish fin -->
+		<item id="7591" chance="1040"/><!-- great health potion -->
+		<item id="7383" chance="670"/><!-- relic sword -->
+		<item id="7368" chance="530"/><!-- assassin star -->
+		<item id="7897" chance="440"/><!-- glacier robe -->
+		<item id="5741" chance="390"/><!-- skull helmet -->
+		<!-- Existing giant shrimp entry retained; ID is absent from the local catalog and OTB. Canary chance 10 remains pending. -->
+		<!-- <item id="13305" chance="18" /> <!-- giant shrimp -->
+	</loot>
 </monster>

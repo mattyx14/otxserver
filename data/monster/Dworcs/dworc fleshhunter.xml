@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dworc Fleshhunter" nameDescription="a dworc fleshhunter" race="blood" experience="35" speed="240" manacost="0">
+<monster name="Dworc Fleshhunter" nameDescription="a dworc fleshhunter" race="blood" experience="40" speed="191" manacost="0">
 	<health now="85" max="85"/>
 	<look type="215" corpse="6058"/>
 	<targetchange interval="5000" chance="8"/>
@@ -9,34 +9,37 @@
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="1"/>
-		<flag convinceable="1"/>
+		<flag convinceable="0"/>
 		<flag pushable="1"/>
-		<flag canpushitems="0"/>
+		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="8"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="15" attack="20" poison="20"/>
-		<attack name="physical" interval="1000" chance="9" range="7" min="-5" max="-15">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-25" poison="20" tick="4000"/>
+		<attack name="physical" interval="2000" chance="10" range="7" min="0" max="-15">
 			<attribute key="shootEffect" value="throwingknife"/>
 		</attack>
 	</attacks>
-	<defenses armor="3" defense="8"/>
+	<defenses armor="3" defense="10"/>
 	<elements>
 		<element earthPercent="100"/>
-		<element deathPercent="-15"/>
-		<element firePercent="-10"/>
+		<element deathPercent="-13"/>
+		<element firePercent="-8"/>
 		<element icePercent="-10"/>
 	</elements>
 	<voices interval="5000" chance="10">
-		<voice sentence="Grak brrretz!"/>
 		<voice sentence="Grow truk grrrrr."/>
+		<voice sentence="Brak brrretz!"/>
 		<voice sentence="Prek tars, dekklep zurk."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="15" chance="39000"/><!-- gold coin -->
+		<item id="2148" countmax="13" chance="69000"/><!-- gold coin -->
 		<item id="2229" countmax="3" chance="3300"/><!-- skull -->
 		<item id="2568" chance="9750"/><!-- cleaver -->
 		<item id="2050" chance="4750"/><!-- torch -->
@@ -44,8 +47,8 @@
 		<item id="3967" chance="500"/><!-- tribal mask -->
 		<item id="3965" chance="2000"/><!-- hunting spear -->
 		<item id="2172" chance="200"/><!-- bronze amulet -->
-		<item id="2411" chance="1250"/><!-- poison dagger -->
-		<item id="2541" chance="1400"/><!-- bone shield -->
-		<item id="3964" chance="250"/><!-- ripper lance -->
+		<item id="2411" chance="2250"/><!-- poison dagger -->
+		<item id="2541" chance="1000"/><!-- bone shield -->
+		<item id="3964" chance="90"/><!-- ripper lance -->
 	</loot>
 </monster>

@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-guild-custom" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Guild members -->
+	<config name="guild-members-config"><![CDATA[
+		exhaust = 5
+		storage = SYSTEM_STORAGE.GUILD_MEMBERS_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !guildmeb -->
+	<talkaction words="!guildmeb" event="script"><![CDATA[
+		domodlib('guild-members-config')
+
+		local config = {
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			param = param:trim()
+
+			if param == "" then
+				local guilds = db.storeQuery("SELECT `name` FROM `guilds` WHERE `world_id` = " .. getWorldId() .. ";")
+				if not guilds then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "There are no guilds.")
+					exhaustion.set(cid, config.storage, config.exhaust)
+					return true
+				end
+
+				local list = ""
+				repeat
+					list = list .. result.getDataString(guilds, "name") .. "\n"
+				until not result.next(guilds)
+
+				result.free(guilds)
+				doShowTextDialog(cid, 2529, list)
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			local guildQuery = db.storeQuery(
+				"SELECT `id` FROM `guilds` WHERE `name` = " .. db.escapeString(param) .. " AND `world_id` = " .. getWorldId() .. " LIMIT 1;"
+			)
+
+			if not guildQuery then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Guild does not exist.")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			local guildId = result.getDataInt(guildQuery, "id")
+			result.free(guildQuery)
+
+			local membersQuery = db.storeQuery([[
+				SELECT p.name AS playerName, r.name AS rankName
+				FROM players p
+				INNER JOIN guild_ranks r ON p.rank_id = r.id
+				WHERE r.guild_id = ]] .. guildId .. [[;
+			]])
+
+			if not membersQuery then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "No players in this guild.")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			local str = ""
+			repeat
+				local playerName = result.getDataString(membersQuery, "playerName")
+				local rankName = result.getDataString(membersQuery, "rankName")
+				str = str .. playerName .. " [" .. rankName .. "]\n"
+			until not result.next(membersQuery)
+
+			result.free(membersQuery)
+
+			doShowTextDialog(cid, 2529, str)
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+
+	<!-- CONFIG: Guild cast -->
+	<config name="guild-cast-config"><![CDATA[
+		storage = SYSTEM_STORAGE.GUILD_CAST_COOLDOWN
+		storageColor = SYSTEM_STORAGE.GUILD_COLOR
+	]]></config>
+
+	<!-- TALKACTION: !gc -->
+	<talkaction words="!gc" hidden="yes" event="script"><![CDATA[
+		domodlib('guild-cast-config')
+
+		local config = {
+			storage = storage,
+			storageColor = storageColor
+		}
+
+		local messageTypes = {}
+		for name, value in pairs(MESSAGE_TYPES) do messageTypes[name] = value end
+		messageTypes["event-orange"] = MESSAGE_EVENT_ORANGE
+
+		local function validMessageType(value)
+			for _, messageType in pairs(messageTypes) do
+				if value == messageType then return true end
+			end
+			return false
+		end
+
+		function onSay(cid, words, param, channel)
+			local guildId = getPlayerGuildId(cid)
+			if type(guildId) ~= "number" then
+				print("[Error - guild cast] Cannot read the player's guild.")
+				doPlayerSendCancel(cid, "Could not check your guild. Please contact an administrator.")
+				return true
+			end
+			if guildId == 0 then
+				doPlayerSendCancel(cid, "You are not in a guild.")
+				return true
+			end
+
+			local level = getPlayerGuildLevel(cid)
+			if type(level) ~= "number" then
+				print("[Error - guild cast] Cannot read the player's guild level.")
+				doPlayerSendCancel(cid, "Could not check your guild rank. Please contact an administrator.")
+				return true
+			end
+			if level < GUILDLEVEL_VICE then
+				doPlayerSendCancel(cid, "You must be at least Vice-Leader.")
+				return true
+			end
+
+			param = param:trim()
+			if param == "" then
+				local help = "Guild message: !gc [type,]message\n\n" ..
+					"red: red in chat\norange, event-orange: orange in chat\nblue: teal in chat\n" ..
+					"green, info: green on screen and in console\nwarning: red on screen and in console\n" ..
+					"advance: white on screen and in console\nevent, white, status: white at bottom and in console\n" ..
+					"small: white at bottom only\n\nExample: !gc green, Hello guild!\n" ..
+					"The selected type is saved for your next message."
+				if not doPlayerPopupFYI(cid, help) then
+					print("[Error - guild cast] Cannot show message type help.")
+					doPlayerSendCancel(cid, "Could not show guild message help. Please contact an administrator.")
+				end
+				return true
+			end
+			local cooldown = exhaustion.commandCooldown(cid)
+			if cooldown == false then return true end
+			if cooldown > 0 and exhaustion.checkCommandAndNotify(cid, config.storage) then
+				return true
+			end
+
+			local messageType
+			local separator = param:find(",", 1, true)
+			if separator then
+				local typeName = param:sub(1, separator - 1):trim():lower()
+				messageType = messageTypes[typeName]
+				if not messageType then
+					doPlayerSendCancel(cid, "Unknown message type. Use !gc to see the available types.")
+					return true
+				end
+				param = param:sub(separator + 1):trim()
+			else
+				local saved = getPlayerStorageValue(cid, config.storageColor)
+				if saved == -1 then
+					messageType = MESSAGE_STATUS_WARNING
+				elseif validMessageType(saved) then
+					messageType = saved
+				else
+					print("[Error - guild cast] Invalid saved message type for " .. getCreatureName(cid) .. ".")
+					doPlayerSendCancel(cid, "Saved message type is invalid. Use !gc to choose a valid type.")
+					return true
+				end
+			end
+			if param == "" then
+				doPlayerSendCancel(cid, "You must type a message after the message type.")
+				return true
+			end
+
+			local msg = "*Guild* " .. getCreatureName(cid) ..
+				" [" .. getPlayerLevel(cid) .. "]:\n" .. param
+			if #msg > 8192 then
+				doPlayerSendCancel(cid, "Your guild message is too long.")
+				return true
+			end
+			local players = getPlayersOnline()
+			if type(players) ~= "table" then
+				print("[Error - guild cast] Cannot list online players.")
+				doPlayerSendCancel(cid, "Could not send your guild message. Please contact an administrator.")
+				return true
+			end
+			if not setPlayerStorageValue(cid, config.storageColor, messageType) then
+				print("[Error - guild cast] Cannot save the message type for " .. getCreatureName(cid) .. ".")
+				doPlayerSendCancel(cid, "Could not save your message type. Please contact an administrator.")
+				return true
+			end
+			local count, failed = 0, 0
+			for _, pid in ipairs(players) do
+				local recipientGuild = getPlayerGuildId(pid)
+				if type(recipientGuild) ~= "number" then
+					failed = failed + 1
+				elseif recipientGuild == guildId then
+					if doPlayerSendTextMessage(pid, messageType, msg) then
+						count = count + 1
+					else
+						failed = failed + 1
+					end
+				end
+			end
+			if cooldown > 0 then exhaustion.set(cid, config.storage, cooldown) end
+			if failed > 0 then
+				print("[Error - guild cast] " .. failed .. " delivery or guild membership check(s) failed.")
+				doPlayerSendCancel(cid, "Guild message sent to " .. count .. " member(s); " .. failed .. " delivery or membership check(s) failed.")
+			elseif count == 0 then
+				print("[Error - guild cast] No online recipients found for guild " .. guildId .. ".")
+				doPlayerSendCancel(cid, "No online guild members received your message.")
+			else
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Message sent to guild members. (Total: " .. count .. ")")
+			end
+			return true
+		end
+	]]></talkaction>
+
+	<!-- CONFIG: Guild outfit -->
+	<config name="guild-outfit-config"><![CDATA[
+		exhaust = 30
+		storage = SYSTEM_STORAGE.GUILD_OUTFIT_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !go -->
+	<talkaction words="!go" hidden="yes" event="script"><![CDATA[
+		domodlib('guild-outfit-config')
+
+		local config = {
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			local guildId = getPlayerGuildId(cid)
+			if not guildId or guildId == 0 then
+				doPlayerSendCancel(cid, "You are not in a guild.")
+				return true
+			end
+
+			if getPlayerGuildLevel(cid) < GUILDLEVEL_LEADER then
+				doPlayerSendCancel(cid, "Only guild leaders can change guild outfits.")
+				return true
+			end
+
+			local leaderOutfit = getCreatureOutfit(cid)
+			local affected = 0
+			local message = "*Guild* Your outfit has been changed by the guild leader (" ..
+							getCreatureName(cid) .. ")."
+
+			for _, pid in ipairs(getPlayersOnline()) do
+				if getPlayerGuildId(pid) == guildId and pid ~= cid then
+					local newOutfit = {
+						lookType = leaderOutfit.lookType,
+						lookHead = leaderOutfit.lookHead,
+						lookBody = leaderOutfit.lookBody,
+						lookLegs = leaderOutfit.lookLegs,
+						lookFeet = leaderOutfit.lookFeet,
+						lookAddons = leaderOutfit.lookAddons
+					}
+
+					if not canPlayerWearOutfit(pid, newOutfit.lookType, newOutfit.lookAddons) then
+						newOutfit.lookAddons = 0
+						if not canPlayerWearOutfit(pid, newOutfit.lookType, 0) then
+							local tmp = getCreatureOutfit(pid)
+							newOutfit.lookType = tmp.lookType
+							newOutfit.lookAddons = tmp.lookAddons
+						end
+					end
+
+					doCreatureChangeOutfit(pid, newOutfit)
+					doSendMagicEffect(getCreaturePosition(pid), CONST_ME_MAGIC_BLUE)
+					doPlayerSendTextMessage(pid, MESSAGE_INFO_DESCR, message)
+
+					affected = affected + 1
+				end
+			end
+
+			exhaustion.set(cid, config.storage, config.exhaust)
+			doPlayerSendCancel(cid, "Guild outfits changed. Members affected: " .. affected)
+			return true
+		end
+	]]></talkaction>
+</mod>

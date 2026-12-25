@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Axeitus Headbanger" nameDescription="axeitus headbanger" race="blood" experience="140" speed="170" manacost="0">
+<monster name="Axeitus Headbanger" nameDescription="axeitus headbanger" race="blood" experience="140" speed="206" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE" -->
 	<health now="365" max="365"/>
 	<look type="71" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
@@ -12,14 +12,21 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="1"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="40"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-80"/>
 		<attack name="physical" interval="1000" chance="80" range="5" radius="1" target="1" min="0" max="-50">
 			<attribute key="shootEffect" value="smallstone"/>
 		</attack>
 	</attacks>
-	<defenses armor="15" defense="17"/>
+	<defenses armor="18" defense="0"/>
 	<elements>
 		<element firePercent="-5"/>
 	</elements>
@@ -28,9 +35,10 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="Hicks!"/>
 		<voice sentence="Stand still! Both of you! hicks"/>
 		<voice sentence="This victory will earn me a casket of beer."/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

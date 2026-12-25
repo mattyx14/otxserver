@@ -1,29 +1,26 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * DatabaseManager: manages schema versioning, upgrades,
+ * supplemental tables, triggers, and encryption settings.
+ * With nullptr, auto, static_cast, and consistent logging.
+ */
 
-#ifndef __DATABASE_MANAGER__
-#define __DATABASE_MANAGER__
+#ifndef OTX_DATABASE_MANAGER_H
+#define OTX_DATABASE_MANAGER_H
+
 #include "database.h"
+#include <string>
+#include <cstdint>
 
 class DatabaseManager
 {
 	public:
-		DatabaseManager() {}
-		virtual ~DatabaseManager() {}
+		DatabaseManager() = default;
+		~DatabaseManager() = default;
 
 		static DatabaseManager* getInstance()
 		{
@@ -31,8 +28,8 @@ class DatabaseManager
 			return &instance;
 		}
 
-		bool tableExists(std::string table);
-		bool triggerExists(std::string trigger);
+		static bool tableExists(const std::string& table);
+		static bool triggerExists(const std::string& trigger);
 
 		int32_t getDatabaseVersion();
 		bool isDatabaseSetup();
@@ -40,14 +37,19 @@ class DatabaseManager
 		bool optimizeTables();
 		uint32_t updateDatabase();
 
-		bool getDatabaseConfig(std::string config, int32_t &value);
-		void registerDatabaseConfig(std::string config, int32_t value);
+		static bool getDatabaseConfig(const std::string& config, int32_t& value);
+		static void registerDatabaseConfig(const std::string& config, int32_t value);
 
-		bool getDatabaseConfig(std::string config, std::string &value);
-		void registerDatabaseConfig(std::string config, std::string value);
+		static bool getDatabaseConfig(const std::string& config, std::string& value);
+		static void registerDatabaseConfig(const std::string& config, const std::string& value);
 
 		void checkEncryption();
 		void checkTriggers();
+		void checkSupplementalTables();
+		bool ensureGuildRankDefault();
+		bool ensureGuildRankOrder();
+		bool ensureHouseTransactionTables();
+		bool ensureWorldScopedTileItems();
 };
-#endif
 
+#endif // OTX_DATABASE_MANAGER_H

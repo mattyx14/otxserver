@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Rabbit" nameDescription="a rabbit" race="blood" experience="0" speed="180" manacost="220">
+<monster name="Rabbit" nameDescription="a rabbit" race="blood" experience="0" speed="231" manacost="220">
 	<health now="15" max="15"/>
 	<look type="74" corpse="6017"/>
-	<targetchange interval="5000" chance="20"/>
+	<targetchange interval="5000" chance="0"/>
 	<strategy attack="100" defense="0"/>
+	<!-- Canary prey exclusivity has no demonstrated equivalent. -->
 	<flags>
 		<flag summonable="1"/>
 		<flag attackable="1"/>
@@ -13,16 +14,16 @@
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="15"/>
 	</flags>
-	<attacks>
-		<attack name="melee" interval="2000" skill="0" attack="0"/>
-	</attacks>
-	<defenses armor="1" defense="2"/>
+	<defenses armor="1" defense="5"/><!-- Canary mitigation has no demonstrated equivalent -->
 	<loot>
-		<item id="2684" countmax="2" chance="9000"/><!-- carrot -->
-		<item id="2666" countmax="2" chance="20000"/><!-- meat -->
+		<item name="meat" countmax="2" chance="85620"/>
+		<item id="2684" countmax="2" chance="10000"/><!-- carrot; Canary id 3595 -->
 	</loot>
 </monster>

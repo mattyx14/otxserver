@@ -1,0 +1,16 @@
+.git
+.github
+.vs
+.vscode
+.idea
+basefilescanary
+build
+sources/objects
+sources/msvc
+sources/otx-windows-sdk
+*.o
+*.d
+*.exe
+*.log
+*.dmp
+Dockerfile*

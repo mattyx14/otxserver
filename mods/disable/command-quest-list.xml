@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-quest-list" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- TALKACTION: !quest /quest -->
+	<talkaction words="!quest;/quest" event="script"><![CDATA[
+		local quest = {
+			[3002] = { start = 1, eNd = 5, name = "a F.. quest name" },
+			[3003] = { start = 1, eNd = 1, name = "a F.. quest name" },
+			[3004] = { start = 1, eNd = 1, name = "a F.. quest name" }
+		}
+
+		function onSay(cid, words, param)
+			local str = "Quests:"
+
+			for storageKey, q in pairs(quest) do
+				local st = getPlayerStorageValue(cid, storageKey)
+
+				local completed = (st >= q.start and st <= q.eNd)
+					and "Completed"
+					or "Uncompleted"
+
+				str = str .. "\n " .. q.name .. " [" .. completed .. "]"
+			end
+
+			doPlayerPopupFYI(cid, str)
+			return true
+		end
+	]]></talkaction>
+</mod>

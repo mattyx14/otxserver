@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Muddy Earth Elemental" nameDescription="a muddy earth elemental" race="undead" experience="450" speed="260" manacost="0">
+<monster name="Muddy Earth Elemental" nameDescription="a muddy earth elemental" race="undead" experience="450" speed="323" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="condition" type="CONDITION_POISON" -->
 	<health now="650" max="650"/>
 	<look type="301" corpse="8933"/>
 	<targetchange interval="20000" chance="50"/>
@@ -8,15 +8,19 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
+		<flag canpushcreatures="0"/>
 		<flag staticattack="80"/>
 		<flag lightlevel="0"/>
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="1"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="30" attack="80"/>
@@ -28,6 +32,7 @@
 		</attack>
 	</attacks>
 	<defenses armor="30" defense="30"/>
+	<!-- Canary elements and immunities pending equivalence review; existing elements and immunities retained. Target strategy and mitigation also pending. -->
 	<elements>
 		<element deathPercent="20"/>
 		<element icePercent="20"/>
@@ -40,10 +45,11 @@
 		<immunity invisible="1"/>
 		<immunity earth="1"/>
 	</immunities>
+	<!-- Canary item 3129 is ordinary leaves; local item 2244 has the same name, weight and rubbish type. -->
 	<loot>
+		<item id="1294" countmax="3" chance="40000"/><!-- small stone -->
 		<item id="2148" countmax="80" chance="24500"/><!-- gold coin -->
 		<item id="2148" countmax="47" chance="24500"/><!-- gold coin -->
-		<item id="1294" countmax="3" chance="40000"/><!-- small stones -->
 		<item id="2244" chance="22000"/><!-- some leaves -->
 		<item id="8298" chance="3750"/><!-- natural soil -->
 	</loot>

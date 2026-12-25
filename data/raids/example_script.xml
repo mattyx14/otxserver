@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	This example executes a Lua script as a raid event.
+	- file: Lua file used by the raid script event.
+	- delay: milliseconds after the raid starts.
+	- Keep the script in data/raids/scripts/.
+-->
+
+<raid name="ExampleRaidScript" interval="2" margin="0" reftype="none" ref="no" enabled="no">
+	<!-- Execute the Lua script after 10 seconds. -->
+	<script delay="10000" file="raidevent.lua" />
+</raid>

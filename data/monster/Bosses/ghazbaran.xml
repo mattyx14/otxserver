@@ -1,6 +1,6 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Ghazbaran" nameDescription="Ghazbaran" race="undead" experience="15000" speed="400" manacost="0">
-	<health now="60000" max="60000"/>
+<monster name="Ghazbaran" nameDescription="Ghazbaran" race="undead" experience="15000" speed="464" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #4 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #5 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #6 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #7 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #8 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
+	<health now="77000" max="77000"/>
 	<look type="12" head="0" body="123" legs="97" feet="94" corpse="6068"/>
 	<targetchange interval="10000" chance="20"/>
 	<strategy attack="100" defense="0"/>
@@ -16,15 +16,18 @@
 		<flag staticattack="98"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="3500"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" min="-500" max="-2191"/>
-		<attack name="melee" interval="2000" chance="40" range="7" radius="6" target="0" min="-250" max="-500">
+		<attack name="melee" interval="2000" min="0" max="-2191"/>
+		<attack name="physical" interval="2000" chance="40" range="7" radius="6" target="0" min="-250" max="-500">
 			<attribute key="areaEffect" value="blackspark"/>
 		</attack>
-		<attack name="melee" interval="3000" chance="34" range="7" radius="1" target="1" min="-120" max="-500">
+		<attack name="physical" interval="3000" chance="34" range="7" radius="1" target="1" min="-120" max="-500">
 			<attribute key="shootEffect" value="whirlwindsword"/>
-			<attribute key="areaEffect" value="redspark"/>
 		</attack>
 		<attack name="energy" interval="4000" chance="30" length="8" spread="0" min="-100" max="-800">
 			<attribute key="areaEffect" value="mortarea"/>
@@ -38,7 +41,7 @@
 		<attack name="physical" interval="4000" chance="18" radius="14" target="0" min="-200" max="-600">
 			<attribute key="areaEffect" value="bluebubble"/>
 		</attack>
-		<attack name="melee" interval="3000" chance="15" range="7" radius="4" target="0" min="-200" max="-750">
+		<attack name="physical" interval="3000" chance="15" range="7" radius="4" target="0" min="-200" max="-750">
 			<attribute key="areaEffect" value="energyarea"/>
 		</attack>
 	</attacks>
@@ -63,12 +66,11 @@
 	<summons maxSummons="3">
 		<summon name="Deathslicer" interval="4000" chance="20"/>
 	</summons>
-	<voices interval="5000" chance="30">
-		<voice sentence="COME HERE AND DIE!"/>
-		<voice sentence="COME AND GIVE ME SOME AMUSEMENT!" yell="1"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="COME AND GIVE ME SOME AMUSEMENT" yell="1"/>
 		<voice sentence="IS THAT THE BEST YOU HAVE TO OFFER, TIBIANS?" yell="1"/>
-		<voice sentence="I AM GHAZBARAN OF THE TRIANGLE... AND I AM HERE TO CHALLENGE YOU ALL!" yell="1"/>
-		<voice sentence="FLAWLESS VICTORY!"/>
+		<voice sentence="I AM GHAZBARAN OF THE TRIANGLE... AND I AM HERE TO CHALLENGE YOU ALL." yell="1"/>
+		<voice sentence="FLAWLESS VICTORY!" yell="1"/>
 	</voices>
 	<loot>
 		<item id="2160" countmax="12" chance="100000"/><!-- crystal coin -->
@@ -78,5 +80,46 @@
 		<item id="7431" chance="6000"/><!-- demonbone -->
 		<item id="2393" chance="60000"/><!-- giant sword -->
 		<item id="2195" chance="14033"/><!-- boots of haste -->
+		<item id="1984" chance="20000"/><!-- blue tome -->
+		<item id="2112" chance="12500"/><!-- teddy bear -->
+		<item id="2143" chance="25000" countmax="15"/><!-- white pearl -->
+		<item id="2144" chance="11111" countmax="14"/><!-- black pearl -->
+		<item id="2145" chance="25000" countmax="5"/><!-- small diamond -->
+		<item id="2146" chance="25000" countmax="10"/><!-- small sapphire -->
+		<item id="2149" chance="25000" countmax="10"/><!-- small emerald -->
+		<item id="2150" chance="25000" countmax="17"/><!-- small amethyst -->
+		<item id="2151" chance="12500" countmax="7"/><!-- talon -->
+		<item id="2152" chance="100000" countmax="69"/><!-- platinum coin -->
+		<item id="2155" chance="20000"/><!-- green gem -->
+		<item id="2158" chance="14285"/><!-- blue gem -->
+		<item id="2164" chance="12500"/><!-- might ring -->
+		<item id="2174" chance="11111"/><!-- strange symbol -->
+		<item id="2177" chance="12500"/><!-- life crystal -->
+		<item id="2178" chance="20000"/><!-- mind stone -->
+		<item id="2179" chance="20000"/><!-- gold ring -->
+		<item id="2447" chance="11111"/><!-- twin axe -->
+		<item id="2466" chance="8333"/><!-- golden armor -->
+		<item id="2472" chance="8333"/><!-- magic plate armor -->
+		<item id="2520" chance="12500"/><!-- demon shield -->
+		<item id="2646" chance="8333"/><!-- golden boots -->
+		<item id="5954" chance="33333" countmax="2"/><!-- demon horn -->
+		<item id="6500" chance="100000"/><!-- demonic essence -->
+		<item id="6553" chance="14285"/><!-- ruthless axe -->
+		<item id="7368" chance="12500" countmax="44"/><!-- assassin star -->
+		<item id="7405" chance="16666"/><!-- havoc blade -->
+		<item id="7433" chance="14285"/><!-- ravenwing -->
+		<item id="7590" chance="20000"/><!-- great mana potion -->
+		<item id="7591" chance="20000"/><!-- great health potion -->
+		<item id="7896" chance="8333"/><!-- glacier kilt -->
+		<item id="8472" chance="25000"/><!-- great spirit potion -->
+		<item id="8473" chance="25000"/><!-- ultimate health potion -->
+		<item id="8884" chance="16666"/><!-- oceanborn leviathan armor -->
+		<item id="8887" chance="8333"/><!-- frozen plate -->
+		<item id="8901" chance="20000"/><!-- spellbook of warding -->
+		<item id="8902" chance="11111"/><!-- spellbook of mind control -->
+		<item id="8903" chance="16666"/><!-- spellbook of lost souls -->
+		<item id="8904" chance="25000"/><!-- spellscroll of prophecies -->
+		<item id="8918" chance="20000"/><!-- spellbook of dark mysteries -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 3007, 3049, 3098, 6299, ghazbaran oyoroi; existing OTX loot retained where not matched. -->
 </monster>

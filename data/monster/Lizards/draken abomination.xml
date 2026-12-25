@@ -1,21 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Draken Abomination" nameDescription="a draken abomination" race="blood" experience="3800" speed="220" manacost="0">
+<monster name="Draken Abomination" nameDescription="a draken abomination" race="blood" experience="4500" speed="334" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="draken abomination curse"; attacks #4 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #5 name="drunk"; attacks #6 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 <health now="6250" max="6250"/>
 <look type="357" corpse="12623"/>
-<targetchange interval="2000" chance="5"/>
+<targetchange interval="4000" chance="10"/>
 <strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="70"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="110" attack="50"/>
@@ -31,13 +34,13 @@
 			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="16" defense="19">
+	<defenses armor="45" defense="30">
 		<defense name="healing" interval="2000" chance="15" min="650" max="700">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, mitigation, immunities, corpse and target selection require separate equivalence review. -->
 	<elements>
-		<element physicalPercent="20"/>
 		<element holyPercent="-5"/>
 		<element energyPercent="-5"/>
 		<element icePercent="5"/>
@@ -48,29 +51,36 @@
 		<immunity death="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<!-- Existing OTX summons retained; Canary summon equivalence requires review. -->
 	<summons maxSummons="2">
 		<summon name="Death Blob" interval="2000" chance="10" max="2"/>
 	</summons>
 	<voices interval="5000" chance="10">
-		<voice sentence="Ugggh!"/>
+		<voice sentence="Uhhhg!"/>
+		<voice sentence="Gll"/>
+		<voice sentence="Hmmnn!"/>
+		<voice sentence="Aaag!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="100" chance="40825" /><!-- gold coin -->
-		<item id="2148" countmax="100" chance="40825" /><!-- gold coin -->
-		<item id="2666" countmax="4" chance="50450" /><!-- meat -->
-		<item id="8473" countmax="3" chance="6700" /><!-- ultimate health potion -->
-		<item id="2152" countmax="8" chance="28900" /><!-- platinum coin -->
-		<item id="7590" countmax="3" chance="6750" /><!-- great mana potion -->
-		<item id="12627" chance="9250" /><!-- eye of corruption -->
-		<item id="12628" chance="6400" /><!-- tail of corruption -->
-		<item id="9970" countmax="4" chance="2500" /><!-- small topaz -->
-		<item id="8472" countmax="3" chance="3775" /><!-- great spirit potion -->
-		<item id="7903" chance="2450" /><!-- terra hood -->
-		<item id="12629" chance="1167" /><!-- scale of corruption -->
-		<item id="8922" chance="1450" /><!-- wand of voodoo -->
-		<item id="12646" chance="1025" /><!-- draken boots -->
-		<item id="12644" chance="200" /><!-- shield of corruption -->
-		<item id="12647" chance="200" /><!-- snake god's wristguard -->
-		<item id="13538" chance="400" /><!-- bamboo leaves -->
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="98" chance="47000"/><!-- gold coin -->
+		<item id="2152" countmax="8" chance="50590"/><!-- platinum coin -->
+		<item id="2666" countmax="4" chance="50450"/><!-- meat -->
+		<item id="7590" countmax="3" chance="9950"/><!-- great mana potion -->
+		<item id="7903" chance="8730"/><!-- terra hood -->
+		<item id="8472" countmax="3" chance="4905"/><!-- great spirit potion -->
+		<item id="8473" countmax="3" chance="9400"/><!-- ultimate health potion -->
+		<item id="8922" chance="1020"/><!-- wand of voodoo -->
+		<item id="9970" countmax="4" chance="2900"/><!-- small topaz -->
+		<item id="11301" chance="470"/><!-- zaoan armor -->
+		<item id="11302" chance="560"/><!-- zaoan helmet -->
+		<item id="11304" chance="780"/><!-- zaoan legs -->
+		<item id="12627" chance="12110"/><!-- eye of corruption -->
+		<item id="12628" chance="6240"/><!-- tail of corruption -->
+		<item id="12629" chance="10940"/><!-- scale of corruption -->
+		<item id="12644" chance="10"/><!-- shield of corruption -->
+		<item id="12646" chance="540"/><!-- draken boots -->
+		<item id="12647" chance="10"/><!-- snake god's wristguard -->
+		<!-- Canary loot pending: bamboo leaves, item 12549, chance 360; no local XML name or OTB client match. -->
 	</loot>
 </monster>

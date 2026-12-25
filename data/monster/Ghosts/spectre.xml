@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Spectre" nameDescription="a spectre" race="undead" experience="2100" speed="250" manacost="0">
+<monster name="Spectre" nameDescription="a spectre" race="undead" experience="2100" speed="345" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="drunk"; attacks #3 name="spectre drown"; attacks #4 name="combat" type="COMBAT_MANADRAIN"; attacks #5 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
+	<!-- Canary resistance/immunity semantics and unsupported metadata remain pending. -->
 	<health now="1350" max="1350"/>
-	<look type="235" head="20" corpse="6348"/>
-	<targetchange interval="5000" chance="8"/>
+	<look type="235" corpse="6348"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,6 +17,9 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="50" attack="90"/>
@@ -30,7 +34,7 @@
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="25" defense="20">
+	<defenses armor="40" defense="35">
 		<defense name="healing" interval="1000" chance="50" min="75" max="125">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -48,28 +52,29 @@
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="Revenge ... is so ... sweet!"/>
-		<voice sentence="Life...force! Feed me your... lifeforce!"/>
+		<voice sentence="Revenge ... is so ... sweet."/>
+		<voice sentence="Life...force! Feed me your... lifeforce"/>
+		<voice sentence="Mor... tals!"/>
+		<voice sentence="Buuuuuh"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="100" chance="39000"/><!-- gold coin -->
-		<item id="2148" countmax="100" chance="39000"/><!-- gold coin -->
-		<item id="2148" countmax="100" chance="39000"/><!-- gold coin -->
-		<item id="2260" chance="25000"/><!-- blank rune -->
-		<item id="2152" countmax="7" chance="2000"/><!-- platinum coin -->
-		<item id="2642" chance="21000"/><!-- sandals -->
-		<item id="5944" chance="8000"/><!-- soul orb -->
-		<item id="2165" chance="400"/><!-- stealth ring -->
-		<item id="2189" chance="9250"/><!-- wand of cosmic energy -->
-		<item id="6500" chance="6000"/><!-- demonic essence -->
-		<item id="2071" chance="11000"/><!-- lyre -->
-		<item id="2260" chance="25000"/><!-- blank rune -->
-		<item id="7383" chance="950"/><!-- relic sword -->
-		<item id="2134" chance="1100"/><!-- silver brooch -->
-		<item id="5909" chance="4250"/><!-- white piece of cloth -->
-		<item id="6300" chance="1100"/><!-- death ring -->
-		<item id="7590" chance="550"/><!-- great mana potion -->
-		<item id="2134" chance="200"/><!-- shadow sceptre -->
-		<item id="2136" chance="100"/><!--demonbone amulet -->
+		<item id="2071" chance="9620"/><!-- lyre -->
+		<item id="2134" chance="850"/><!-- silver brooch; Canary stackable, OTX non-stackable; each successful roll yields one -->
+		<item id="2134" chance="110"/><!-- silver brooch -->
+		<item id="2136" chance="110"/><!-- demonbone amulet -->
+		<item id="2148" countmax="100" chance="33000"/><!-- gold coin -->
+		<item id="2148" countmax="100" chance="33000"/><!-- gold coin -->
+		<item id="2148" countmax="97" chance="33000"/><!-- gold coin -->
+		<item id="2152" countmax="7" chance="3850"/><!-- platinum coin -->
+		<item id="2165" chance="190"/><!-- stealth ring -->
+		<item id="2189" chance="9800"/><!-- wand of cosmic energy -->
+		<item id="2260" countmax="2" chance="30310"/><!-- blank rune -->
+		<item id="5909" chance="3800"/><!-- white piece of cloth -->
+		<item id="5944" chance="6005"/><!-- soul orb -->
+		<item id="6300" chance="280"/><!-- death ring -->
+		<item id="6500" chance="6270"/><!-- demonic essence -->
+		<item id="7383" chance="700"/><!-- relic sword -->
+		<item id="7590" chance="920"/><!-- great mana potion -->
+		<item id="11227" chance="1000"/><!-- shiny stone -->
 	</loot>
 </monster>

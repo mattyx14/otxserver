@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<equipment>
+	<!--
+		Built-in equipment rules are defined in data/items/items.xml. This file
+		also supports the legacy movements-style Equip and DeEquip entries.
+		The examples below are inactive until their comment markers are removed.
+		Replace the example IDs with the desired items. If an item has an equip
+		definition in items.xml, that definition replaces these entries; remove
+		its equip definition there before using the legacy entries for that item.
+		Keep floor and environmental movement events in movements.xml.
+	-->
+
+	<!-- Example: a ring using the standard equip and removal functions.
+	<movevent type="Equip" itemid="2124" slot="ring" event="function" value="onEquipItem"/>
+	<movevent type="DeEquip" itemid="2124" slot="ring" event="function" value="onDeEquipItem"/>
+	-->
+
+	<!-- Example: armor with a level and vocation requirement.
+	<movevent type="Equip" itemid="2500" slot="armor" level="60" event="function" value="onEquipItem">
+		<vocation name="Knight"/>
+	</movevent>
+	<movevent type="DeEquip" itemid="2500" slot="armor" event="function" value="onDeEquipItem"/>
+	-->
+
+	<!-- Example: a custom equip script from data/equipment/scripts.
+	<movevent type="Equip" itemid="5461" slot="head" event="script" value="hotd.lua"/>
+	<movevent type="DeEquip" itemid="5461" slot="head" event="function" value="onDeEquipItem"/>
+	-->
+
+	<!-- For weapons used in either hand, use slot="hand" in both entries.
+			 The legacy slot="two-handed" does not match either hand's events;
+			 the item's slotType still controls whether both hands must be free. -->
+</equipment>

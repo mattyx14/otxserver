@@ -8,7 +8,7 @@ setConditionFormula(condition, -0.9, 0, -0.9, 0)
 setCombatCondition(combat, condition)
 
 function onCastSpell(cid, var)
-	if(not doCombat(cid, combat, var)) then
+	if not doCombat(cid, combat, var) then
 		return false
 	end
 

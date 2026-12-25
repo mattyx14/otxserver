@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Arachir the ancient one" nameDescription="a vampire lord" race="undead" experience="1800" speed="300" manacost="0">
+<monster name="Arachir the ancient one" nameDescription="a vampire lord" race="undead" experience="1800" speed="351" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #3 name="combat" type="COMBAT_DEATHDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible"; defenses #3 name="outfit" -->
     <health now="1600" max="1600"/>
     <look type="287" corpse="8937"/>
     <targetchange interval="5000" chance="10"/>
@@ -16,6 +16,10 @@
         <flag targetdistance="1"/>
         <flag staticattack="90"/>
         <flag runonhealth="0"/>
+        <flag hidehealth="0"/>
+        <flag canwalkonenergy="1"/>
+        <flag canwalkonfire="1"/>
+        <flag canwalkonpoison="1"/>
     </flags>
     <attacks>
         <attack name="melee" interval="2000" skill="70" attack="95"/>
@@ -48,6 +52,7 @@
     </immunities>
     <voices interval="5000" chance="10">
         <voice sentence="I was the shadow that haunted the cradle of humanity!"/>
+        <voice sentence="Your worthles existence will nourish something greater!"/>
         <voice sentence="I exist since eons and you want to defy me?"/>
         <voice sentence="Can you feel the passage of time, mortal?"/>
     </voices>
@@ -66,4 +71,5 @@
         <item id="2534" chance="6300"/> -- vampire shield :: Def 34
         <item id="2144" chance1="8980" countmax="1"/> -- black pearl
     </loot>
+    <!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 7416, 236, 3114, 3031, 8192, 3035, 3434, 3027; existing OTX loot retained where not matched. -->
 </monster>

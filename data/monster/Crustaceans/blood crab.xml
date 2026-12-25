@@ -1,26 +1,31 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Blood Crab" nameDescription="a blood crab" race="blood" experience="160" speed="210" manacost="505">
+<monster name="Blood Crab" nameDescription="a blood crab" race="blood" experience="160" speed="206" manacost="505">
 	<health now="290" max="290"/>
 	<look type="200" corpse="6075"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
-		<flag convinceable="0"/>
+		<flag illusionable="1"/>
+		<flag convinceable="1"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" min="-0" max="-85"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-110"/>
 	</attacks>
-	<defenses armor="10" defense="15"/>
+	<defenses armor="28" defense="28"/>
+	<!-- Canary elements include 100% earth, drowning and ice resistance; conversion pending because immunity behavior differs. -->
+	<!-- Existing downPercent is not recognized by the OTX loader. -->
 	<elements>
 		<element icePercent="100"/>
 		<element earthPercent="100"/>
@@ -30,11 +35,11 @@
 		<element energyPercent="-5"/>
 	</elements>
 	<loot>
-		<item id="2148" countmax="20" chance="100000"/><!-- gold coin -->
-		<item id="2667" chance="20000"/><!-- fish -->
-		<item id="10550" chance="5882"/><!-- bloody pincers -->
-		<item id="2464" chance="5555"/><!-- chain armor -->
-		<item id="2478" chance="2854"/><!-- brass legs -->
-		<item id="2143" chance="543"/><!-- white pearl -->
+		<item name="gold coin" countmax="20" chance="85750"/>
+		<item id="2667" chance="14300"/><!-- fish -->
+		<item name="bloody pincers" chance="6190"/>
+		<item name="chain armor" chance="5240"/>
+		<item name="brass legs" chance="2120"/>
+		<item name="white pearl" chance="530"/>
 	</loot>
 </monster>

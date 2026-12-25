@@ -1,24 +1,15 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Spells: Handles instant spells, rune spells, conjure spells, exhaustion rules,
+ * casting validation, vocation restrictions, and Lua spell execution.
+ */
+
 #include "otpch.h"
 #include "const.h"
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
-#include <boost/algorithm/string.hpp>
 
 #include "spells.h"
 #include "tools.h"
@@ -28,6 +19,7 @@
 #include "combat.h"
 
 #include "monsters.h"
+#include "monster.h"
 #include "configmanager.h"
 #include "game.h"
 
@@ -36,174 +28,235 @@ extern Spells* g_spells;
 extern Monsters g_monsters;
 extern ConfigManager g_config;
 
-Spells::Spells():
-m_interface("Spell Interface")
+Spells::Spells() : m_interface("Spell Interface"), spellId(0)
 {
 	m_interface.initState();
-	spellId = 0;
 }
 
-// add here and in Enum.s 
-std::map<std::string, Exhaust_t> spellGroupMap = 
+bool Spells::reloadGlobal()
 {
-	{"attack", EXHAUST_SPELLGROUP_ATTACK},
-	{"attacking", EXHAUST_SPELLGROUP_ATTACK},
-	{"heal", EXHAUST_SPELLGROUP_HEALING},
-	{"healing", EXHAUST_SPELLGROUP_HEALING},
-	{"support", EXHAUST_SPELLGROUP_SUPPORT},
-	{"supporting", EXHAUST_SPELLGROUP_SUPPORT},
-	{"special", EXHAUST_SPELLGROUP_SPECIAL},
-	{"ultimate", EXHAUST_SPELLGROUP_SPECIAL},
-	{"none", EXHAUST_SPELLGROUP_NONE},
-	// add more as needed
-};
+	if (LuaInterface::hasActiveEnv())
+	{
+		std::clog << "[Error - Spells::reloadGlobal] Cannot reload synchronously while a Lua callback is active." << std::endl;
+		return false;
+	}
+
+	Spells* previous = g_spells;
+	++previous->revision;
+	auto replacement = std::make_unique<Spells>();
+	g_spells = replacement.get();
+	if (!replacement->loadFromXml())
+	{
+		g_spells = previous;
+		return false;
+	}
+
+	g_monsters.invalidateSpells();
+	g_spells = replacement.release();
+	delete previous;
+	return true;
+}
 
 ReturnValue Spells::onPlayerSay(Player* player, const std::string& words)
 {
+	if (!player)
+	{
+		return RET_NOTPOSSIBLE;
+	}
+
+	if (player->isRemoved())
+	{
+		return RET_NOTPOSSIBLE;
+	}
+
 	std::string reWords = words;
 	trimString(reWords);
 
 	InstantSpell* instantSpell = getInstantSpell(reWords);
-	if(!instantSpell)
-		return RET_NOTPOSSIBLE;
-
-	size_t size = instantSpell->getWords().length();
-	std::string param = reWords.substr(size, reWords.length() - size), reParam = "";
-	if(instantSpell->getHasParam() && !param.empty() && param[0] == ' ')
+	if (!instantSpell)
 	{
-		size_t quote = param.find('"', 1);
-		if(quote != std::string::npos)
-		{
-			size_t tmp = param.find('"', quote + 1);
-			if(tmp == std::string::npos)
-				tmp = param.length();
-
-			reParam = param.substr(quote + 1, tmp - quote - 1);
-		}
-		else if(param.find(' ', 1) == std::string::npos)
-			reParam = param.substr(1, param.length());
-
-		trimString(reParam);
+		return RET_NOTPOSSIBLE;
 	}
 
-	Position pos = player->getPosition();
-	if(!instantSpell->castInstant(player, reParam))
+	const size_t size = instantSpell->getWords().length();
+	std::string param;
+
+	if (instantSpell->getHasParam() && reWords.size() > size)
+	{
+		if (reWords[size] == ' ')
+		{
+			if (size + 1 < reWords.size() && reWords[size + 1] == '"')
+			{
+				const size_t quote2 = reWords.find('"', size + 2);
+				if (quote2 != std::string::npos && quote2 > size + 1)
+				{
+					param.assign(reWords, size + 2, quote2 - (size + 2));
+				}
+			}
+			else
+			{
+				param.assign(reWords, size + 1, reWords.size() - (size + 1));
+				trimString(param);
+			}
+		}
+	}
+
+	if (!instantSpell->castInstant(player, param))
+	{
 		return RET_NEEDEXCHANGE;
+	}
 
 	MessageClasses type = MSG_SPEAK_SAY;
-	if(g_config.getBool(ConfigManager::EMOTE_SPELLS))
-		type = MSG_SPEAK_MONSTER_SAY;
-
-	if(!g_config.getBool(ConfigManager::SPELL_NAME_INSTEAD_WORDS))
+	if (g_config.getBool(ConfigManager::EMOTE_SPELLS))
 	{
-		if(g_config.getBool(ConfigManager::UNIFIED_SPELLS))
+		type = MSG_SPEAK_MONSTER_SAY;
+	}
+
+	if (!g_config.getBool(ConfigManager::SPELL_NAME_INSTEAD_WORDS))
+	{
+		if (g_config.getBool(ConfigManager::UNIFIED_SPELLS))
 		{
 			reWords = instantSpell->getWords();
-			if(instantSpell->getHasParam())
-				reWords += " \"" + reParam + "\"";
+			if (instantSpell->getHasParam() && !param.empty())
+			{
+				reWords += " \"" + param + "\"";
+			}
 		}
 
-		return g_game.internalCreatureSay(player, type, reWords, player->isGhost(),
-			NULL, NULL, 0, true) ? RET_NOERROR : RET_NOTPOSSIBLE;
+		return g_game.internalCreatureSay(player, type, reWords, player->isGhost(), nullptr, nullptr, 0, true) ? RET_NOERROR
+			: RET_NOTPOSSIBLE;
 	}
+
+	const Position pos = player->getPosition();
 
 	std::string ret = instantSpell->getName();
-	if(param.length())
+	if (!param.empty())
 	{
-		trimString(param);
-		size_t tmp = 0, rtmp = param.length();
-		if(param[0] == '"')
-			tmp = 1;
-
-		if(param[rtmp] == '"')
-			rtmp -= 1;
-
-		ret += ": " + param.substr(tmp, rtmp);
+		ret += ": " + param;
 	}
 
-	return g_game.internalCreatureSay(player, type, ret, player->isGhost(),
-		NULL, &pos, 0, true) ? RET_NOERROR : RET_NOTPOSSIBLE;
+	return g_game.internalCreatureSay(player, type, ret, player->isGhost(), nullptr, const_cast<Position*>(&pos), 0, true)
+		? RET_NOERROR
+		: RET_NOTPOSSIBLE;
 }
 
 void Spells::clear()
 {
-	for(RunesMap::iterator rit = runes.begin(); rit != runes.end(); ++rit)
-		delete rit->second;
+	clearEvents();
+	m_interface.reInitState();
+}
+
+void Spells::clearEvents()
+{
+	++revision;
+	for (auto& it : runes)
+	{
+		delete it.second;
+	}
 
 	runes.clear();
-	for(InstantsMap::iterator it = instants.begin(); it != instants.end(); ++it)
-		delete it->second;
+
+	for (auto& it : instants)
+	{
+		delete it.second;
+	}
 
 	instants.clear();
 
+	instantsLookup.clear();
 	instantsWithParam.clear();
 	spellId = 0;
-	m_interface.reInitState();
 }
 
 Event* Spells::getEvent(const std::string& nodeName)
 {
-	std::string tmpNodeName = asLowerCaseString(nodeName);
-	if(tmpNodeName == "rune")
+	const std::string tmpNodeName = asLowerCaseString(nodeName);
+	if (tmpNodeName == "rune")
+	{
 		return new RuneSpell(&m_interface);
+	}
 
-	if(tmpNodeName == "instant")
+	if (tmpNodeName == "instant")
+	{
 		return new InstantSpell(&m_interface);
+	}
 
-	if(tmpNodeName == "conjure")
+	if (tmpNodeName == "conjure")
+	{
 		return new ConjureSpell(&m_interface);
+	}
 
-	return NULL;
+	return nullptr;
 }
 
-bool Spells::registerEvent(Event* event, xmlNodePtr, bool override)
+bool Spells::registerEvent(Event* event, pugi::xml_node, bool override)
 {
-	if(InstantSpell* instant = dynamic_cast<InstantSpell*>(event))
+	if (auto* instant = dynamic_cast<InstantSpell*>(event))
 	{
-		std::string lowerWords = asLowerCaseString(instant->getWords());
-		InstantsMap::iterator it = instants.find(lowerWords);
+		const std::string lowerWords = asLowerCaseString(instant->getWords());
+		auto it = instants.find(lowerWords);
 		instant->setId(spellId++);
-		if(it == instants.end())
-		{
-			instants[lowerWords] = instant;
-			if(instant->getHasParam()) {
 
-				InstantsMap::iterator itt = instantsWithParam.find(lowerWords);
-				if(itt == instantsWithParam.end()) {
-					instantsWithParam[lowerWords] = instant;
-				}
+		if (it == instants.end())
+		{
+			++revision;
+			instants[lowerWords] = instant;
+			instantsLookup[lowerWords] = instant;
+
+			if (instant->getHasParam())
+			{
+				instantsWithParam[lowerWords] = instant;
 			}
+
 			return true;
 		}
-		if(override)
+
+		if (override)
 		{
+			++revision;
 			delete it->second;
 			it->second = instant;
+			instantsLookup[lowerWords] = instant;
+
+			if (instant->getHasParam())
+			{
+				instantsWithParam[lowerWords] = instant;
+			}
+			else
+			{
+				instantsWithParam.erase(lowerWords);
+			}
+
 			return true;
 		}
 
-		std::clog << "[Warning - Spells::registerEvent] Duplicate registered instant spell with words: " << instant->getWords() << std::endl;
+		std::clog << "[Warning - Spells::registerEvent] Duplicate registered instant spell with words: " << instant->getWords()
+			<< std::endl;
 		return false;
 	}
 
-	if(RuneSpell* rune = dynamic_cast<RuneSpell*>(event))
+	if (auto* rune = dynamic_cast<RuneSpell*>(event))
 	{
-		RunesMap::iterator it = runes.find(rune->getRuneItemId());
+		const uint32_t runeId = rune->getRuneItemId();
+		auto it = runes.find(runeId);
 		rune->setId(spellId++);
-		if(it == runes.end())
+
+		if (it == runes.end())
 		{
-			runes[rune->getRuneItemId()] = rune;
+			++revision;
+			runes[runeId] = rune;
 			return true;
 		}
 
-		if(override)
+		if (override)
 		{
+			++revision;
 			delete it->second;
 			it->second = rune;
 			return true;
 		}
 
-		std::clog << "[Warning - Spells::registerEvent] Duplicate registered rune with id: " << rune->getRuneItemId() << std::endl;
+		std::clog << "[Warning - Spells::registerEvent] Duplicate registered rune with id: " << runeId << std::endl;
 		return false;
 	}
 
@@ -212,199 +265,342 @@ bool Spells::registerEvent(Event* event, xmlNodePtr, bool override)
 
 Spell* Spells::getSpellByName(const std::string& name)
 {
-	Spell* spell;
-	if((spell = getRuneSpellByName(name)) || (spell = getInstantSpellByName(name)))
-		return spell;
+	if (name.empty())
+	{
+		return nullptr;
+	}
 
-	return NULL;
+	if (auto* spell = getRuneSpellByName(name))
+	{
+		return spell;
+	}
+	if (auto* spell = getInstantSpellByName(name))
+	{
+		return spell;
+	}
+	return nullptr;
 }
 
 RuneSpell* Spells::getRuneSpell(uint32_t id)
 {
-	RunesMap::iterator it = runes.find(id);
-	if(it != runes.end())
-		return it->second;
+	if (id == 0)
+	{
+		return nullptr;
+	}
 
-	return NULL;
+	auto it = runes.find(id);
+	if (it != runes.end())
+	{
+		return it->second;
+	}
+	return nullptr;
 }
 
 RuneSpell* Spells::getRuneSpellByName(const std::string& name)
 {
-	for(RunesMap::iterator it = runes.begin(); it != runes.end(); ++it)
+	if (name.empty())
 	{
-		if(boost::algorithm::iequals(it->second->getName(), name))
-			return it->second;
+		return nullptr;
 	}
 
-	return NULL;
+	for (auto& it : runes)
+	{
+		if (!it.second)
+		{
+			continue;
+		}
+		if (iequals(it.second->getName(), name))
+		{
+			return it.second;
+		}
+	}
+	return nullptr;
 }
 
 InstantSpell* Spells::getInstantSpell(const std::string& words)
 {
-	InstantSpell* result = NULL;
-	std::string lower = words;
-	boost::to_lower(lower);
-
-	//First let's search on all nom-param spells
-	auto search2 = instants.find(lower);
-	if(search2 != instants.end()) {
-		result = search2->second;
+	if (words.empty())
+	{
+		return nullptr;
 	}
 
-	//If we didn't find anything, we search on the param-spells
-	if(result == NULL) {
+	std::string lower = words;
+	lower = asLowerCaseString(lower);
 
-		for(InstantsMap::iterator it = instantsWithParam.begin(); it != instantsWithParam.end(); ++it) {
-			InstantSpell* instantSpell = it->second;
-			const std::string& instantSpellWords = instantSpell->getWords();
-			size_t spellLen = instantSpellWords.length();
+	auto eit = instantsLookup.find(lower);
+	if (eit != instantsLookup.end())
+	{
+		return eit->second;
+	}
 
-			if(strncasecmp(instantSpellWords.c_str(), words.c_str(), spellLen) == 0) {
-				if(!result || spellLen > result->getWords().length()) {
-					result = instantSpell;
-				}
+	InstantSpell* result = nullptr;
+	for (auto& it : instantsWithParam)
+	{
+		const std::string& w = it.first;
+		if (w.empty())
+		{
+			continue;
+		}
+		if (lower.size() < w.size())
+		{
+			continue;
+		}
+		if (strncasecmp(w.c_str(), lower.c_str(), w.size()) == 0)
+		{
+			if (!result || w.size() > result->getWords().length())
+			{
+				result = it.second;
 			}
 		}
 	}
 
-	if (result && words.length() > result->getWords().length())
+	if (result)
 	{
-		std::string param = words.substr(result->getWords().length(), words.length());
-		if (param[0] != ' ' || (param.length() > 1 && (!result->getHasParam() || param.find(' ', 1) != std::string::npos) && param[1] != '"'))
-			return NULL;
+		const size_t baseLen = result->getWords().length();
+		if (lower.length() > baseLen)
+		{
+			const std::string param = words.substr(baseLen);
+			if (param.empty() || param[0] != ' ')
+			{
+				return nullptr;
+			}
+		}
 	}
 
 	return result;
 }
 
+std::vector<const InstantSpell*> Spells::getInstantSpellsForVocation(uint32_t vocationId) const
+{
+	std::vector<const InstantSpell*> result;
+	for (const auto& entry : instants)
+	{
+		const InstantSpell* spell = entry.second;
+		if (spell && spell->isEnabled() && spell->isVocationAllowed(vocationId))
+			result.push_back(spell);
+	}
+	return result;
+}
+
 uint32_t Spells::getInstantSpellCount(const Player* player)
 {
-	uint32_t count = 0;
-	for(InstantsMap::iterator it = instants.begin(); it != instants.end(); ++it)
+	if (!player || player->isRemoved())
 	{
-		if(it->second->canCast(player))
-			++count;
+		return 0;
 	}
 
+	uint32_t count = 0;
+	for (auto& it : instants)
+	{
+		if (!it.second)
+		{
+			continue;
+		}
+		if (it.second->canCast(player))
+		{
+			++count;
+		}
+	}
 	return count;
 }
 
 InstantSpell* Spells::getInstantSpellByIndex(const Player* player, uint32_t index)
 {
-	uint32_t count = 0;
-	for(InstantsMap::iterator it = instants.begin(); it != instants.end(); ++it)
+	if (!player || player->isRemoved())
 	{
-		InstantSpell* instantSpell = it->second;
-		if(!instantSpell->canCast(player))
-			continue;
-
-		if(count == index)
-			return instantSpell;
-
-		++count;
+		return nullptr;
 	}
 
-	return NULL;
+	uint32_t count = 0;
+	for (auto& it : instants)
+	{
+		InstantSpell* instantSpell = it.second;
+		if (!instantSpell)
+		{
+			continue;
+		}
+		if (!instantSpell->canCast(player))
+		{
+			continue;
+		}
+
+		if (count == index)
+		{
+			return instantSpell;
+		}
+		++count;
+	}
+	return nullptr;
 }
 
 InstantSpell* Spells::getInstantSpellByName(const std::string& name)
 {
-	const char* cName = name.c_str();
-	for (InstantsMap::iterator it = instants.begin(); it != instants.end(); ++it)
+	if (name.empty())
 	{
-		if (strcasecmp(cName, it->second->getName().c_str()) == 0)
-			return it->second;
+		return nullptr;
 	}
 
-	return NULL;
+	const char* cName = name.c_str();
+	for (auto& it : instants)
+	{
+		if (!it.second)
+		{
+			continue;
+		}
+		if (strcasecmp(cName, it.second->getName().c_str()) == 0)
+		{
+			return it.second;
+		}
+	}
+	return nullptr;
 }
 
 Position Spells::getCasterPosition(Creature* creature, Direction dir)
 {
+	if (!creature)
+	{
+		return Position();
+	}
 	return getNextPosition(dir, creature->getPosition());
 }
 
 bool BaseSpell::castSpell(Creature* creature)
 {
-	if(!creature)
-		return false;
-
-	bool success = true;
-	CreatureEventList castEvents = creature->getCreatureEvents(CREATURE_EVENT_CAST);
-	for(CreatureEventList::iterator it = castEvents.begin(); it != castEvents.end(); ++it)
+	if (!creature)
 	{
-		if(!(*it)->executeCast(creature) && success)
-			success = false;
+		return false;
 	}
 
+	Monster* monster = creature->getMonster();
+	bool success = true;
+	CreatureEventList castEvents = creature->getCreatureEvents(CREATURE_EVENT_CAST);
+	for (auto* event : castEvents)
+	{
+		if (!event)
+		{
+			continue;
+		}
+		if (!event->executeCast(creature) && success)
+		{
+			success = false;
+		}
+		if (monster && !monster->validateDirectionalCast(this))
+			return false;
+	}
 	return success;
 }
 
 bool BaseSpell::castSpell(Creature* creature, Creature* target)
 {
-	if(!creature || !target)
-		return false;
-
-	bool success = true;
-	CreatureEventList castEvents = creature->getCreatureEvents(CREATURE_EVENT_CAST);
-	for(CreatureEventList::iterator it = castEvents.begin(); it != castEvents.end(); ++it)
+	if (!creature || !target)
 	{
-		if(!(*it)->executeCast(creature, target) && success)
-			success = false;
+		return false;
 	}
 
+	Monster* monster = creature->getMonster();
+	bool success = true;
+	CreatureEventList castEvents = creature->getCreatureEvents(CREATURE_EVENT_CAST);
+	for (auto* event : castEvents)
+	{
+		if (!event)
+		{
+			continue;
+		}
+		if (!event->executeCast(creature, target) && success)
+		{
+			success = false;
+		}
+		if (monster && !monster->validateDirectionalCast(this))
+			return false;
+	}
 	return success;
 }
 
-CombatSpell::CombatSpell(Combat* _combat, bool _needTarget, bool _needDirection) :
-	Event(&g_spells->getInterface())
+CombatSpell::CombatSpell(Combat* _combat, bool _needTarget, bool _needDirection)
+	: Event(g_spells ? &g_spells->getInterface() : nullptr), needDirection(_needDirection), needTarget(_needTarget), combat(_combat)
 {
-	combat =_combat;
-	needTarget = _needTarget;
-	needDirection = _needDirection;
+}
+
+bool CombatSpell::requiresTargetDirection() const
+{
+	return needDirection && !needTarget && combat && combat->hasArea();
+}
+
+DirectionalAreaMatch CombatSpell::getDirectionalAreaMatch(const Creature* creature, const Creature* target, Direction direction) const
+{
+	if (!creature || !target || !requiresTargetDirection() || isScripted())
+		return DirectionalAreaMatch::Unknown;
+
+	const Position& center = creature->getPosition();
+	const Position anchor = getNextPosition(direction, center);
+	bool inside = false;
+	if (!combat->areaContains(center, anchor, target->getPosition(), inside))
+		return DirectionalAreaMatch::Unknown;
+	if (inside)
+	{
+		const Tile* tile = g_game.getTile(anchor);
+		inside = anchor.z < MAP_MAX_LAYERS &&
+			(!tile || (!tile->hasBlockingPropertyForCreature(BLOCKPROJECTILE, creature) && !tile->hasFlag(TILESTATE_FLOORCHANGE) &&
+				!tile->getTeleportItem())) && g_game.isSightClear(anchor, target->getPosition(), true, creature);
+	}
+	return inside ? DirectionalAreaMatch::Inside : DirectionalAreaMatch::Outside;
 }
 
 CombatSpell::~CombatSpell()
 {
-	delete combat;
+	// Script combat objects are owned by the shared script environment registry.
+	if (!isScripted())
+		delete combat;
+	combat = nullptr;
 }
 
 bool CombatSpell::loadScriptCombat()
 {
-	if(m_interface->reserveEnv())
+	if (m_interface->reserveEnv())
 	{
 		ScriptEnviroment* env = m_interface->getEnv();
-		combat = env->getCombatObject(env->getLastCombatId());
-
-		env->resetCallback();
+		if (env)
+		{
+			combat = env->getCombatObject(env->getLastCombatId());
+			env->resetCallback();
+		}
 		m_interface->releaseEnv();
 	}
 
-	return combat != NULL;
+	if (!combat)
+	{
+		std::clog << "[Error - CombatSpell::loadScriptCombat] Failed to load combat object." << std::endl;
+	}
+	return combat != nullptr;
 }
 
 bool CombatSpell::castSpell(Creature* creature)
 {
-	if(!BaseSpell::castSpell(creature))
+	if (!creature)
+	{
 		return false;
+	}
 
-	if(isScripted())
+	if (!BaseSpell::castSpell(creature))
+	{
+		return false;
+	}
+
+	const Position pos = needDirection ? Spells::getCasterPosition(creature, creature->getDirection()) : creature->getPosition();
+
+	if (isScripted())
 	{
 		LuaVariant var;
 		var.type = VARIANT_POSITION;
-		if(needDirection)
-			var.pos = Spells::getCasterPosition(creature, creature->getDirection());
-		else
-			var.pos = creature->getPosition();
-
+		var.pos = pos;
 		return executeCastSpell(creature, var);
 	}
 
-	Position pos;
-	if(needDirection)
-		pos = Spells::getCasterPosition(creature, creature->getDirection());
-	else
-		pos = creature->getPosition();
+	if (!combat)
+	{
+		std::clog << "[Error - CombatSpell::castSpell] Combat object is null." << std::endl;
+		return false;
+	}
 
 	combat->doCombat(creature, pos);
 	return true;
@@ -412,21 +608,72 @@ bool CombatSpell::castSpell(Creature* creature)
 
 bool CombatSpell::castSpell(Creature* creature, Creature* target)
 {
-	if(!BaseSpell::castSpell(creature, target))
+	if (!creature || !target)
+	{
 		return false;
+	}
+	const int32_t hitChance = monsterHitChance;
+	const ShootEffect_t shootEffect = monsterShootEffect;
+	Monster* monster = hitChance >= 0 ? creature->getMonster() : nullptr;
+	const bool targetedShot = monster && creature != target;
+	MonsterType* monsterType = monster ? monster->getMonsterType() : nullptr;
+	Spells* registry = g_spells;
+	const uint64_t monsterRevision = monsterType ? monsterType->spellRevision : 0;
+	const uint64_t registryRevision = registry ? registry->getRevision() : 0;
+	const uint32_t casterId = creature->getID(), targetId = target->getID();
+	const Position casterPosition = creature->getPosition(), targetPosition = target->getPosition();
+	auto validShot = [&]()
+	{
+		return monster && g_game.getCreatureByID(casterId) == creature && g_game.getCreatureByID(targetId) == target &&
+			!creature->isRemoved() && creature->getHealth() > 0 && !target->isRemoved() && target->getHealth() > 0 &&
+			(!targetedShot || monster->getAttackedCreature() == target) && monster->getMonsterType() == monsterType && monsterType &&
+			monsterType->spellRevision == monsterRevision && g_spells == registry && registry &&
+			registry->getRevision() == registryRevision && creature->getPosition() == casterPosition &&
+			target->getPosition() == targetPosition && (!targetedShot || g_game.isSightClear(casterPosition, targetPosition, true, creature));
+	};
 
-	if(isScripted())
+	if (!BaseSpell::castSpell(creature, target))
+	{
+		return false;
+	}
+	if (monster)
+	{
+		if (!validShot())
+			return false;
+		if (targetedShot && random_range(1, 100) > hitChance)
+		{
+			const bool allowed = Combat::canDoCombat(creature, target, true) == RET_NOERROR;
+			if (!allowed || !validShot())
+				return false;
+			Combat::addDistanceEffect(creature, casterPosition, targetPosition, shootEffect);
+			if (!creature->isGhost() || g_config.getBool(ConfigManager::GHOST_SPELL_EFFECTS))
+				g_game.addMagicEffect(targetPosition, MAGIC_EFFECT_POFF);
+			return true;
+		}
+	}
+
+	if (!combat)
+	{
+		std::clog << "[Error - CombatSpell::castSpell] Combat object is null." << std::endl;
+		return false;
+	}
+
+	if (isScripted())
 	{
 		LuaVariant var;
-		if(combat->hasArea())
+
+		if (combat->hasArea())
 		{
 			var.type = VARIANT_POSITION;
-			if(needTarget)
+
+			if (needTarget)
+			{
 				var.pos = target->getPosition();
-			else if(needDirection)
-				var.pos = Spells::getCasterPosition(creature, creature->getDirection());
+			}
 			else
-				var.pos = creature->getPosition();
+			{
+				var.pos = needDirection ? Spells::getCasterPosition(creature, creature->getDirection()) : creature->getPosition();
+			}
 		}
 		else
 		{
@@ -437,117 +684,116 @@ bool CombatSpell::castSpell(Creature* creature, Creature* target)
 		return executeCastSpell(creature, var);
 	}
 
-	if(combat->hasArea())
+	if (combat->hasArea())
 	{
-		if(!needTarget)
+		if (!needTarget)
+		{
 			return castSpell(creature);
+		}
 
 		combat->doCombat(creature, target->getPosition());
 	}
 	else
+	{
 		combat->doCombat(creature, target);
+	}
 
 	return true;
 }
 
 bool CombatSpell::executeCastSpell(Creature* creature, const LuaVariant& var)
 {
-	//onCastSpell(cid, var)
-	if(m_interface->reserveEnv())
+	if (!creature)
 	{
-		ScriptEnviroment* env = m_interface->getEnv();
-		if(m_scripted == EVENT_SCRIPT_BUFFER)
-		{
-			env->setRealPos(creature->getPosition());
-			std::ostringstream scriptstream;
-
-			scriptstream << "local cid = " << env->addThing(creature) << std::endl;
-			env->streamVariant(scriptstream, "var", var);
-
-			scriptstream << *m_scriptData;
-			bool result = true;
-			if(m_interface->loadBuffer(scriptstream.str()))
-			{
-				lua_State* L = m_interface->getState();
-				result = m_interface->getGlobalBool(L, "_result", true);
-			}
-
-			m_interface->releaseEnv();
-			return result;
-		}
-		else
-		{
-			#ifdef __DEBUG_LUASCRIPTS__
-			char desc[60];
-			sprintf(desc, "onCastSpell - %s", creature->getName().c_str());
-			env->setEvent(desc);
-			#endif
-
-			env->setScriptId(m_scriptId, m_interface);
-			env->setRealPos(creature->getPosition());
-			lua_State* L = m_interface->getState();
-
-			m_interface->pushFunction(m_scriptId);
-			lua_pushnumber(L, env->addThing(creature));
-			m_interface->pushVariant(L, var);
-
-			bool result = m_interface->callFunction(2);
-			m_interface->releaseEnv();
-			return result;
-		}
+		return false;
 	}
-	else
+
+	if (!m_interface->reserveEnv())
 	{
 		std::clog << "[Error - CombatSpell::executeCastSpell] Call stack overflow." << std::endl;
 		return false;
 	}
+
+	ScriptEnviroment* env = m_interface->getEnv();
+	if (!env)
+	{
+		std::clog << "[Error - CombatSpell::executeCastSpell] Script environment is null." << std::endl;
+		m_interface->releaseEnv();
+		return false;
+	}
+
+	if (m_scripted == EVENT_SCRIPT_BUFFER)
+	{
+		env->setRealPos(creature->getPosition());
+
+		std::ostringstream scriptstream;
+		scriptstream << "local cid = " << env->addThing(creature) << '\n';
+		env->streamVariant(scriptstream, "var", var);
+
+		scriptstream << *m_scriptData;
+
+		bool result = true;
+		if (m_interface->loadBuffer(scriptstream.str()))
+		{
+			lua_State* L = m_interface->getState();
+			result = m_interface->getGlobalBool(L, "_result", true);
+		}
+
+		m_interface->releaseEnv();
+		return result;
+	}
+
+	env->setScriptId(m_scriptId, m_interface);
+	env->setRealPos(creature->getPosition());
+
+	lua_State* L = m_interface->getState();
+	m_interface->pushFunction(m_scriptId);
+	lua_pushinteger(L, env->addThing(creature));
+	m_interface->pushVariant(L, var);
+
+	const bool result = m_interface->callFunction(2);
+	m_interface->releaseEnv();
+	return result;
 }
 
 Spell::Spell()
+	: spellId(0), level(0), magLevel(0), premium(false), learnable(false), enabled(true), scriptedMana(false), mana(0), manaPercent(0), soul(0), range(-1),
+		exhaustion(1000), needTarget(false), needWeapon(false), blockingSolid(false), blockingCreature(false), selfTarget(false),
+		isAggressive(true), groupExhaustions(), name()
 {
-	spellId = 0;
-	level = 0;
-	magLevel = 0;
-	mana = 0;
-	exhaustedGroup = "none";
-	manaPercent = 0;
-	soul = 0;
-	range = -1;
-	exhaustion = 1000;
-	needTarget = false;
-	needWeapon = false;
-	selfTarget = false;
-	blockingSolid = false;
-	blockingCreature = false;
-	enabled = true;
-	premium = false;
-	isAggressive = true;
-	learnable = false;
-
-	for(int32_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
+	for (int32_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
+	{
 		skills[i] = 10;
+	}
 }
 
-bool Spell::configureSpell(xmlNodePtr p)
+bool Spell::configureSpell(pugi::xml_node p)
 {
-	int32_t intValue;
+	if (!p)
+	{
+		std::clog << "[Error - Spell::configureSpell] Null XML node." << std::endl;
+		return false;
+	}
+
+	int32_t intValue = 0;
 	std::string strValue;
-	if(readXMLString(p, "name", strValue))
+
+	if (readXMLString(p, "name", strValue))
 	{
 		name = strValue;
-		const char* reservedList[] =
-		{
-			"melee", "physical", "poison", "earth", "fire", "ice", "freeze", "energy", "drown", "death", "curse", "holy",
-			"lifedrain", "manadrain", "healing", "speed", "outfit", "invisible", "drunk", "firefield", "poisonfield",
-			"energyfield", "firecondition", "poisoncondition", "energycondition", "drowncondition", "freezecondition",
-			"cursecondition"
-		};
 
-		for(uint32_t i = 0; i < sizeof(reservedList) / sizeof(const char*); ++i)
+		static const char* reservedList[] = {
+			"melee",           "physical",       "poison",          "earth",         "fire",          "ice",
+			"freeze",          "energy",         "drown",           "death",         "curse",         "holy",
+			"lifedrain",       "manadrain",      "healing",         "speed",         "outfit",        "invisible",
+			"drunk",           "firefield",      "poisonfield",     "energyfield",   "firecondition", "poisoncondition",
+			"energycondition", "drowncondition", "freezecondition", "cursecondition"};
+
+		for (const char* reserved : reservedList)
 		{
-			if(boost::algorithm::iequals(reservedList[i], name))
+			if (iequals(reserved, name))
 			{
-				std::clog << "[Error - Spell::configureSpell] Spell is using a reserved name: " << reservedList[i] << std::endl;
+				std::clog << "[Error - Spell::configureSpell] Spell is using a reserved name: " << reserved << std::endl;
 				return false;
 			}
 		}
@@ -558,99 +804,140 @@ bool Spell::configureSpell(xmlNodePtr p)
 		return false;
 	}
 
-	if(readXMLInteger(p, "lvl", intValue) || readXMLInteger(p, "level", intValue))
-		level = intValue;
-
-	if(readXMLInteger(p, "maglv", intValue) || readXMLInteger(p, "magiclevel", intValue))
-		magLevel = intValue;
-
-	if(readXMLString(p, "skill", strValue) || readXMLString(p, "skills", strValue) || readXMLInteger(p, "skillpoints", intValue))
+	if (readXMLInteger(p, "lvl", intValue) || readXMLInteger(p, "level", intValue))
 	{
-		std::vector<std::string> strVector = explodeString(strValue, ";"), tmpVector;
-		for(std::vector<std::string>::iterator it = strVector.begin(); it != strVector.end(); ++it)
+		level = intValue;
+	}
+
+	if (readXMLInteger(p, "maglv", intValue) || readXMLInteger(p, "magiclevel", intValue))
+	{
+		magLevel = intValue;
+	}
+
+	if (readXMLString(p, "skill", strValue) || readXMLString(p, "skills", strValue) || readXMLInteger(p, "skillpoints", intValue))
+	{
+		auto strVector = explodeString(strValue, ";");
+		for (auto& entry : strVector)
 		{
-			tmpVector = explodeString(*it, ",");
-			if(tmpVector.size() > 1)
+			auto tmpVector = explodeString(entry, ",");
+			if (tmpVector.size() > 1)
 			{
-				intValue = atoi(tmpVector[0].c_str());
-				if(!intValue)
-					skills[getSkillId(tmpVector[0])] = atoi(tmpVector[1].c_str());
-				else
-					skills[intValue] = atoi(tmpVector[1].c_str());
+				int32_t skillId = std::atoi(tmpVector[0].c_str());
+				int32_t skillValue = std::atoi(tmpVector[1].c_str());
+
+				if (skillId == 0)
+				{
+					const skills_t resolvedId = getSkillId(tmpVector[0]);
+					if (resolvedId >= SKILL_FIRST && resolvedId <= SKILL_LAST)
+					{
+						skills[resolvedId] = skillValue;
+					}
+				}
+				else if (skillId >= SKILL_FIRST && skillId <= SKILL_LAST)
+				{
+					skills[skillId] = skillValue;
+				}
 			}
 		}
 	}
 
-	if(readXMLInteger(p, "mana", intValue))
+	if (readXMLInteger(p, "mana", intValue))
+	{
 		mana = intValue;
-
-	if(readXMLInteger(p, "manapercent", intValue))
+	}
+	if (readXMLInteger(p, "manapercent", intValue))
+	{
 		manaPercent = intValue;
-
-	if(readXMLInteger(p, "soul", intValue))
+	}
+	if (readXMLString(p, "scriptedmana", strValue))
+	{
+		scriptedMana = booleanString(strValue);
+		if (scriptedMana && (!isInstant() || manaPercent != 0 || std::strcmp(p.attribute("event").as_string(), "script") != 0))
+		{
+			std::clog << "[Error - Spell::configureSpell] Scripted mana requires a scripted instant spell without manapercent: " << name << std::endl;
+			return false;
+		}
+	}
+	if (readXMLInteger(p, "soul", intValue))
+	{
 		soul = intValue;
-
-	if(readXMLInteger(p, "exhaustion", intValue))
+	}
+	if (readXMLInteger(p, "exhaustion", intValue))
+	{
 		exhaustion = intValue;
+	}
 
-	if(readXMLString(p, "enabled", strValue))
+	if (readXMLString(p, "enabled", strValue))
+	{
 		enabled = booleanString(strValue);
-
-	if(readXMLString(p, "prem", strValue) || readXMLString(p, "premium", strValue))
+	}
+	if (readXMLString(p, "prem", strValue) || readXMLString(p, "premium", strValue))
+	{
 		premium = booleanString(strValue);
-
-	if(readXMLString(p, "needtarget", strValue))
+	}
+	if (readXMLString(p, "needtarget", strValue))
+	{
 		needTarget = booleanString(strValue);
-
-	if(readXMLString(p, "needweapon", strValue))
+	}
+	if (readXMLString(p, "needweapon", strValue))
+	{
 		needWeapon = booleanString(strValue);
-
-	if(readXMLString(p, "selftarget", strValue))
+	}
+	if (readXMLString(p, "selftarget", strValue))
+	{
 		selfTarget = booleanString(strValue);
-
-	if(readXMLString(p, "needlearn", strValue))
+	}
+	if (readXMLString(p, "needlearn", strValue))
+	{
 		learnable = booleanString(strValue);
+	}
 
-	if(readXMLInteger(p, "range", intValue))
+	if (readXMLInteger(p, "range", intValue))
+	{
 		range = intValue;
+	}
 
-	if(readXMLString(p, "blocktype", strValue))
+	if (readXMLString(p, "blocktype", strValue))
 	{
-		std::string tmpStrValue = asLowerCaseString(strValue);
-		if(tmpStrValue == "all")
-			blockingCreature = blockingSolid = true;
-		else if(tmpStrValue == "solid")
-			blockingSolid = true;
-		else if(tmpStrValue == "creature")
+		const std::string tmp = asLowerCaseString(strValue);
+
+		if (tmp == "all")
+		{
 			blockingCreature = true;
+			blockingSolid = true;
+		}
+		else if (tmp == "solid")
+		{
+			blockingSolid = true;
+		}
+		else if (tmp == "creature")
+		{
+			blockingCreature = true;
+		}
 		else
+		{
 			std::clog << "[Warning - Spell::configureSpell] Blocktype \"" << strValue << "\" does not exist." << std::endl;
+		}
 	}
-	else if(readXMLString(p, "blocking", strValue))
-		blockingCreature = blockingSolid = booleanString(strValue);
+	else if (readXMLString(p, "blocking", strValue))
+	{
+		const bool value = booleanString(strValue);
+		blockingCreature = value;
+		blockingSolid = value;
+	}
 
-	if(readXMLString(p, "aggressive", strValue))
+	if (readXMLString(p, "aggressive", strValue))
+	{
 		isAggressive = booleanString(strValue);
-
-	if (readXMLString(p, "exhaustedGroup", strValue))
-	{
-		auto it = spellGroupMap.find(strValue);
-		if (it != spellGroupMap.end())
-			exhaustedGroup = strValue;
-		else
-			std::clog << "[Warning - Spell::configureSpell] exhaustedGroup \"" << strValue << "\" does not exist." << std::endl;
-	}
-	else
-	{
-		if(!g_config.getBool(ConfigManager::NO_ATTACKHEALING_SIMULTANEUS))
-			exhaustedGroup = isAggressive ? "attack" : "heal";
 	}
 
 	std::string error;
-	for(xmlNodePtr vocationNode = p->children; vocationNode; vocationNode = vocationNode->next)
+	for (pugi::xml_node vocationNode = p.first_child(); vocationNode; vocationNode = vocationNode.next_sibling())
 	{
-		if(!parseVocationNode(vocationNode, vocSpellMap, vocStringVec, error))
+		if (!parseVocationNode(vocationNode, vocSpellMap, vocStringVec, error))
+		{
 			std::clog << "[Warning - Spell::configureSpell] Spell: " << name << ", " << error << std::endl;
+		}
 	}
 
 	return true;
@@ -658,155 +945,146 @@ bool Spell::configureSpell(xmlNodePtr p)
 
 bool Spell::checkSpell(Player* player) const
 {
-	if(player->hasFlag(PlayerFlag_CannotUseSpells))
+	if (!player)
+	{
+		return false;
+	}
+
+	if (player->hasFlag(PlayerFlag_CannotUseSpells))
 		return false;
 
-	if(player->hasFlag(PlayerFlag_IgnoreSpellCheck))
+	if (player->hasFlag(PlayerFlag_IgnoreSpellCheck))
 		return true;
 
-	if(!isEnabled())
+	if (!isEnabled())
 		return false;
 
-	if(isAggressive)
+	// Aggressive spell restrictions
+	bool exhausted = false;
+	if (isAggressive)
 	{
-		if(!player->hasFlag(PlayerFlag_IgnoreProtectionZone) && player->getZone() == ZONE_PROTECTION)
+		if (!player->hasFlag(PlayerFlag_IgnoreProtectionZone) && player->getZone() == ZONE_PROTECTION)
 		{
 			player->sendCancelMessage(RET_ACTIONNOTPERMITTEDINPROTECTIONZONE);
 			return false;
 		}
 
-		if(player->checkLoginDelay())
+		if (player->checkLoginDelay())
 		{
 			player->sendCancelMessage(RET_YOUMAYNOTATTACKIMMEDIATELYAFTERLOGGINGIN);
-			if(!player->isGhost())
-				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
-			return false;
-		}
-	}
-
-	if(!player->hasFlag(PlayerFlag_HasNoExhaustion))
-	{
-		if(player->hasCondition(CONDITION_EXHAUST, EXHAUST_SPELLGROUP_NONE) && exhaustedGroup == "none")
-		{
-			player->sendCancelMessage(RET_YOUAREEXHAUSTED);
-			if(isInstant() && !player->isGhost())
-				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
-			return false;
-		}
-
-		Exhaust_t exhaustedGroupType = spellGroupMap[exhaustedGroup];
-		if (g_config.getBool(ConfigManager::NO_ATTACKHEALING_SIMULTANEUS))
-		{
-			if ((player->hasCondition(CONDITION_EXHAUST, EXHAUST_SPELLGROUP_ATTACK) &&
-				 (exhaustedGroupType == EXHAUST_SPELLGROUP_HEALING || exhaustedGroupType == EXHAUST_SPELLGROUP_HEALING)) ||
-				(player->hasCondition(CONDITION_EXHAUST, EXHAUST_SPELLGROUP_HEALING) &&
-				 (exhaustedGroupType == EXHAUST_SPELLGROUP_ATTACK || exhaustedGroupType == EXHAUST_SPELLGROUP_ATTACK)))
+			if (!player->isGhost())
 			{
-				player->sendCancelMessage(RET_YOUAREEXHAUSTED);
-				if (isInstant() && !player->isGhost())
-					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
 				return false;
 			}
 		}
 
-		if (player->hasCondition(CONDITION_EXHAUST, exhaustedGroupType))
+		if (player->hasCondition(CONDITION_EXHAUST, EXHAUST_COMBAT))
 		{
-			player->sendCancelMessage(RET_YOUAREEXHAUSTED);
-			if (isInstant() && !player->isGhost())
-				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
+			exhausted = true;
+		}
+	}
+	else
+	{
+		if (player->hasCondition(CONDITION_EXHAUST, EXHAUST_HEALING))
+			exhausted = true;
+	}
 
+	// Exhaustion checks
+	if (exhausted && !player->hasFlag(PlayerFlag_HasNoExhaustion))
+	{
+		player->sendCancelMessage(RET_YOUAREEXHAUSTED);
+		if (isInstant() && !player->isGhost())
+		{
+			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
 			return false;
 		}
 	}
 
-	if(isPremium() && !player->isPremium())
+	// Premium check
+	if (isPremium() && !player->isPremium())
 	{
 		player->sendCancelMessage(RET_YOUNEEDPREMIUMACCOUNT);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
-	if(g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS))
+	// Level / Magic level requirements
+	if (g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS))
 	{
-		if((int32_t)player->getLevel() < level)
+		if (player->getLevel() < static_cast<uint32_t>(level))
 		{
 			player->sendCancelMessage(RET_NOTENOUGHLEVEL);
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 
-		if((int32_t)player->getMagicLevel() < magLevel)
+		if (player->getMagicLevel() < static_cast<uint32_t>(magLevel))
 		{
 			player->sendCancelMessage(RET_NOTENOUGHMAGICLEVEL);
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 	}
 
-	// Check for future !!
-	for(int16_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
+	// Skill requirements
+	for (int16_t i = SKILL_FIRST; i <= SKILL_LAST; ++i)
 	{
-		if((int32_t)player->getSkill((skills_t)i, SKILL_LEVEL) < skills[i])
+		if (player->getSkill(static_cast<skills_t>(i), SKILL_LEVEL) < skills[i])
 		{
 			player->sendCancelMessage(RET_NOTENOUGHSKILL);
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 	}
 
-	if(player->getMana() < getManaCost(player) && !player->hasFlag(PlayerFlag_HasInfiniteMana))
+	// Mana requirement
+	if (!scriptedMana && !player->hasFlag(PlayerFlag_HasInfiniteMana) && player->getMana() < getManaCost(player))
 	{
 		player->sendCancelMessage(RET_NOTENOUGHMANA);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
-	if(player->getSoul() < soul && !player->hasFlag(PlayerFlag_HasInfiniteSoul))
+	// Soul requirement
+	if (!player->hasFlag(PlayerFlag_HasInfiniteSoul) && player->getSoul() < soul)
 	{
 		player->sendCancelMessage(RET_NOTENOUGHSOUL);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
-	if(isInstant() && isLearnable() && !player->hasLearnedInstantSpell(getName()))
+	// Learnable instant spell check
+	if (isInstant() && isLearnable() && !player->hasLearnedInstantSpell(getName()))
 	{
 		player->sendCancelMessage(RET_YOUNEEDTOLEARNTHISSPELL);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
-	if(!vocSpellMap.empty())
+	// Vocation restriction
+	if (!vocSpellMap.empty())
 	{
-		if(vocSpellMap.find(player->getVocationId()) == vocSpellMap.end())
+		if (vocSpellMap.find(player->getVocationId()) == vocSpellMap.end())
 		{
 			player->sendCancelMessage(RET_YOURVOCATIONCANNOTUSETHISSPELL);
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 	}
 
-	if(needWeapon)
+	// Weapon requirement
+	if (needWeapon)
 	{
-		switch(player->getWeaponType())
+		switch (player->getWeaponType())
 		{
 			case WEAPON_SWORD:
 			case WEAPON_CLUB:
@@ -815,13 +1093,10 @@ bool Spell::checkSpell(Player* player) const
 				break;
 
 			default:
-			{
 				player->sendCancelMessage(RET_YOUNEEDAWEAPONTOUSETHISSPELL);
-				if(!player->isGhost())
+				if (!player->isGhost())
 					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 				return false;
-			}
 		}
 	}
 
@@ -830,69 +1105,79 @@ bool Spell::checkSpell(Player* player) const
 
 bool Spell::checkInstantSpell(Player* player, Creature* creature)
 {
-	if(!checkSpell(player))
+	if (!player || !creature)
 		return false;
 
-	const Position& toPos = creature->getPosition();
-	const Position& playerPos = player->getPosition();
-	if(playerPos.z > toPos.z)
+	if (player->isRemoved() || creature->isRemoved())
+		return false;
+
+	if (!checkSpell(player))
+		return false;
+
+	const Position toPos = creature->getPosition();
+	const Position playerPos = player->getPosition();
+
+	// Floor difference checks
+	if (playerPos.z > toPos.z)
 	{
 		player->sendCancelMessage(RET_FIRSTGOUPSTAIRS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(playerPos.z < toPos.z)
+	if (playerPos.z < toPos.z)
 	{
 		player->sendCancelMessage(RET_FIRSTGODOWNSTAIRS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Tile* tile = g_game.getTile(toPos);
-	if(!tile)
+	if (!tile)
 	{
 		tile = new StaticTile(toPos.x, toPos.y, toPos.z);
+		if (!tile)
+		{
+			player->sendCancelMessage(RET_NOTPOSSIBLE);
+			return false;
+		}
 		g_game.setTile(tile);
 	}
 
-	ReturnValue ret;
-	if((ret = Combat::canDoCombat(player, tile, isAggressive, false)) != RET_NOERROR)
+	const ReturnValue ret = Combat::canDoCombat(player, tile, isAggressive, false);
+	if (ret != RET_NOERROR)
 	{
 		player->sendCancelMessage(ret);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(blockingCreature && creature)
+	// Blocking checks
+	if (blockingCreature)
 	{
 		player->sendCancelMessage(RET_NOTENOUGHROOM);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(blockingSolid && tile->hasProperty(BLOCKSOLID))
+	if (blockingSolid && tile->hasBlockingPropertyForCreature(BLOCKSOLID, player))
 	{
 		player->sendCancelMessage(RET_NOTENOUGHROOM);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!needTarget)
+	// Area spells without target
+	if (!needTarget)
 	{
-		if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
+		if (g_config.getBool(ConfigManager::USE_BLACK_SKULL))
 		{
-			if(!isAggressive || player->getSkull() != SKULL_BLACK)
+			if (!isAggressive || player->getSkull() != SKULL_BLACK)
 				return true;
 		}
 		else
@@ -901,43 +1186,61 @@ bool Spell::checkInstantSpell(Player* player, Creature* creature)
 		}
 
 		player->sendCancelMessage(RET_YOUMAYNOTCASTAREAONBLACKSKULL);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!creature)
+	// Target required but missing
+	if (!creature || creature->isRemoved())
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Player* targetPlayer = creature->getPlayer();
-	if(!isAggressive || !targetPlayer || Combat::isInPvpZone(player, targetPlayer)
-		|| player->getSkullType(targetPlayer) != SKULL_NONE)
-		return true;
-
-	if(player->getSecureMode() == SECUREMODE_ON)
+	if (targetPlayer && isAggressive && Combat::isProtected(player, targetPlayer))
 	{
-		player->sendCancelMessage(RET_TURNSECUREMODETOATTACKUNMARKEDPLAYERS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		player->sendCancelMessage(RET_YOUMAYNOTATTACKTHISPLAYER);
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
+	if (targetPlayer && !isAggressive && player->isProtected() != targetPlayer->isProtected() &&
+		(!player->isProtected() || targetPlayer->isPzLocked()))
 	{
-		if(player->getSkull() == SKULL_BLACK)
+		player->sendCancelMessage(RET_YOUMAYNOTATTACKTHISPLAYER);
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
+		return false;
+	}
+
+	// Non-aggressive or allowed PvP
+	if (!isAggressive || !targetPlayer || Combat::isInPvpZone(player, targetPlayer) || player->getSkullType(targetPlayer) != SKULL_NONE)
+	{
+		return true;
+	}
+
+	// Secure mode
+	if (player->getSecureMode() == SECUREMODE_ON)
+	{
+		player->sendCancelMessage(RET_TURNSECUREMODETOATTACKUNMARKEDPLAYERS);
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
+		return false;
+	}
+
+	// Black skull restriction
+	if (g_config.getBool(ConfigManager::USE_BLACK_SKULL))
+	{
+		if (player->getSkull() == SKULL_BLACK)
 		{
 			player->sendCancelMessage(RET_YOUMAYNOTATTACKTHISPLAYER);
-			if(!player->isGhost())
-				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+			if (!player->isGhost())
+				player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 			return false;
 		}
 	}
@@ -947,74 +1250,81 @@ bool Spell::checkInstantSpell(Player* player, Creature* creature)
 
 bool Spell::checkInstantSpell(Player* player, const Position& toPos)
 {
-	if(!checkSpell(player))
+	if (!player)
 		return false;
 
-	if(toPos.x == 0xFFFF)
+	if (player->isRemoved())
+		return false;
+
+	if (!checkSpell(player))
+		return false;
+
+	if (toPos.x == 0xFFFF)
 		return true;
 
-	const Position& playerPos = player->getPosition();
-	if(playerPos.z > toPos.z)
+	const Position playerPos = player->getPosition();
+
+	// Floor difference checks
+	if (playerPos.z > toPos.z)
 	{
 		player->sendCancelMessage(RET_FIRSTGOUPSTAIRS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(playerPos.z < toPos.z)
+	if (playerPos.z < toPos.z)
 	{
 		player->sendCancelMessage(RET_FIRSTGODOWNSTAIRS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Tile* tile = g_game.getTile(toPos);
-	if(!tile)
+	if (!tile)
 	{
 		tile = new StaticTile(toPos.x, toPos.y, toPos.z);
+		if (!tile)
+		{
+			player->sendCancelMessage(RET_NOTPOSSIBLE);
+			return false;
+		}
 		g_game.setTile(tile);
 	}
 
-	ReturnValue ret;
-	if((ret = Combat::canDoCombat(player, tile, isAggressive, false)) != RET_NOERROR)
+	const ReturnValue ret = Combat::canDoCombat(player, tile, isAggressive, false);
+	if (ret != RET_NOERROR)
 	{
 		player->sendCancelMessage(ret);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(blockingCreature && tile->getTopVisibleCreature(player))
+	if (blockingCreature && tile->getTopVisibleCreature(player))
 	{
 		player->sendCancelMessage(RET_NOTENOUGHROOM);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(blockingSolid && tile->hasProperty(BLOCKSOLID))
+	if (blockingSolid && tile->hasBlockingPropertyForCreature(BLOCKSOLID, player))
 	{
 		player->sendCancelMessage(RET_NOTENOUGHROOM);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
+	if (g_config.getBool(ConfigManager::USE_BLACK_SKULL))
 	{
-		if(player->getSkull() == SKULL_BLACK && isAggressive && range == -1) // CHECKME: -1 is (usually?) an area spell
+		if (player->getSkull() == SKULL_BLACK && isAggressive && range == -1)
 		{
 			player->sendCancelMessage(RET_YOUMAYNOTCASTAREAONBLACKSKULL);
-			if(!player->isGhost())
-				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+			if (!player->isGhost())
+				player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 			return false;
 		}
 	}
@@ -1022,95 +1332,96 @@ bool Spell::checkInstantSpell(Player* player, const Position& toPos)
 	return true;
 }
 
-bool Spell::checkRuneSpell(Player* player, const Position& toPos)
+bool Spell::checkRuneSpell(Player* player, const Position& toPos, bool allowWallStack)
 {
-	if(!checkSpell(player))
+	if (!player)
 		return false;
 
-	if(toPos.x == 0xFFFF)
+	if (player->isRemoved())
+		return false;
+
+	if (!checkSpell(player))
+		return false;
+
+	if (toPos.x == 0xFFFF)
 		return true;
 
-	const Position& playerPos = player->getPosition();
-	if(playerPos.z > toPos.z)
+	const Position playerPos = player->getPosition();
+
+	if (playerPos.z > toPos.z)
 	{
 		player->sendCancelMessage(RET_FIRSTGOUPSTAIRS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(playerPos.z < toPos.z)
+	if (playerPos.z < toPos.z)
 	{
 		player->sendCancelMessage(RET_FIRSTGODOWNSTAIRS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Tile* tile = g_game.getTile(toPos);
-	if(!tile)
+	if (!tile)
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(range != -1 && !g_game.canThrowObjectTo(playerPos, toPos, true, range, range))
+	const bool stackWall = allowWallStack && tile->canStackPlayerWall(player);
+	if (range != -1 && !g_game.canThrowObjectTo(playerPos, toPos, true, range, range, player))
 	{
 		player->sendCancelMessage(RET_DESTINATIONOUTOFREACH);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	ReturnValue ret;
-	if((ret = Combat::canDoCombat(player, tile, isAggressive, false)) != RET_NOERROR)
+	const ReturnValue ret = Combat::canDoCombat(player, tile, isAggressive, false, stackWall);
+	if (ret != RET_NOERROR)
 	{
 		player->sendCancelMessage(ret);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Creature* targetCreature = tile->getTopVisibleCreature(player);
-	
-	if (needTarget && targetCreature == player && isAggressive) {
+
+	if (needTarget && targetCreature == player && isAggressive)
+	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
-	
-	if(blockingCreature && targetCreature && isAggressive)
+
+	if (blockingCreature && targetCreature && isAggressive)
 	{
 		player->sendCancelMessage(RET_NOTENOUGHROOM);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(blockingSolid && tile->hasProperty(BLOCKSOLID))
+	if (blockingSolid && tile->hasBlockingPropertyForCreature(BLOCKSOLID, player) && !stackWall)
 	{
 		player->sendCancelMessage(RET_NOTENOUGHROOM);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!needTarget)
+	if (!needTarget)
 	{
-		if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
+		if (g_config.getBool(ConfigManager::USE_BLACK_SKULL))
 		{
-			if(!isAggressive || player->getSkull() != SKULL_BLACK)
+			if (!isAggressive || player->getSkull() != SKULL_BLACK)
 				return true;
 		}
 		else
@@ -1119,89 +1430,95 @@ bool Spell::checkRuneSpell(Player* player, const Position& toPos)
 		}
 
 		player->sendCancelMessage(RET_YOUMAYNOTCASTAREAONBLACKSKULL);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!targetCreature)
+	if (!targetCreature || targetCreature->isRemoved())
 	{
 		player->sendCancelMessage(RET_CANONLYUSETHISRUNEONCREATURES);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Player* targetPlayer = targetCreature->getPlayer();
-	if(!isAggressive || !targetPlayer || Combat::isInPvpZone(player, targetPlayer)
-		|| player->getSkullType(targetPlayer) != SKULL_NONE)
-		return true;
 
-	if(player->getSecureMode() == SECUREMODE_ON)
+	if (!isAggressive || !targetPlayer || Combat::isInPvpZone(player, targetPlayer) || player->getSkullType(targetPlayer) != SKULL_NONE)
+	{
+		return true;
+	}
+
+	if (player->getSecureMode() == SECUREMODE_ON)
 	{
 		player->sendCancelMessage(RET_TURNSECUREMODETOATTACKUNMARKEDPLAYERS);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
+	if (g_config.getBool(ConfigManager::USE_BLACK_SKULL) && player->getSkull() == SKULL_BLACK)
 	{
-		if(player->getSkull() != SKULL_BLACK)
-			return true;
+		player->sendCancelMessage(RET_YOUMAYNOTATTACKTHISPLAYER);
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
+		return false;
 	}
-
-	player->sendCancelMessage(RET_YOUMAYNOTATTACKTHISPLAYER);
-	if(!player->isGhost())
-		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
-	return false;
+	return true;
 }
 
 void Spell::postSpell(Player* player) const
 {
+	if (!player || player->isRemoved())
+		return;
+
 	if (!player->hasFlag(PlayerFlag_HasNoExhaustion) && exhaustion > 0)
 	{
-		auto it = spellGroupMap.find(exhaustedGroup);
-		if (it != spellGroupMap.end())
-			player->addExhaust(exhaustion, it->second);
+		player->addExhaust(exhaustion, isAggressive ? EXHAUST_COMBAT : EXHAUST_HEALING);
 	}
 
 	if (isAggressive && !player->hasFlag(PlayerFlag_NotGainInFight))
 		player->addInFightTicks(false);
 
-	postSpell(player, static_cast<uint32_t>(getManaCost(player)), static_cast<uint32_t>(getSoulCost()));
+	postSpell(player, scriptedMana ? 0 : static_cast<uint32_t>(getManaCost(player)), static_cast<uint32_t>(getSoulCost()));
 }
 
 void Spell::postSpell(Player* player, uint32_t manaCost, uint32_t soulCost) const
 {
-	if(manaCost > 0)
+	if (!player || player->isRemoved())
+		return;
+
+	if (manaCost > 0)
 	{
-		player->changeMana(-(int32_t)manaCost);
-		if(!player->hasFlag(PlayerFlag_NotGainMana) && (player->getZone() != ZONE_HARDCORE
-			|| g_config.getBool(ConfigManager::PVPZONE_ADDMANASPENT)))
+		player->changeMana(-static_cast<int32_t>(manaCost));
+
+		if (!player->hasFlag(PlayerFlag_NotGainMana) &&
+			(player->getZone() != ZONE_HARDCORE || g_config.getBool(ConfigManager::PVPZONE_ADDMANASPENT)))
+		{
 			player->addManaSpent(manaCost);
+		}
 	}
 
-	if(soulCost > 0)
-		player->changeSoul(-(int32_t)soulCost);
+	if (soulCost > 0)
+		player->changeSoul(-static_cast<int32_t>(soulCost));
 }
 
 int32_t Spell::getManaCost(const Player* player) const
 {
-	if(player && manaPercent)
-		return (int32_t)std::floor((double)(player->getMaxMana() * manaPercent) / 100.);
+	if (player && manaPercent)
+		return static_cast<int32_t>(std::floor(static_cast<double>(player->getMaxMana() * manaPercent) / 100.0));
 
 	return mana;
 }
 
 ReturnValue Spell::CreateIllusion(Creature* creature, const Outfit_t& outfit, int32_t time)
 {
-	ConditionOutfit* outfitCondition = new ConditionOutfit(CONDITIONID_COMBAT, CONDITION_OUTFIT, time, false, 0);
-	if(!outfitCondition)
+	if (!creature || creature->isRemoved())
+		return RET_NOTPOSSIBLE;
+
+	auto* outfitCondition = new ConditionOutfit(CONDITIONID_COMBAT, CONDITION_OUTFIT, time, false, 0);
+	if (!outfitCondition)
 		return RET_NOTPOSSIBLE;
 
 	outfitCondition->addOutfit(outfit);
@@ -1211,25 +1528,33 @@ ReturnValue Spell::CreateIllusion(Creature* creature, const Outfit_t& outfit, in
 
 ReturnValue Spell::CreateIllusion(Creature* creature, const std::string& name, int32_t time)
 {
-	uint32_t mId = g_monsters.getIdByName(name);
-	if(!mId)
+	if (!creature || creature->isRemoved())
+		return RET_NOTPOSSIBLE;
+
+	const uint32_t mId = g_monsters.getIdByName(name);
+	if (!mId)
 		return RET_CREATUREDOESNOTEXIST;
 
 	const MonsterType* mType = g_monsters.getMonsterType(mId);
-	if(!mType)
+	if (!mType)
 		return RET_CREATUREDOESNOTEXIST;
 
-	Player* player = creature->getPlayer();
-	if(player && !player->hasFlag(PlayerFlag_CanIllusionAll) && !mType->isIllusionable)
-		return RET_NOTPOSSIBLE;
+	if (Player* player = creature->getPlayer())
+	{
+		if (!player->hasFlag(PlayerFlag_CanIllusionAll) && !mType->isIllusionable)
+			return RET_NOTPOSSIBLE;
+	}
 
 	return CreateIllusion(creature, mType->outfit, time);
 }
 
 ReturnValue Spell::CreateIllusion(Creature* creature, uint32_t itemId, int32_t time)
 {
+	if (!creature || creature->isRemoved())
+		return RET_NOTPOSSIBLE;
+
 	const ItemType& it = Item::items[itemId];
-	if(!it.id)
+	if (!it.id)
 		return RET_NOTPOSSIBLE;
 
 	Outfit_t outfit;
@@ -1237,39 +1562,36 @@ ReturnValue Spell::CreateIllusion(Creature* creature, uint32_t itemId, int32_t t
 	return CreateIllusion(creature, outfit, time);
 }
 
-InstantSpell::InstantSpell(LuaInterface* _interface) : TalkAction(_interface)
+InstantSpell::InstantSpell(LuaInterface* _interface)
+	: TalkAction(_interface), needDirection(false), hasParam(false), checkLineOfSight(true), casterTargetOrDirection(false), limitRange(0),
+		function(nullptr)
 {
-	needDirection = false;
-	hasParam = false;
-	checkLineOfSight = true;
-	casterTargetOrDirection = false;
-	limitRange = 0;
-	function = NULL;
 }
 
-bool InstantSpell::configureEvent(xmlNodePtr p)
+bool InstantSpell::configureEvent(pugi::xml_node p)
 {
-	if(!Spell::configureSpell(p))
+	if (!Spell::configureSpell(p))
 		return false;
 
-	if(!TalkAction::configureEvent(p))
+	if (!TalkAction::configureEvent(p))
 		return false;
 
 	std::string strValue;
-	if(readXMLString(p, "param", strValue) || readXMLString(p, "params", strValue))
+
+	if (readXMLString(p, "param", strValue) || readXMLString(p, "params", strValue))
 		hasParam = booleanString(strValue);
 
-	if(readXMLString(p, "direction", strValue))
+	if (readXMLString(p, "direction", strValue))
 		needDirection = booleanString(strValue);
 
-	if(readXMLString(p, "casterTargetOrDirection", strValue))
+	if (readXMLString(p, "casterTargetOrDirection", strValue))
 		casterTargetOrDirection = booleanString(strValue);
 
-	if(readXMLString(p, "blockwalls", strValue))
+	if (readXMLString(p, "blockwalls", strValue))
 		checkLineOfSight = booleanString(strValue);
 
-	int32_t intValue;
-	if(readXMLInteger(p, "limitRange", intValue))
+	int32_t intValue = 0;
+	if (readXMLInteger(p, "limitRange", intValue))
 		limitRange = intValue;
 
 	return true;
@@ -1277,20 +1599,26 @@ bool InstantSpell::configureEvent(xmlNodePtr p)
 
 bool InstantSpell::loadFunction(const std::string& functionName)
 {
+	if (functionName.empty())
+		return false;
+
 	std::string tmpFunctionName = asLowerCaseString(functionName);
-	if(tmpFunctionName == "summonmonster")
+
+	if (tmpFunctionName == "summonmonster")
+	{
 		function = SummonMonster;
-	else if(tmpFunctionName == "searchplayer")
+	}
+	else if (tmpFunctionName == "searchplayer")
 	{
 		isAggressive = false;
 		function = SearchPlayer;
 	}
-	else if(tmpFunctionName == "levitate")
+	else if (tmpFunctionName == "levitate")
 	{
 		isAggressive = false;
 		function = Levitate;
 	}
-	else if(tmpFunctionName == "illusion")
+	else if (tmpFunctionName == "illusion")
 	{
 		isAggressive = false;
 		function = Illusion;
@@ -1307,107 +1635,112 @@ bool InstantSpell::loadFunction(const std::string& functionName)
 
 bool InstantSpell::castInstant(Player* player, const std::string& param)
 {
+	if (!player || player->isRemoved())
+		return false;
+
 	LuaVariant var;
-	if(selfTarget)
+	const Position playerPos = player->getPosition();
+
+	if (selfTarget)
 	{
 		var.type = VARIANT_NUMBER;
 		var.number = player->getID();
-		if(!checkInstantSpell(player, player))
+
+		if (!checkInstantSpell(player, player))
 			return false;
 	}
-	else if(needTarget || casterTargetOrDirection)
+	else if (needTarget || casterTargetOrDirection)
 	{
-		Creature* target = NULL;
-		if(hasParam)
+		Creature* target = nullptr;
+
+		if (hasParam)
 		{
-			Player* targetPlayer = NULL;
+			Player* targetPlayer = nullptr;
 			ReturnValue ret = g_game.getPlayerByNameWildcard(param, targetPlayer);
-
 			target = targetPlayer;
-			if(limitRange && target && !Position::areInRange(Position(limitRange,
-				limitRange, 0), target->getPosition(), player->getPosition()))
-				target = NULL;
 
-			if((!target || target->getHealth() <= 0) && !casterTargetOrDirection)
+			if (limitRange && target && !Position::areInRange(Position(limitRange, limitRange, 0), target->getPosition(), playerPos))
+			{
+				target = nullptr;
+			}
+
+			if ((!target || target->isRemoved() || target->getHealth() <= 0) && !casterTargetOrDirection)
 			{
 				player->sendCancelMessage(ret);
-				if(!player->isGhost())
-					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+				if (!player->isGhost())
+					player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 				return false;
 			}
 		}
 		else
 		{
 			target = player->getAttackedCreature();
-			if(limitRange && target && !Position::areInRange(Position(limitRange,
-				limitRange, 0), target->getPosition(), player->getPosition()))
-				target = NULL;
 
-			if((!target || target->getHealth() <= 0) && !casterTargetOrDirection)
+			if (limitRange && target && !Position::areInRange(Position(limitRange, limitRange, 0), target->getPosition(), playerPos))
+			{
+				target = nullptr;
+			}
+
+			if ((!target || target->isRemoved() || target->getHealth() <= 0) && !casterTargetOrDirection)
 			{
 				player->sendCancelMessage(RET_YOUCANONLYUSEITONCREATURES);
-				if(!player->isGhost())
-					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+				if (!player->isGhost())
+					player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 				return false;
 			}
 		}
 
-		if(target)
+		if (target)
 		{
-			bool canSee = player->canSeeCreature(target);
-			if(!canSee || !canThrowSpell(player, target))
+			if (!player->canSeeCreature(target) || !canThrowSpell(player, target))
 			{
-				player->sendCancelMessage(canSee ? RET_CREATUREISNOTREACHABLE : RET_PLAYERWITHTHISNAMEISNOTONLINE);
-				if(!player->isGhost())
-					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+				player->sendCancelMessage(RET_CREATUREISNOTREACHABLE);
+				if (!player->isGhost())
+					player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 				return false;
 			}
 
 			var.type = VARIANT_NUMBER;
 			var.number = target->getID();
-			if(!checkInstantSpell(player, target))
+
+			if (!checkInstantSpell(player, target))
 				return false;
 		}
 		else
 		{
 			var.type = VARIANT_POSITION;
 			var.pos = Spells::getCasterPosition(player, player->getDirection());
-			if(!checkInstantSpell(player, var.pos))
+
+			if (!checkInstantSpell(player, var.pos))
 				return false;
 		}
 	}
-	else if(hasParam)
+	else if (hasParam)
 	{
 		var.type = VARIANT_STRING;
 		var.text = param;
-		if(!checkSpell(player))
+
+		if (!checkSpell(player))
 			return false;
 	}
 	else
 	{
 		var.type = VARIANT_POSITION;
-		if(needDirection)
-			var.pos = Spells::getCasterPosition(player, player->getDirection());
-		else
-			var.pos = player->getPosition();
+		var.pos = needDirection ? Spells::getCasterPosition(player, player->getDirection()) : playerPos;
 
-		if(!checkInstantSpell(player, var.pos))
+		if (!checkInstantSpell(player, var.pos))
 			return false;
 	}
-	
-	if(!BaseSpell::castSpell(player))
+
+	if (!BaseSpell::castSpell(player))
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!internalCastSpell(player, var))
+	if (!internalCastSpell(player, var))
 		return false;
 
 	Spell::postSpell(player);
@@ -1416,24 +1749,38 @@ bool InstantSpell::castInstant(Player* player, const std::string& param)
 
 bool InstantSpell::canThrowSpell(const Creature* creature, const Creature* target) const
 {
+	if (!creature || !target || creature->isRemoved() || target->isRemoved())
+		return false;
+
 	const Position& fromPos = creature->getPosition();
 	const Position& toPos = target->getPosition();
-	return (!(fromPos.z != toPos.z || (range == -1 && !g_game.canThrowObjectTo(fromPos, toPos, checkLineOfSight))
-		|| (range != -1 && !g_game.canThrowObjectTo(fromPos, toPos, checkLineOfSight, range, range))));
+
+	if (fromPos.z != toPos.z)
+		return false;
+
+	if (range == -1)
+		return g_game.canThrowObjectTo(fromPos, toPos, checkLineOfSight, Map::maxClientViewportX, Map::maxClientViewportY, creature);
+
+	return g_game.canThrowObjectTo(fromPos, toPos, checkLineOfSight, range, range, creature);
 }
 
 bool InstantSpell::castSpell(Creature* creature)
 {
-	if(!BaseSpell::castSpell(creature))
+	if (!creature || creature->isRemoved())
+		return false;
+
+	if (!BaseSpell::castSpell(creature))
 		return false;
 
 	LuaVariant var;
-	if(casterTargetOrDirection)
+
+	if (casterTargetOrDirection)
 	{
 		Creature* target = creature->getAttackedCreature();
-		if(target && target->getHealth() > 0)
+
+		if (target && !target->isRemoved() && target->getHealth() > 0)
 		{
-			if(!creature->canSeeCreature(target) || !canThrowSpell(creature, target))
+			if (!creature->canSeeCreature(target) || !canThrowSpell(creature, target))
 				return false;
 
 			var.type = VARIANT_NUMBER;
@@ -1444,37 +1791,33 @@ bool InstantSpell::castSpell(Creature* creature)
 		return false;
 	}
 
-	if(needDirection)
-	{
-		var.type = VARIANT_POSITION;
-		var.pos = Spells::getCasterPosition(creature, creature->getDirection());
-	}
-	else
-	{
-		var.type = VARIANT_POSITION;
-		var.pos = creature->getPosition();
-	}
+	var.type = VARIANT_POSITION;
+	var.pos = needDirection ? Spells::getCasterPosition(creature, creature->getDirection()) : creature->getPosition();
 
 	return internalCastSpell(creature, var);
 }
 
 bool InstantSpell::castSpell(Creature* creature, Creature* target)
 {
-	if(!BaseSpell::castSpell(creature, target))
+	if (!creature || !target || creature->isRemoved() || target->isRemoved())
 		return false;
 
-	if(!needTarget)
+	if (!BaseSpell::castSpell(creature, target))
+		return false;
+
+	if (!needTarget)
 		return castSpell(creature);
 
 	LuaVariant var;
 	var.type = VARIANT_NUMBER;
 	var.number = target->getID();
+
 	return internalCastSpell(creature, var);
 }
 
 bool InstantSpell::internalCastSpell(Creature* creature, const LuaVariant& var)
 {
-	if(isScripted())
+	if (isScripted())
 		return executeCastSpell(creature, var);
 
 	return function ? function(this, creature, var.text) : false;
@@ -1482,160 +1825,161 @@ bool InstantSpell::internalCastSpell(Creature* creature, const LuaVariant& var)
 
 bool InstantSpell::executeCastSpell(Creature* creature, const LuaVariant& var)
 {
-	//onCastSpell(cid, var)
-	if(m_interface->reserveEnv())
+	if (!creature || creature->isRemoved())
+		return false;
+
+	if (!m_interface || !m_interface->reserveEnv())
 	{
-		ScriptEnviroment* env = m_interface->getEnv();
-		if(m_scripted == EVENT_SCRIPT_BUFFER)
-		{
-			env->setRealPos(creature->getPosition());
-			std::ostringstream scriptstream;
-
-			scriptstream << "local cid = " << env->addThing(creature) << std::endl;
-			env->streamVariant(scriptstream, "var", var);
-
-			scriptstream << *m_scriptData;
-			bool result = true;
-			if(m_interface->loadBuffer(scriptstream.str()))
-			{
-				lua_State* L = m_interface->getState();
-				result = m_interface->getGlobalBool(L, "_result", true);
-			}
-
-			m_interface->releaseEnv();
-			return result;
-		}
-		else
-		{
-			#ifdef __DEBUG_LUASCRIPTS__
-			char desc[60];
-			sprintf(desc, "onCastSpell - %s", creature->getName().c_str());
-			env->setEvent(desc);
-			#endif
-
-			env->setScriptId(m_scriptId, m_interface);
-			env->setRealPos(creature->getPosition());
-			lua_State* L = m_interface->getState();
-
-			m_interface->pushFunction(m_scriptId);
-			lua_pushnumber(L, env->addThing(creature));
-			m_interface->pushVariant(L, var);
-
-			bool result = m_interface->callFunction(2);
-			m_interface->releaseEnv();
-			return result;
-		}
-	}
-	else
-	{
-		std::clog << "[Error - InstantSpell::executeCastSpell] Call stack overflow." << std::endl;
+		std::clog << "[Error - InstantSpell::executeCastSpell] Call stack overflow or null interface." << std::endl;
 		return false;
 	}
+
+	ScriptEnviroment* env = m_interface->getEnv();
+	if (!env)
+	{
+		m_interface->releaseEnv();
+		return false;
+	}
+
+	if (m_scripted == EVENT_SCRIPT_BUFFER)
+	{
+		env->setRealPos(creature->getPosition());
+
+		std::ostringstream scriptstream;
+		scriptstream << "local cid = " << env->addThing(creature) << '\n';
+		env->streamVariant(scriptstream, "var", var);
+
+		scriptstream << *m_scriptData;
+
+		bool result = true;
+
+		if (m_interface->loadBuffer(scriptstream.str()))
+		{
+			lua_State* L = m_interface->getState();
+			result = m_interface->getGlobalBool(L, "_result", true);
+		}
+
+		m_interface->releaseEnv();
+		return result;
+	}
+
+	env->setScriptId(m_scriptId, m_interface);
+	env->setRealPos(creature->getPosition());
+
+	lua_State* L = m_interface->getState();
+	m_interface->pushFunction(m_scriptId);
+
+	lua_pushinteger(L, env->addThing(creature));
+	m_interface->pushVariant(L, var);
+
+	const bool result = m_interface->callFunction(2);
+	m_interface->releaseEnv();
+
+	return result;
 }
 
 bool InstantSpell::SearchPlayer(const InstantSpell*, Creature* creature, const std::string& param)
 {
-	Player* player = creature->getPlayer();
-	if(!player || player->isRemoved())
+	if (!creature || creature->isRemoved())
 		return false;
 
-	Player* targetPlayer = NULL;
+	Player* player = creature->getPlayer();
+	if (!player || player->isRemoved())
+		return false;
+
+	Player* targetPlayer = nullptr;
 	ReturnValue ret = g_game.getPlayerByNameWildcard(param, targetPlayer);
-	if(ret != RET_NOERROR || !targetPlayer || targetPlayer->isRemoved())
+
+	if (ret != RET_NOERROR || !targetPlayer || targetPlayer->isRemoved())
 	{
 		player->sendCancelMessage(ret);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
-	if(targetPlayer->hasCustomFlag(PlayerCustomFlag_NotSearchable) && !player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges))
+	if (targetPlayer->hasCustomFlag(PlayerCustomFlag_NotSearchable) && !player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges))
 	{
 		player->sendCancelMessage(RET_PLAYERWITHTHISNAMEISNOTONLINE);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
 	std::ostringstream ss;
 	ss << targetPlayer->getName() << " " << g_game.getSearchString(player->getPosition(), targetPlayer->getPosition(), true, true) << ".";
-	player->sendTextMessage(MSG_INFO_DESCR, ss.str());
 
+	player->sendTextMessage(MSG_INFO_DESCR, ss.str());
 	player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_BLUE);
+
 	return true;
 }
 
 bool InstantSpell::SummonMonster(const InstantSpell* spell, Creature* creature, const std::string& param)
 {
+	if (!spell || !creature)
+		return false;
+
 	Player* player = creature->getPlayer();
-	if(!player)
+	if (!player)
 		return false;
 
 	MonsterType* mType = g_monsters.getMonsterType(param);
-	if(!mType)
+	if (!mType)
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
+		if (!player->isGhost())
 			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 		return false;
 	}
 
-	int32_t manaCost = (int32_t)(mType->manaCost * g_config.getDouble(ConfigManager::RATE_MONSTER_MANA));
-	if(!player->hasFlag(PlayerFlag_CanSummonAll))
+	const int32_t manaCost = static_cast<int32_t>(mType->manaCost * g_config.getDouble(ConfigManager::RATE_MONSTER_MANA));
+
+	if (!player->hasFlag(PlayerFlag_CanSummonAll))
 	{
-		if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
-		{
-			if(player->getSkull() == SKULL_BLACK)
-			{
-				player->sendCancelMessage(RET_NOTPOSSIBLE);
-				if(!player->isGhost())
-					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
-				return false;
-			}
-		}
-
-		if(!mType->isSummonable)
+		if (g_config.getBool(ConfigManager::USE_BLACK_SKULL) && player->getSkull() == SKULL_BLACK)
 		{
 			player->sendCancelMessage(RET_NOTPOSSIBLE);
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 
-		if(player->getMana() < manaCost)
+		if (!mType->isSummonable)
+		{
+			player->sendCancelMessage(RET_NOTPOSSIBLE);
+			if (!player->isGhost())
+				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
+			return false;
+		}
+
+		if (player->getMana() < manaCost)
 		{
 			player->sendCancelMessage(RET_NOTENOUGHMANA);
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 
-		if((int32_t)player->getSummonCount() >= g_config.getNumber(ConfigManager::MAX_PLAYER_SUMMONS))
+		if (player->getSummonCount() >= g_config.getNumber(ConfigManager::MAX_PLAYER_SUMMONS))
 		{
 			player->sendCancel("You cannot summon more creatures.");
-			if(!player->isGhost())
+			if (!player->isGhost())
 				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
 			return false;
 		}
 	}
 
-	ReturnValue ret = g_game.placeSummon(creature, param);
-	if(ret == RET_NOERROR)
+	const ReturnValue ret = g_game.placeSummon(creature, param);
+	if (ret == RET_NOERROR)
 	{
-		spell->postSpell(player, (uint32_t)manaCost, (uint32_t)spell->getSoulCost());
-		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_BLUE);//
+		spell->postSpell(player, static_cast<uint32_t>(manaCost), static_cast<uint32_t>(spell->getSoulCost()));
+		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_BLUE);
 		return true;
 	}
 
 	player->sendCancelMessage(ret);
-	if(!player->isGhost())
+	if (!player->isGhost())
 		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
 
 	return false;
@@ -1643,28 +1987,34 @@ bool InstantSpell::SummonMonster(const InstantSpell* spell, Creature* creature, 
 
 bool InstantSpell::Levitate(const InstantSpell*, Creature* creature, const std::string& param)
 {
+	if (!creature)
+		return false;
+
 	Player* player = creature->getPlayer();
-	if(!player)
+	if (!player)
 		return false;
 
 	uint16_t floor = 7;
 	ReturnValue ret = RET_NOERROR;
+
 	const Position& position = creature->getPosition();
 	Position destination = Spells::getCasterPosition(creature, creature->getDirection());
 
-	std::string tmpParam = asLowerCaseString(param);
-	if(tmpParam == "up")
+	const std::string tmpParam = asLowerCaseString(param);
+	if (tmpParam == "up")
 		floor = 8;
-	else if(tmpParam != "down")
+	else if (tmpParam != "down")
 		ret = RET_NOTPOSSIBLE;
 
-	if(ret == RET_NOERROR)
+	if (ret == RET_NOERROR)
 	{
 		ret = RET_NOTPOSSIBLE;
-		if(position.z != floor)
+
+		if (position.z != floor)
 		{
-			Tile* tmpTile = NULL;
-			if(floor != 7)
+			Tile* tmpTile = nullptr;
+
+			if (floor != 7)
 			{
 				tmpTile = g_game.getTile(position.x, position.y, position.z - 1);
 				destination.z--;
@@ -1675,19 +2025,22 @@ bool InstantSpell::Levitate(const InstantSpell*, Creature* creature, const std::
 				destination.z++;
 			}
 
-			if(!tmpTile || (!tmpTile->ground && !tmpTile->hasProperty(IMMOVABLEBLOCKSOLID)))
+			if (!tmpTile || (!tmpTile->ground && !tmpTile->hasProperty(IMMOVABLEBLOCKSOLID)))
 			{
 				Tile* tile = player->getTile();
 				tmpTile = g_game.getTile(destination);
-				if(tile && tmpTile && tmpTile->ground && !tmpTile->hasProperty(IMMOVABLEBLOCKSOLID) &&
-					!tmpTile->floorChange() && tile->hasFlag(TILESTATE_HOUSE) == tmpTile->hasFlag(TILESTATE_HOUSE)
-					&& tile->hasFlag(TILESTATE_PROTECTIONZONE) == tmpTile->hasFlag(TILESTATE_PROTECTIONZONE))
-					ret = g_game.internalMoveCreature(NULL, player, tile, tmpTile, FLAG_IGNOREBLOCKITEM | FLAG_IGNOREBLOCKCREATURE);
+
+				if (tile && tmpTile && tmpTile->ground && !tmpTile->hasProperty(IMMOVABLEBLOCKSOLID) && !tmpTile->floorChange() &&
+					tile->hasFlag(TILESTATE_HOUSE) == tmpTile->hasFlag(TILESTATE_HOUSE) &&
+					tile->hasFlag(TILESTATE_PROTECTIONZONE) == tmpTile->hasFlag(TILESTATE_PROTECTIONZONE))
+				{
+					ret = g_game.internalMoveCreature(nullptr, player, tile, tmpTile, FLAG_IGNOREBLOCKITEM | FLAG_IGNOREBLOCKCREATURE);
+				}
 			}
 		}
 	}
 
-	if(ret == RET_NOERROR)
+	if (ret == RET_NOERROR)
 	{
 		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_TELEPORT, player->isGhost());
 		return true;
@@ -1700,65 +2053,71 @@ bool InstantSpell::Levitate(const InstantSpell*, Creature* creature, const std::
 
 bool InstantSpell::Illusion(const InstantSpell*, Creature* creature, const std::string& param)
 {
-	Player* player = creature->getPlayer();
-	if(!player)
+	if (!creature)
 		return false;
 
-	ReturnValue ret = CreateIllusion(creature, param, 60000);
-	if(ret == RET_NOERROR)
+	Player* player = creature->getPlayer();
+	if (!player)
+		return false;
+
+	const ReturnValue ret = CreateIllusion(creature, param, 60000);
+	if (ret == RET_NOERROR)
 	{
 		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_RED);
 		return true;
 	}
 
 	player->sendCancelMessage(ret);
-	if(!player->isGhost())
+	if (!player->isGhost())
 		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
 
-	return (ret == RET_NOERROR);
+	return false;
 }
 
 bool InstantSpell::canCast(const Player* player) const
 {
-	if(player->hasFlag(PlayerFlag_CannotUseSpells))
+	if (!player)
 		return false;
 
-	if(player->hasFlag(PlayerFlag_IgnoreSpellCheck) || (!isLearnable() && (vocSpellMap.empty()
-		|| vocSpellMap.find(player->getVocationId()) != vocSpellMap.end())))
+	if (player->hasFlag(PlayerFlag_CannotUseSpells))
+		return false;
+
+	if (player->hasFlag(PlayerFlag_IgnoreSpellCheck))
 		return true;
+
+	if (!isLearnable() && (vocSpellMap.empty() || vocSpellMap.find(player->getVocationId()) != vocSpellMap.end()))
+	{
+		return true;
+	}
 
 	return player->hasLearnedInstantSpell(getName());
 }
 
-ConjureSpell::ConjureSpell(LuaInterface* _interface):
-	InstantSpell(_interface)
+ConjureSpell::ConjureSpell(LuaInterface* _interface) : InstantSpell(_interface), conjureId(0), conjureCount(1), conjureReagentId(0)
 {
 	isAggressive = false;
-	conjureId = 0;
-	conjureCount = 1;
-	conjureReagentId = 0;
 }
 
-bool ConjureSpell::configureEvent(xmlNodePtr p)
+bool ConjureSpell::configureEvent(pugi::xml_node p)
 {
-	if(!InstantSpell::configureEvent(p))
+	if (!InstantSpell::configureEvent(p))
 		return false;
 
-	int32_t intValue;
-	if(readXMLInteger(p, "conjureId", intValue))
+	int32_t intValue = 0;
+
+	if (readXMLInteger(p, "conjureId", intValue))
 		conjureId = intValue;
 
-	if(readXMLInteger(p, "conjureCount", intValue))
+	if (readXMLInteger(p, "conjureCount", intValue))
 		conjureCount = intValue;
-	else if(conjureId != 0)
+	else if (conjureId != 0)
 	{
-		//load the default charge from items.xml
 		const ItemType& it = Item::items[conjureId];
-		if(it.charges != 0)
+		if (it.charges != 0)
 			conjureCount = it.charges;
 	}
 
-	if(readXMLInteger(p, "reagentId", intValue))
+	if (readXMLInteger(p, "reagentId", intValue))
 		conjureReagentId = intValue;
 
 	return true;
@@ -1766,9 +2125,12 @@ bool ConjureSpell::configureEvent(xmlNodePtr p)
 
 bool ConjureSpell::loadFunction(const std::string& functionName)
 {
-	std::string tmpFunctionName = asLowerCaseString(functionName);
-	if(tmpFunctionName == "conjureitem" || tmpFunctionName == "conjurerune")
+	const std::string tmpFunctionName = asLowerCaseString(functionName);
+
+	if (tmpFunctionName == "conjureitem" || tmpFunctionName == "conjurerune")
+	{
 		function = ConjureItem;
+	}
 	else
 	{
 		std::clog << "[Warning - ConjureSpell::loadFunction] Function \"" << functionName << "\" does not exist." << std::endl;
@@ -1779,121 +2141,151 @@ bool ConjureSpell::loadFunction(const std::string& functionName)
 	return true;
 }
 
-ReturnValue ConjureSpell::internalConjureItem(Player* player, uint32_t conjureId, uint32_t conjureCount,
-	bool transform/* = false*/, uint32_t reagentId/* = 0*/)
+ReturnValue ConjureSpell::internalConjureItem(Player* player, uint32_t conjureId, uint32_t conjureCount, bool transform, uint32_t reagentId)
 {
-	if(!transform)
+	if (!player)
+		return RET_NOTPOSSIBLE;
+
+	if (!transform)
 	{
 		Item* newItem = Item::CreateItem(conjureId, conjureCount);
-		if(!newItem)
+		if (!newItem)
 			return RET_NOTPOSSIBLE;
 
-		ReturnValue ret = g_game.internalPlayerAddItem(player, player, newItem, true);
-		if(ret != RET_NOERROR)
+		const ReturnValue ret = g_game.internalPlayerAddItem(player, player, newItem, true);
+		if (ret != RET_NOERROR)
 			delete newItem;
 		else
 			g_game.startDecay(newItem);
+
 		return ret;
 	}
 
-	if(!reagentId)
+	if (!reagentId)
 		return RET_NOTPOSSIBLE;
 
 	std::list<Container*> containers;
-	Item *item = NULL, *fromItem = NULL;
-	for(int32_t i = SLOT_FIRST; i < SLOT_LAST; ++i)
+	Item* item = nullptr;
+	Item* fromItem = nullptr;
+
+	for (int32_t i = SLOT_FIRST; i < SLOT_LAST; ++i)
 	{
-		if(!(item = player->getInventoryItem((slots_t)i)))
+		item = player->getInventoryItem(static_cast<slots_t>(i));
+		if (!item)
 			continue;
 
-		if(!fromItem && item->getID() == reagentId)
+		if (!fromItem && item->getID() == reagentId)
 			fromItem = item;
-		else if(Container* container = item->getContainer())
+		else if (Container* container = item->getContainer())
 			containers.push_back(container);
 	}
 
-	if(!fromItem)
+	if (!fromItem)
 	{
-		for(std::list<Container*>::iterator cit = containers.begin(); cit != containers.end(); ++cit)
+		for (auto* container : containers)
 		{
-			for(ItemList::const_reverse_iterator it = (*cit)->getReversedItems(); it != (*cit)->getReversedEnd(); ++it)
+			for (auto it = container->getReversedItems(); it != container->getReversedEnd(); ++it)
 			{
-				if((*it)->getID() == reagentId)
+				if ((*it)->getID() == reagentId)
 				{
-					fromItem = (*it);
+					fromItem = *it;
 					break;
 				}
 
-				if(Container* tmp = (*it)->getContainer())
+				if (Container* tmp = (*it)->getContainer())
 					containers.push_back(tmp);
 			}
 		}
 	}
 
-	if(!fromItem)
+	if (!fromItem)
 		return RET_YOUNEEDAMAGICITEMTOCASTSPELL;
 
-	if((fromItem->isStackable() || fromItem->hasCharges()) && fromItem->getSubType() > 1)
+	const uint16_t availableAmount = fromItem->isStackable() ? fromItem->getItemCount() : fromItem->getCharges();
+
+	if ((fromItem->isStackable() || fromItem->hasCharges()) && availableAmount > 1)
 	{
 		item = Item::CreateItem(conjureId, conjureCount);
-		ReturnValue ret = g_game.internalPlayerAddItem(NULL, player, item, false);
-		if(ret != RET_NOERROR)
+		if (!item)
+			return RET_NOTPOSSIBLE;
+
+		const ReturnValue ret = g_game.internalPlayerAddItem(nullptr, player, item, false);
+		if (ret != RET_NOERROR)
 			return ret;
 
-		g_game.transformItem(fromItem, reagentId, (int32_t)(fromItem->getItemCount() - 1));
+		if (fromItem->isStackable())
+			g_game.transformStackCount(fromItem, availableAmount - 1);
+		else
+			g_game.transformItem(fromItem, reagentId, static_cast<int32_t>(availableAmount - 1));
+		g_game.startDecay(item);
+		return RET_NOERROR;
 	}
-	else
-		g_game.transformItem(fromItem, conjureId, conjureCount);
 
+	g_game.transformItem(fromItem, conjureId, conjureCount);
+
+	item = fromItem;
 	g_game.startDecay(item);
 	return RET_NOERROR;
 }
 
 bool ConjureSpell::ConjureItem(const ConjureSpell* spell, Creature* creature, const std::string&)
 {
-	Player* player = creature->getPlayer();
-	if(!player)
+	if (!spell || !creature)
 		return false;
 
-	if(!player->hasFlag(PlayerFlag_IgnoreSpellCheck) && player->getZone() == ZONE_HARDCORE)
+	Player* player = creature->getPlayer();
+	if (!player)
+		return false;
+
+	const Position& playerPos = player->getPosition();
+
+	if (!player->hasFlag(PlayerFlag_IgnoreSpellCheck) && player->getZone() == ZONE_HARDCORE)
 	{
 		player->sendCancelMessage(RET_CANNOTCONJUREITEMHERE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	ReturnValue result = RET_NOTPOSSIBLE;
-	if(spell->getReagentId() != 0)
+
+	if (spell->getReagentId() != 0)
 	{
-		if((result = internalConjureItem(player, spell->getConjureId(), spell->getConjureCount(), true, spell->getReagentId())) == RET_NOERROR)
+		result = internalConjureItem(player, spell->getConjureId(), spell->getConjureCount(), true, spell->getReagentId());
+		if (result == RET_NOERROR)
 		{
 			spell->postSpell(player);
-			g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_RED);
+			g_game.addMagicEffect(playerPos, MAGIC_EFFECT_WRAPS_RED);
 			return true;
 		}
 	}
-	else if((result = internalConjureItem(player, spell->getConjureId(), spell->getConjureCount())) == RET_NOERROR)
+	else
 	{
-		spell->postSpell(player);
-		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_RED);
-		return true;
+		result = internalConjureItem(player, spell->getConjureId(), spell->getConjureCount());
+		if (result == RET_NOERROR)
+		{
+			spell->postSpell(player);
+			g_game.addMagicEffect(playerPos, MAGIC_EFFECT_WRAPS_RED);
+			return true;
+		}
 	}
 
 	player->sendCancelMessage(result);
-	if(!player->isGhost())
-		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
+	if (!player->isGhost())
+		player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 
 	return false;
 }
 
 bool ConjureSpell::castInstant(Player* player, const std::string& param)
 {
-	if(!checkSpell(player))
+	if (!player)
 		return false;
 
-	if(!isScripted())
+	if (!checkSpell(player))
+		return false;
+
+	if (!isScripted())
 		return function ? function(this, player, param) : false;
 
 	LuaVariant var;
@@ -1902,24 +2294,21 @@ bool ConjureSpell::castInstant(Player* player, const std::string& param)
 	return executeCastSpell(player, var);
 }
 
-RuneSpell::RuneSpell(LuaInterface* _interface):
-Action(_interface)
+RuneSpell::RuneSpell(LuaInterface* _interface) : Action(_interface), hasCharges(true), allowWallStack(false), runeId(0), function(nullptr)
 {
-	runeId = 0;
-	function = NULL;
-	hasCharges = allowFarUse = true;
 }
 
-bool RuneSpell::configureEvent(xmlNodePtr p)
+bool RuneSpell::configureEvent(pugi::xml_node p)
 {
-	if(!Spell::configureSpell(p))
+	if (!Spell::configureSpell(p))
 		return false;
 
-	if(!Action::configureEvent(p))
+	if (!Action::configureEvent(p))
 		return false;
 
-	int32_t intValue;
-	if(readXMLInteger(p, "id", intValue))
+	int32_t intValue = 0;
+
+	if (readXMLInteger(p, "id", intValue))
 		runeId = intValue;
 	else
 	{
@@ -1928,16 +2317,19 @@ bool RuneSpell::configureEvent(xmlNodePtr p)
 	}
 
 	std::string strValue;
-	if(readXMLString(p, "charges", strValue))
+	if (readXMLString(p, "allowwallstack", strValue))
+		allowWallStack = booleanString(strValue);
+	if (readXMLString(p, "charges", strValue))
 		hasCharges = booleanString(strValue);
 
 	ItemType& it = Item::items.getItemType(runeId);
-	if(g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS))
+
+	if (g_config.getBool(ConfigManager::USE_RUNE_REQUIREMENTS))
 	{
-		if(level && level != it.runeLevel)
+		if (level && level != it.runeLevel)
 			it.runeLevel = level;
 
-		if(magLevel && magLevel != it.runeMagLevel)
+		if (magLevel && magLevel != it.runeMagLevel)
 			it.runeMagLevel = magLevel;
 	}
 
@@ -1948,11 +2340,12 @@ bool RuneSpell::configureEvent(xmlNodePtr p)
 bool RuneSpell::loadFunction(const std::string& functionName)
 {
 	std::string tmpFunctionName = asLowerCaseString(functionName);
-	if(tmpFunctionName == "chameleon")
+
+	if (tmpFunctionName == "chameleon")
 		function = Illusion;
-	else if(tmpFunctionName == "convince")
+	else if (tmpFunctionName == "convince")
 		function = Convince;
-	else if(tmpFunctionName == "soulfire")
+	else if (tmpFunctionName == "soulfire")
 		function = Soulfire;
 	else
 	{
@@ -1966,213 +2359,221 @@ bool RuneSpell::loadFunction(const std::string& functionName)
 
 bool RuneSpell::Illusion(const RuneSpell*, Creature* creature, Item*, const Position&, const Position& posTo)
 {
-	Player* player = creature->getPlayer();
-	if(!player)
+	if (!creature)
 		return false;
 
+	Player* player = creature->getPlayer();
+	if (!player)
+		return false;
+
+	const Position& playerPos = player->getPosition();
+
 	Thing* thing = g_game.internalGetThing(player, posTo, 0, 0, STACKPOS_MOVE);
-	if(!thing)
+	if (!thing)
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Item* illusionItem = thing->getItem();
-	if(!illusionItem || !illusionItem->isMovable())
+	if (!illusionItem || !illusionItem->isMovable())
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	ReturnValue ret = CreateIllusion(creature, illusionItem->getID(), 60000);
-	if(ret == RET_NOERROR)
+	if (ret == RET_NOERROR)
 	{
-		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_RED, player->isGhost());
+		g_game.addMagicEffect(playerPos, MAGIC_EFFECT_WRAPS_RED, player->isGhost());
 		return true;
 	}
 
 	player->sendCancelMessage(ret);
-	if(!player->isGhost())
-		player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
+	if (!player->isGhost())
+		player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 
 	return false;
 }
 
 bool RuneSpell::Convince(const RuneSpell* spell, Creature* creature, Item*, const Position&, const Position& posTo)
 {
-	Player* player = creature->getPlayer();
-	if(!player)
+	if (!spell || !creature)
 		return false;
 
-	if(!player->hasFlag(PlayerFlag_CanConvinceAll))
+	Player* player = creature->getPlayer();
+	if (!player)
+		return false;
+
+	const Position& playerPos = player->getPosition();
+
+	if (!player->hasFlag(PlayerFlag_CanConvinceAll))
 	{
-		if(g_config.getBool(ConfigManager::USE_BLACK_SKULL))
-		{
-			if(player->getSkull() == SKULL_BLACK)
-			{
-				player->sendCancelMessage(RET_NOTPOSSIBLE);
-				if(!player->isGhost())
-					player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
-				return false;
-			}
-		}
-
-		if((int32_t)player->getSummonCount() >= g_config.getNumber(ConfigManager::MAX_PLAYER_SUMMONS))
+		if (g_config.getBool(ConfigManager::USE_BLACK_SKULL) && player->getSkull() == SKULL_BLACK)
 		{
 			player->sendCancelMessage(RET_NOTPOSSIBLE);
-			if(!player->isGhost())
-				player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
+			if (!player->isGhost())
+				player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
+			return false;
+		}
 
+		if (player->getSummonCount() >= g_config.getNumber(ConfigManager::MAX_PLAYER_SUMMONS))
+		{
+			player->sendCancelMessage(RET_NOTPOSSIBLE);
+			if (!player->isGhost())
+				player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 			return false;
 		}
 	}
 
 	Thing* thing = g_game.internalGetThing(player, posTo, 0, 0, STACKPOS_LOOK);
-	if(!thing)
+	if (!thing)
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Creature* convinceCreature = thing->getCreature();
-	if(!convinceCreature)
+	if (!convinceCreature)
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!player->hasFlag(PlayerFlag_CanConvinceAll) && convinceCreature->getPlayerMaster())
+	if (!player->hasFlag(PlayerFlag_CanConvinceAll) && convinceCreature->getPlayerMaster())
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	int32_t manaCost = 0;
-	if(Monster* monster = convinceCreature->getMonster())
-		manaCost = (int32_t)(monster->getManaCost() * g_config.getDouble(ConfigManager::RATE_MONSTER_MANA));
+	if (Monster* monster = convinceCreature->getMonster())
+		manaCost = static_cast<int32_t>(monster->getManaCost() * g_config.getDouble(ConfigManager::RATE_MONSTER_MANA));
 
-	if(!player->hasFlag(PlayerFlag_HasInfiniteMana) && player->getMana() < manaCost)
+	if (!player->hasFlag(PlayerFlag_HasInfiniteMana) && player->getMana() < manaCost)
 	{
 		player->sendCancelMessage(RET_NOTENOUGHMANA);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	if(!convinceCreature->convinceCreature(creature))
+	if (!convinceCreature->convinceCreature(creature))
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	spell->postSpell(player, (uint32_t)manaCost, (uint32_t)spell->getSoulCost());
-	g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_WRAPS_RED);
+	spell->postSpell(player, static_cast<uint32_t>(manaCost), static_cast<uint32_t>(spell->getSoulCost()));
+	g_game.addMagicEffect(playerPos, MAGIC_EFFECT_WRAPS_RED);
 	return true;
 }
 
 bool RuneSpell::Soulfire(const RuneSpell* spell, Creature* creature, Item*, const Position&, const Position& posTo)
 {
-	Player* player = creature->getPlayer();
-	if(!player)
+	if (!spell || !creature)
 		return false;
 
+	Player* player = creature->getPlayer();
+	if (!player)
+		return false;
+
+	const Position& playerPos = player->getPosition();
+
 	Thing* thing = g_game.internalGetThing(player, posTo, 0, 0, STACKPOS_LOOK);
-	if(!thing)
+	if (!thing)
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
 	Creature* target = thing->getCreature();
-	if(!target || !target->getPlayer())
+	if (!target || !target->getPlayer())
 	{
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	ConditionDamage* soulfireCondition = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_FIRE, false, 0);
+	auto* soulfireCondition = new ConditionDamage(CONDITIONID_COMBAT, CONDITION_FIRE, false, 0);
 	soulfireCondition->setParam(CONDITIONPARAM_SUBID, 1);
 	soulfireCondition->setParam(CONDITIONPARAM_OWNER, player->getID());
+	soulfireCondition->addDamage(std::ceil((player->getLevel() + player->getMagicLevel()) / 3.0), 9000, -10);
 
-	soulfireCondition->addDamage(std::ceil((player->getLevel() + player->getMagicLevel()) / 3.), 9000, -10);
-	if(!target->addCondition(soulfireCondition))
+	if (!target->addCondition(soulfireCondition))
 	{
+		delete soulfireCondition;
 		player->sendCancelMessage(RET_NOTPOSSIBLE);
-		if(!player->isGhost())
-			player->sendMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
-
+		if (!player->isGhost())
+			player->sendMagicEffect(playerPos, MAGIC_EFFECT_POFF);
 		return false;
 	}
 
-	g_game.addDistanceEffect(player->getPosition(), posTo, SHOOT_EFFECT_FIRE);
-	spell->postSpell(player, true, false);
+	g_game.addDistanceEffect(playerPos, posTo, SHOOT_EFFECT_FIRE);
+	spell->postSpell(player);
 	return true;
 }
 
 ReturnValue RuneSpell::canExecuteAction(const Player* player, const Position& toPos)
 {
-	if(player->hasFlag(PlayerFlag_CannotUseSpells))
+	if (!player)
 		return RET_CANNOTUSETHISOBJECT;
 
-	ReturnValue ret = Action::canExecuteAction(player, toPos);
-	if(ret != RET_NOERROR)
+	if (player->hasFlag(PlayerFlag_CannotUseSpells))
+		return RET_CANNOTUSETHISOBJECT;
+
+	const ReturnValue ret = Action::canExecuteAction(player, toPos);
+	if (ret != RET_NOERROR)
 		return ret;
 
-	if(toPos.x == 0xFFFF)
+	if (toPos.x == 0xFFFF)
 	{
-		if(needTarget)
+		if (needTarget)
 			return RET_CANONLYUSETHISRUNEONCREATURES;
 
-		if(!selfTarget)
+		if (!selfTarget)
 			return RET_NOTENOUGHROOM;
 	}
 
 	return RET_NOERROR;
 }
 
-bool RuneSpell::executeUse(Player* player, Item* item, const PositionEx& posFrom,
-	const PositionEx& posTo, bool, uint32_t creatureId)
+bool RuneSpell::executeUse(Player* player, Item* item, const PositionEx& posFrom, const PositionEx& posTo, bool, uint32_t creatureId)
 {
-	if(!checkRuneSpell(player, posTo))
+	if (!player || !item)
+		return false;
+
+	if (!checkRuneSpell(player, posTo, allowWallStack))
 		return false;
 
 	bool result = false;
-	if(isScripted())
+
+	if (isScripted())
 	{
 		LuaVariant var;
-		if(needTarget)
+
+		if (needTarget)
 		{
-			if(!creatureId)
+			if (!creatureId)
 			{
-				if(Tile* tileTo = g_game.getTile(posTo))
+				if (Tile* tileTo = g_game.getTile(posTo))
 				{
-					if(const Creature* creature = tileTo->getTopVisibleCreature(player))
+					if (const Creature* creature = tileTo->getTopVisibleCreature(player))
 						creatureId = creature->getID();
 				}
 			}
@@ -2188,14 +2589,17 @@ bool RuneSpell::executeUse(Player* player, Item* item, const PositionEx& posFrom
 
 		result = internalCastSpell(player, var);
 	}
-	else if(function)
+	else if (function)
+	{
 		result = function(this, player, item, posFrom, posTo);
+	}
 
-	if(result)
+	if (result)
 	{
 		Spell::postSpell(player);
-		if(hasCharges && item && g_config.getBool(ConfigManager::REMOVE_RUNE_CHARGES))
-			g_game.transformItem(item, item->getID(), std::max((int32_t)0, ((int32_t)item->getItemCount()) - 1));
+
+		if (item && item->isStackable() && g_config.getBool(ConfigManager::REMOVE_RUNES_ON_USE))
+			g_game.transformItem(item, item->getID(), std::max<int32_t>(0, static_cast<int32_t>(item->getItemCount()) - 1));
 	}
 
 	return result;
@@ -2203,80 +2607,93 @@ bool RuneSpell::executeUse(Player* player, Item* item, const PositionEx& posFrom
 
 bool RuneSpell::castSpell(Creature* creature)
 {
-	if(!BaseSpell::castSpell(creature))
+	if (!creature)
+		return false;
+
+	if (!BaseSpell::castSpell(creature))
 		return false;
 
 	LuaVariant var;
 	var.type = VARIANT_NUMBER;
 	var.number = creature->getID();
+
 	return internalCastSpell(creature, var);
 }
 
 bool RuneSpell::castSpell(Creature* creature, Creature* target)
 {
-	if(!BaseSpell::castSpell(creature, target))
+	if (!creature || !target)
+		return false;
+
+	if (!BaseSpell::castSpell(creature, target))
 		return false;
 
 	LuaVariant var;
 	var.type = VARIANT_NUMBER;
 	var.number = target->getID();
+
 	return internalCastSpell(creature, var);
 }
 
 bool RuneSpell::internalCastSpell(Creature* creature, const LuaVariant& var)
 {
+	if (!creature)
+		return false;
+
 	return isScripted() ? executeCastSpell(creature, var) : false;
 }
 
 bool RuneSpell::executeCastSpell(Creature* creature, const LuaVariant& var)
 {
-	//onCastSpell(cid, var)
-	if(m_interface->reserveEnv())
-	{
-		ScriptEnviroment* env = m_interface->getEnv();
-		if(m_scripted == EVENT_SCRIPT_BUFFER)
-		{
-			env->setRealPos(creature->getPosition());
-			std::ostringstream scriptstream;
+	if (!creature)
+		return false;
 
-			scriptstream << "local cid = " << env->addThing(creature) << std::endl;
-			env->streamVariant(scriptstream, "var", var);
-
-			scriptstream << *m_scriptData;
-			bool result = true;
-			if(m_interface->loadBuffer(scriptstream.str()))
-			{
-				lua_State* L = m_interface->getState();
-				result = m_interface->getGlobalBool(L, "_result", true);
-			}
-
-			m_interface->releaseEnv();
-			return result;
-		}
-		else
-		{
-			#ifdef __DEBUG_LUASCRIPTS__
-			char desc[60];
-			sprintf(desc, "onCastSpell - %s", creature->getName().c_str());
-			env->setEvent(desc);
-			#endif
-
-			env->setScriptId(m_scriptId, m_interface);
-			env->setRealPos(creature->getPosition());
-			lua_State* L = m_interface->getState();
-
-			m_interface->pushFunction(m_scriptId);
-			lua_pushnumber(L, env->addThing(creature));
-			m_interface->pushVariant(L, var);
-
-			bool result = m_interface->callFunction(2);
-			m_interface->releaseEnv();
-			return result;
-		}
-	}
-	else
+	if (!m_interface->reserveEnv())
 	{
 		std::clog << "[Error - RuneSpell::executeCastSpell] Call stack overflow." << std::endl;
 		return false;
 	}
+
+	ScriptEnviroment* env = m_interface->getEnv();
+	if (!env)
+	{
+		m_interface->releaseEnv();
+		return false;
+	}
+
+	if (m_scripted == EVENT_SCRIPT_BUFFER)
+	{
+		env->setRealPos(creature->getPosition());
+
+		std::ostringstream scriptstream;
+		scriptstream << "local cid = " << env->addThing(creature) << '\n';
+		env->streamVariant(scriptstream, "var", var);
+
+		scriptstream << *m_scriptData;
+
+		bool result = true;
+
+		if (m_interface->loadBuffer(scriptstream.str()))
+		{
+			lua_State* L = m_interface->getState();
+			result = m_interface->getGlobalBool(L, "_result", true);
+		}
+
+		m_interface->releaseEnv();
+		return result;
+	}
+
+	env->setScriptId(m_scriptId, m_interface);
+	env->setRealPos(creature->getPosition());
+
+	lua_State* L = m_interface->getState();
+	m_interface->pushFunction(m_scriptId);
+
+	lua_pushinteger(L, env->addThing(creature));
+	m_interface->pushVariant(L, var);
+
+	const bool result = m_interface->callFunction(2);
+	m_interface->releaseEnv();
+
+	return result;
 }

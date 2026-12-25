@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Zevelon Duskbringer" nameDescription="a vampire lord" race="undead" experience="1800" speed="310" manacost="0">
-    <health now="1600" max="1600"/>
+<monster name="Zevelon Duskbringer" nameDescription="a vampire lord" race="undead" experience="1800" speed="376" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_DEATHDAMAGE"; attacks #3 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
+    <health now="1400" max="1400"/>
     <look type="287" corpse="8937"/>
     <targetchange interval="5000" chance="10"/>
     <strategy attack="100" defense="0"/>
@@ -16,9 +16,13 @@
         <flag targetdistance="1"/>
         <flag staticattack="90"/>
         <flag runonhealth="0"/>
+        <flag canwalkonenergy="1"/>
+        <flag canwalkonfire="1"/>
+        <flag canwalkonpoison="1"/>
+        <flag hidehealth="0"/>
     </flags>
     <attacks>
-        <attack name="melee" interval="2000" skill="65" attack="75"/>
+        <attack name="melee" interval="2000" chance="100" min="0" max="-282"/>
         <attack name="death" interval="1000" chance="12" target="1" min="0" max="-200">
             <attribute key="areaEffect" value="mortarea"/>
             <attribute key="shootEffect" value="suddendeath"/>
@@ -45,8 +49,12 @@
         <immunity invisible="1"/>
     </immunities>
     <voices interval="5000" chance="10">
-        <voice sentence="Human blood is not suitable for drinking"/>
-        <voice sentence="Your short live is coming to an end"/>
+        <voice sentence="I want Your Blood"/>
+        <voice sentence="Come Here!"/>
+        <voice sentence="I will be still around when my 'noble' race is gone."/>
+        <voice sentence="Human blood is not suitable for drinking!"/>
+        <voice sentence="Human blood is a hardly suitable drink."/>
+        <voice sentence="Your short live is coming to an end."/>
         <voice sentence="Ashari Mortals. Come and stay forever!"/>
     </voices>
     <summons maxSummons="3">
@@ -56,9 +64,10 @@
         <item id="7588" chance="4000"/> -- strong health potion
         <item id="2144" chance="8000"/> -- black pearl
         <item id="9020" chance="100000"/> -- vampire lord tokenn
-        <item id="2152" chance="50000" countmax="5"/> -- platinum coin
-        <item id="2148" chance="100000" countmax="75"/> -- gold coin
+        <item id="2152" countmax="5" chance="50000"/> -- platinum coin
+        <item id="2148" countmax="75" chance="100000"/> -- gold coin
         <item id="2216" chance="11111"/> -- ring of healing
         <item id="2534" chance="4500"/> -- vampire shield :: Def 34
     </loot>
+    <!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

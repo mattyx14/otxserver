@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-rename" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Rename system -->
+	<config name="rename-config"><![CDATA[
+		blacklistParam = {"account manager", "god", "cm", "gm", "tutor", "tester"}
+
+		maxTextLenght = 15
+		minWordLenght = 3
+		delay = 2
+
+		premiumCostDays = 3
+
+		renameCooldownDays = 7
+		renameCooldownStorage = SYSTEM_STORAGE.RENAME
+	]]></config>
+
+	<!-- TALKACTION: !changename -->
+	<talkaction words="!changename" event="script"><![CDATA[
+		domodlib('rename-config')
+
+		local config = {
+			blacklistParam = blacklistParam,
+			maxTextLenght = maxTextLenght,
+			minWordLenght = minWordLenght,
+			delay = delay,
+
+			premiumCostDays = premiumCostDays,
+			renameCooldownDays = renameCooldownDays,
+			renameCooldownStorage = renameCooldownStorage
+		}
+
+		local function isValidNameStrict(name)
+			if name:find("[^A-Za-z%s]") then
+				return false, "Name must contain only letters."
+			end
+
+			if name:find("(.)%1%1") then
+				return false, "Name cannot contain triple repeated characters."
+			end
+
+			if name:find("%s%s") then
+				return false, "Name cannot contain consecutive spaces."
+			end
+
+			local letters = name:gsub("%s+", "")
+			if #letters < 3 then
+				return false, "Name must contain at least 3 letters."
+			end
+
+			return true
+		end
+
+		function onSay(cid, words, param)
+			if param == "" then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Usage: !changename NewName")
+				return true
+			end
+
+			local t = string.explode(param, ",")
+			local newName = t[1] and t[1]:trim() or ""
+			local force = t[2] and getBooleanFromString(t[2]) or false
+			local oldName = getCreatureName(cid)
+
+			local lastRename = getPlayerStorageValue(cid, config.renameCooldownStorage)
+			local now = os.time()
+
+			if lastRename > 0 then
+				local remaining = lastRename - now
+				if remaining > 0 then
+					doPlayerSendCancel(cid,
+						"You must wait " .. exhaustion.format(remaining) .. " before changing your name again.")
+					return true
+				end
+			end
+
+			local prem = getPlayerPremiumDays(cid)
+			if prem < config.premiumCostDays then
+				doPlayerSendCancel(cid,
+					"You need at least " .. config.premiumCostDays .. " premium day(s) to change your name.")
+				return true
+			end
+
+			if getPlayerGUIDByName(newName) and not force then
+				return doPlayerSendCancel(cid, "That name is already in use.")
+			end
+
+			if not getTilePzInfo(getCreaturePosition(cid)) then
+				return doPlayerSendCancel(cid, "You must be inside a protection zone to use this command.")
+			end
+
+			if #newName > config.maxTextLenght then
+				return doPlayerSendCancel(cid, "Maximum allowed characters: " .. config.maxTextLenght .. ".")
+			end
+
+			local okStrict, strictMsg = isValidNameStrict(newName)
+			if not okStrict then
+				return doPlayerSendCancel(cid, strictMsg)
+			end
+
+			for _, bad in ipairs(config.blacklistParam) do
+				if newName:lower():find(bad) then
+					return doPlayerSendCancel(cid, "Invalid name entry.")
+				end
+			end
+
+			local finalName = ""
+			local space = ""
+
+			for word in newName:gmatch("%a+") do
+				if #word < config.minWordLenght then
+					return doPlayerSendCancel(cid,
+						"Each word must have at least " .. config.minWordLenght .. " characters.")
+				end
+
+				finalName = finalName .. space .. word
+				space = " "
+			end
+
+			local guid = getPlayerGUID(cid)
+			local charged = prem < 65535
+			if charged and not doPlayerAddPremiumDays(cid, -config.premiumCostDays) then
+				return doPlayerSendCancel(cid, "The premium payment failed. Your name was not changed.")
+			end
+
+			local called, changed = pcall(doPlayerChangeName, guid, oldName, finalName)
+			if not called or not changed then
+				if not called then
+					print("[Error - command-rename] Name change failed for " .. oldName .. ": " .. tostring(changed))
+				end
+				if charged and not doPlayerAddPremiumDays(cid, config.premiumCostDays) then
+					print("[Error - command-rename] Could not restore premium days for " .. oldName .. ".")
+					return doPlayerSendCancel(cid, "The name change failed and the premium refund failed. Contact an administrator.")
+				end
+				return doPlayerSendCancel(cid, "The name change failed. Your premium days were not charged.")
+			end
+
+			local cooldownSeconds = config.renameCooldownDays * 86400
+			setPlayerStorageValue(cid, config.renameCooldownStorage, now + cooldownSeconds)
+
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Your name has been changed successfully. You will be kicked in " .. config.delay .. " seconds.")
+
+			addEvent(function(pid)
+				if isPlayer(pid) then
+					doRemoveCreature(pid)
+				end
+			end, config.delay * 1000, cid)
+
+			return true
+		end
+	]]></talkaction>
+</mod>

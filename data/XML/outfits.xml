@@ -1,134 +1,213 @@
 <?xml version="1.0"?>
 <outfits>
+	<!--
+		OUTFIT ATTRIBUTE SYSTEM
+
+		The recommended primary source for combat attributes is:
+			data/lib/108-outfit_attributes.lua
+
+		Lua allows defining independent attributes for addon 1, addon 2, and their
+		combination, plus vocation restrictions, percentages, probabilities,
+		absorption, reflection, and condition suppression. Set outfitAttributesMode
+		in config.lua to "lua", "xml", or "none"; the modes never combine. Restart
+		the server to change the mode. Reloading libraries updates connected players'
+		Lua outfit effects when Lua mode is selected.
+
+		Outfit definitions always load from this XML file. Its combat attributes
+		apply only in "xml" mode; "none" disables attributes, not outfit access.
+
+		Available attributes in <outfit> and/or <list>:
+			id="1"                         Outfit identifier.
+			gender="0|1|0-3"              Sex or sex range.
+			lookType="136"                Outfit looktype.
+			name="Citizen"                Display name.
+			default="yes|no"              Default outfit.
+			unlocked="yes|no"             Whether it starts unlocked.
+			enabled="yes|no"               Whether the outfit can be used.
+			from="quest|store"             Informational unlock source.
+			premium="yes|no"               Requires a premium account.
+			access="3"                     Minimum access level.
+			group="1,2" / groups="1,2"    Allowed groups.
+			quest="storage"                Required storage with value 1.
+			storageId="storage"            Custom required storage.
+			storageValue="1"               Minimum storage value.
+			requirement="none|first|second|any|both"
+			addons="1|2|3"                 Available addons.
+
+		XML combat attributes (basic usage):
+			healthGain, healthTicks, manaGain, manaTicks, speed, and attackSpeed.
+		The child nodes <skills>, <absorb>, <reflect>, and <suppress> are also
+		supported. These attributes do not replace advanced Lua configuration.
+
+		Basic XML example for "xml" mode:
+		<outfit id="100" premium="yes">
+			<list gender="0" lookType="500" name="Example"
+				unlocked="no" enabled="yes" from="quest"
+				storageId="outfit.example" storageValue="1"
+				speed="20" healthGain="5" healthTicks="2000" />
+		</outfit>
+
+		For addon-specific, vocation-specific, or combined-addon attributes, use
+		Lua through registerOutfitAddonAttributes/registerOutfit.
+	-->
+
+	<!-- Outfit 1: Citizen -->
 	<outfit id="1">
-		<list gender="0" lookType="136" name="Citizen"/>
-		<list gender="1" lookType="128" name="Citizen"/>
+		<list gender="0" lookType="136" name="Citizen" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="128" name="Citizen" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 2: Hunter -->
 	<outfit id="2">
-		<list gender="0" lookType="137" name="Hunter"/>
-		<list gender="1" lookType="129" name="Hunter"/>
+		<list gender="0" lookType="137" name="Hunter" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="129" name="Hunter" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 3: Mage -->
 	<outfit id="3">
-		<list gender="0" lookType="138" name="Mage"/>
-		<list gender="1" lookType="130" name="Mage"/>
+		<list gender="0" lookType="138" name="Mage" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="130" name="Mage" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 4: Knight -->
 	<outfit id="4">
-		<list gender="0" lookType="139" name="Knight"/>
-		<list gender="1" lookType="131" name="Knight"/>
+		<list gender="0" lookType="139" name="Knight" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="131" name="Knight" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 5: Noblewoman / Nobleman -->
 	<outfit id="5" premium="yes">
-		<list gender="0" lookType="140" name="Noblewoman"/>
-		<list gender="1" lookType="132" name="Nobleman"/>
+		<list gender="0" lookType="140" name="Noblewoman" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="132" name="Nobleman" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 6: Summoner -->
 	<outfit id="6" premium="yes">
-		<list gender="0" lookType="141" name="Summoner"/>
-		<list gender="1" lookType="133" name="Summoner"/>
+		<list gender="0" lookType="141" name="Summoner" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="133" name="Summoner" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 7: Warrior -->
 	<outfit id="7" premium="yes">
-		<list gender="0" lookType="142" name="Warrior"/>
-		<list gender="1" lookType="134" name="Warrior"/>
+		<list gender="0" lookType="142" name="Warrior" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="134" name="Warrior" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 8: Barbarian -->
 	<outfit id="8" premium="yes">
-		<list gender="0" lookType="147" name="Barbarian"/>
-		<list gender="1" lookType="143" name="Barbarian"/>
+		<list gender="0" lookType="147" name="Barbarian" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="143" name="Barbarian" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 9: Druid -->
 	<outfit id="9" premium="yes">
-		<list gender="0" lookType="148" name="Druid"/>
-		<list gender="1" lookType="144" name="Druid"/>
+		<list gender="0" lookType="148" name="Druid" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="144" name="Druid" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 10: Wizard -->
 	<outfit id="10" premium="yes">
-		<list gender="0" lookType="149" name="Wizard"/>
-		<list gender="1" lookType="145" name="Wizard"/>
+		<list gender="0" lookType="149" name="Wizard" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="145" name="Wizard" unlocked="yes" enabled="yes" />
 	</outfit>
 
+	<!-- Outfit 11: Oriental -->
 	<outfit id="11" premium="yes">
-		<list gender="0" lookType="150" name="Oriental"/>
-		<list gender="1" lookType="146" name="Oriental"/>
+		<list gender="0" lookType="150" name="Oriental" unlocked="yes" enabled="yes" />
+		<list gender="1" lookType="146" name="Oriental" unlocked="yes" enabled="yes" />
 	</outfit>
 
-	<outfit id="12" premium="yes" default="0">
-		<list gender="0" lookType="155" name="Pirate"/>
-		<list gender="1" lookType="151" name="Pirate"/>
+	<!-- Outfit 12: Pirate -->
+	<outfit id="12" premium="yes">
+		<list gender="0" lookType="155" name="Pirate" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="151" name="Pirate" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="13" premium="yes" default="0">
-		<list gender="0" lookType="156" name="Assassin"/>
-		<list gender="1" lookType="152" name="Assassin"/>
+	<!-- Outfit 13: Assassin -->
+	<outfit id="13" premium="yes">
+		<list gender="0" lookType="156" name="Assassin" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="152" name="Assassin" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="14" premium="yes" default="0">
-		<list gender="0" lookType="157" name="Beggar"/>
-		<list gender="1" lookType="153" name="Beggar"/>
+	<!-- Outfit 14: Beggar -->
+	<outfit id="14" premium="yes">
+		<list gender="0" lookType="157" name="Beggar" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="153" name="Beggar" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="15" premium="yes" default="0">
-		<list gender="0" lookType="158" name="Shaman"/>
-		<list gender="1" lookType="154" name="Shaman"/>
+	<!-- Outfit 15: Shaman -->
+	<outfit id="15" premium="yes">
+		<list gender="0" lookType="158" name="Shaman" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="154" name="Shaman" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="16" premium="yes" default="0">
-		<list gender="0" lookType="252" name="Norsewoman"/>
-		<list gender="1" lookType="251" name="Norseman"/>
+	<!-- Outfit 16: Norsewoman / Norseman -->
+	<outfit id="16" premium="yes">
+		<list gender="0" lookType="252" name="Norsewoman" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="251" name="Norseman" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="17" premium="yes" default="0">
-		<list gender="0" lookType="269" name="Nightmare"/>
-		<list gender="1" lookType="268" name="Nightmare"/>
+	<!-- Outfit 17: Nightmare -->
+	<outfit id="17" premium="yes">
+		<list gender="0" lookType="269" name="Nightmare" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="268" name="Nightmare" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="18" premium="yes" default="0">
-		<list gender="0" lookType="270" name="Jester"/>
-		<list gender="1" lookType="273" name="Jester"/>
+	<!-- Outfit 18: Jester -->
+	<outfit id="18" premium="yes">
+		<list gender="0" lookType="270" name="Jester" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="273" name="Jester" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="19" premium="yes" default="0">
-		<list gender="0" lookType="279" name="Brotherhood"/>
-		<list gender="1" lookType="278" name="Brotherhood"/>
+	<!-- Outfit 19: Brotherhood -->
+	<outfit id="19" premium="yes">
+		<list gender="0" lookType="279" name="Brotherhood" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="278" name="Brotherhood" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="20" premium="yes" default="0">
-		<list gender="0" lookType="288" name="Demonhunter"/>
-		<list gender="1" lookType="289" name="Demonhunter"/>
+	<!-- Outfit 20: Demonhunter -->
+	<outfit id="20" premium="yes">
+		<list gender="0" lookType="288" name="Demonhunter" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="289" name="Demonhunter" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="21" premium="yes" default="0">
-		<list gender="0" lookType="324" name="Yalaharian"/>
-		<list gender="1" lookType="325" name="Yalaharian"/>
+	<!-- Outfit 21: Yalaharian -->
+	<outfit id="21" premium="yes">
+		<list gender="0" lookType="324" name="Yalaharian" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="325" name="Yalaharian" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="22" premium="yes" default="0">
-		<list gender="0" lookType="336" name="Warmaster"/>
-		<list gender="1" lookType="335" name="Warmaster"/>
+	<!-- Outfit 22: Warmaster -->
+	<outfit id="22" premium="yes">
+		<list gender="0" lookType="336" name="Warmaster" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="335" name="Warmaster" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="23" premium="yes" default="0">
-		<list gender="0" lookType="366" name="Wayfarer"/>
-		<list gender="1" lookType="367" name="Wayfarer"/>
+	<!-- Outfit 23: Wayfarer -->
+	<outfit id="23" premium="yes">
+		<list gender="0" lookType="366" name="Wayfarer" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="367" name="Wayfarer" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="24" default="0">
-		<list gender="0" lookType="329" name="Wedding"/>
-		<list gender="1" lookType="328" name="Wedding"/>
+	<!-- Outfit 24: Wedding -->
+	<outfit id="24">
+		<list gender="0" lookType="329" name="Wedding" unlocked="no" enabled="yes" from="quest" />
+		<list gender="1" lookType="328" name="Wedding" unlocked="no" enabled="yes" from="quest" />
 	</outfit>
 
-	<outfit id="25" access="3" premium="yes">
+	<!-- Outfit 25: Gamemaster -->
+	<outfit id="25" access="3">
 		<list gender="0-3" lookType="75" name="Gamemaster"/>
 	</outfit>
 
-	<outfit id="26" access="4" premium="yes">
+	<!-- Outfit 26: Community Manager -->
+	<outfit id="26" access="4">
 		<list gender="0-3" lookType="266" name="Community Manager"/>
 	</outfit>
 
-	<outfit id="27" access="5" premium="yes">
+	<!-- Outfit 27: God-->
+	<outfit id="27" access="5">
 		<list gender="0-3" lookType="302" name="God"/>
 	</outfit>
+
 </outfits>

@@ -1,7 +1,9 @@
 function onSay(cid, words, param, channel)
 	local t = string.explode(param, ",")
 	if t[1] ~= nil and t[2] ~= nil then
-		doBroadcastMessage(getPlayerName(cid) .. " Just gave: " .. t[2] .." ".. getItemNameById(t[1]) .. " to all online players!")
+		doBroadcastMessage(
+			getPlayerName(cid) .. " Just gave: " .. t[2] .. " " .. getItemNameById(t[1]) .. " to all online players!"
+		)
 		local list = {}
 		for i, player in ipairs(getPlayersOnline()) do
 			local playerIp = getPlayerIp(player)

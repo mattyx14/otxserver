@@ -1,0 +1,67 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<interaction>
+
+	<interact keywords="hi" focus="1">
+		<keywords>hello</keywords>
+
+		<response text="Hello, |NAME|. Ask for {spells} to browse lessons for your vocation, then say a spell name or its words.">
+			<action name="topic" value="1"/>
+		</response>
+	</interact>
+
+	<interact keywords="bye" focus="0">
+		<keywords>farewell</keywords>
+
+		<response text="Farewell."/>
+	</interact>
+
+	<interact event="onPlayerLeave" focus="0">
+		<response text="Goodbye."/>
+	</interact>
+
+	<interact keywords="job">
+		<response text="I advise every vocation about its {spells} and offer training when it is required.">
+			<action name="topic" value="1"/>
+		</response>
+	</interact>
+
+	<interact keywords="name">
+		<response text="My name is |NPCNAME|.">
+			<action name="topic" value="1"/>
+		</response>
+	</interact>
+
+	<interact keywords="spells" topic="1">
+		<keywords>spell</keywords>
+		<keywords>list</keywords>
+
+		<response>
+			<action name="topic" value="1"/>
+			<action name="script"><![CDATA[npcHelmutListSpells(cid, text)]]></action>
+		</response>
+	</interact>
+
+	<interact keywords="yes" topic="2">
+		<response>
+			<action name="topic" value="1"/>
+			<action name="script"><![CDATA[npcHelmutTeachSpell(cid, _state)]]></action>
+		</response>
+	</interact>
+	<interact keywords="no" topic="2">
+		<response text="All right. Ask for {spells} to see other lessons.">
+			<action name="topic" value="1"/>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="2">
+		<response text="Please answer {yes} or {no}.">
+			<action name="topic" value="2"/>
+		</response>
+	</interact>
+	<interact keywords="|*|" topic="1">
+		<response>
+			<action name="topic" value="1"/>
+			<action name="script"><![CDATA[npcHelmutRequestSpell(cid, text, _state)]]></action>
+		</response>
+	</interact>
+
+</interaction>

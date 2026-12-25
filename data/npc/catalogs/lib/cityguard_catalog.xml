@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interaction>
+
+	<interact keywords="hi" focus="1">
+		<keywords>hello</keywords>
+
+		<response text="Nothing to see here, move along.">
+		<action name="idle" value="1"/>
+		</response>
+	</interact>
+
+	<interact keywords="bye" focus="0">
+		<keywords>farewell</keywords>
+
+		<response text="Good bye."/>
+	</interact>
+
+</interaction>

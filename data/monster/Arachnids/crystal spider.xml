@@ -1,22 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Crystal Spider" nameDescription="a crystal spider" race="undead" experience="900" speed="340" manacost="0">
+<monster name="Crystal Spider" nameDescription="a crystal spider" race="venom" experience="900" speed="289" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="speed"; attacks #3 name="combat" type="COMBAT_ICEDAMAGE"; attacks #4 name="speed"; defenses #1 name="speed" -->
 	<health now="1250" max="1250"/>
 	<look type="263" corpse="7344"/>
-	<targetchange speed="20000" chance="8"/>
+	<!-- Canary target weights nearest=70, health=20, random=10, mitigation=1.60 and isBlockable=false are not mapped; OTX immunities retained. -->
+	<targetchange interval="4000" chance="15"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
-		<flag staticattack="60"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="80"/>
 		<flag lightlevel="0"/>
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="40" attack="100" poison="8"/>
@@ -28,7 +34,7 @@
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
 	</attacks>
-	<defenses armor="25" defense="20">
+	<defenses armor="43" defense="0">
 		<defense name="speed" interval="3000" chance="40" speedchange="380" duration="80000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
@@ -45,26 +51,28 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="Screeech!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="82" chance="100000"/><!-- gold coin -->
-		<item id="2148" countmax="83" chance="100000"/><!-- gold coin -->
-		<item id="7589" chance="14285"/><!-- strong mana potion -->
-		<item id="2463" chance="10000"/><!-- plate armor -->
-		<item id="2478" chance="10000"/><!-- brass legs -->
-		<item id="7364" countmax="6" chance="6250"/><!-- sniper arrow -->
-		<item id="2463" chance="5263"/><!-- ice cube -->
-		<item id="2457" chance="4545"/><!-- steel helmet -->
-		<item id="7449" chance="2564"/><!-- crystal sword -->
-		<item id="5879" chance="2222"/><!-- spider silk-->
-		<item id="2169" chance="1587"/><!-- time ring -->
-		<item id="7290" chance="1010"/><!-- shard -->
-		<item id="2477" chance="952"/><!-- knight legs -->
-		<item id="2476" chance="684"/><!-- knight armor -->
-		<item id="7902" chance="265"/><!-- glacier mask -->
-		<item id="2171" chance="212"/><!-- platinum amulet -->
-		<item id="7437" chance="159"/><!-- sapphire hammer -->
+		<item id="2124" chance="1560"/><!-- crystal ring -->
+		<item id="2125" chance="1640"/><!-- crystal necklace -->
+		<item id="2148" countmax="197" chance="100000"/><!-- gold coin -->
+		<item id="2169" chance="1480"/><!-- time ring -->
+		<item id="2171" chance="130"/><!-- platinum amulet -->
+		<item id="2457" chance="5200"/><!-- steel helmet -->
+		<item id="7441" chance="5000"/><!-- ice cube -->
+		<item id="2463" chance="9993"/><!-- plate armor -->
+		<item id="2478" chance="10000"/><!-- existing OTX brass legs -->
+		<item id="2476" chance="560"/><!-- knight armor -->
+		<item id="2477" chance="760"/><!-- knight legs -->
+		<item id="5801" chance="80"/><!-- jewelled backpack -->
+		<item id="5879" chance="2010"/><!-- spider silk -->
+		<item id="7290" chance="740"/><!-- shard -->
+		<item id="7364" countmax="6" chance="5840"/><!-- sniper arrow -->
+		<item id="7437" chance="140"/><!-- sapphire hammer -->
+		<item id="7449" chance="2490"/><!-- crystal sword -->
+		<item id="7589" chance="14950"/><!-- strong mana potion -->
+		<item id="7902" chance="670"/><!-- glacier mask -->
 	</loot>
 </monster>

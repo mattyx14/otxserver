@@ -1,27 +1,26 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Outfits system: Handles outfit definitions, loading, and management.
+ * Responsible for parsing outfit data, mapping lookTypes, genders,
+ * addon requirements, and applying outfit-based bonuses and effects.
+ */
 
-#ifndef __OUTFIT__
-#define __OUTFIT__
+#ifndef OTX_OUTFIT_H
+#define OTX_OUTFIT_H
 
 #include "otsystem.h"
 #include "enums.h"
 #include "const.h"
 #include "tools.h"
+
+#include <unordered_map>
+#include <string>
+#include <vector>
+#include <map>
 
 enum AddonRequirement_t
 {
@@ -35,43 +34,86 @@ enum AddonRequirement_t
 struct Outfit
 {
 	Outfit()
+		: requirement(REQUIREMENT_BOTH), isDefault(true), unlocked(true), enabled(true), isPremium(false), regeneration(false),
+			accessLevel(0), addons(0), speed(0), attackSpeed(0), healthGain(0), healthTicks(0), manaGain(0), manaTicks(0),
+			conditionSuppressions(0), outfitId(0), lookType(0)
 	{
 		memset(skills, 0, sizeof(skills));
 		memset(skillsPercent, 0, sizeof(skillsPercent));
-		memset(stats, 0, sizeof(stats));
-		memset(statsPercent, 0, sizeof(statsPercent));
 
 		memset(absorb, 0, sizeof(absorb));
 		memset(reflect[REFLECT_PERCENT], 0, sizeof(reflect[REFLECT_PERCENT]));
 		memset(reflect[REFLECT_CHANCE], 0, sizeof(reflect[REFLECT_CHANCE]));
-
-		isDefault = true;
-		requirement = REQUIREMENT_BOTH;
-		isPremium = manaShield = invisible = regeneration = false;
-		outfitId = lookType = addons = accessLevel = speed = attackSpeed = 0;
-		healthGain = healthTicks = manaGain = manaTicks = conditionSuppressions = 0;
 	}
 
-	bool isDefault, isPremium, manaShield, invisible, regeneration;
 	AddonRequirement_t requirement;
-	int16_t absorb[COMBAT_LAST + 1], reflect[REFLECT_LAST + 1][COMBAT_LAST + 1];
 
-	uint16_t accessLevel, addons;
-	int32_t skills[SKILL_LAST + 1], skillsPercent[SKILL_LAST + 1], stats[STAT_LAST + 1], statsPercent[STAT_LAST + 1],
-		speed, attackSpeed, healthGain, healthTicks, manaGain, manaTicks, conditionSuppressions;
+	bool isDefault;
+	bool unlocked;
+	bool enabled;
+	bool isPremium;
+	bool regeneration;
 
-	uint32_t outfitId, lookType;
-	std::string name, storageId, storageValue;
+	int16_t absorb[COMBAT_LAST + 1];
+	int16_t reflect[REFLECT_LAST + 1][COMBAT_LAST + 1];
+
+	uint16_t accessLevel;
+	uint16_t addons;
+
+	int32_t skills[SKILL_LAST + 1];
+	int32_t skillsPercent[SKILL_LAST + 1];
+	int32_t speed;
+	int32_t attackSpeed;
+	int32_t healthGain;
+	int32_t healthTicks;
+	int32_t manaGain;
+	int32_t manaTicks;
+	int32_t conditionSuppressions;
+
+	uint32_t outfitId;
+	uint32_t lookType;
+
+	std::string name;
+	std::string storageId;
+	std::string storageValue;
+	std::string source;
+
 	IntegerVec groups;
+	IntegerVec allowedVocations;
 };
 
-typedef std::list<Outfit> OutfitList;
 typedef std::map<uint32_t, Outfit> OutfitMap;
 
 class Outfits
 {
 	public:
-		virtual ~Outfits() {}
+		struct LuaAddonAttributes
+		{
+			int32_t skills[SKILL_LAST + 1]{};
+			int32_t skillsPercent[SKILL_LAST + 1]{};
+			int32_t speed{};
+			int32_t attackSpeed{};
+			int32_t healthGain{};
+			int32_t healthTicks{};
+			int32_t manaGain{};
+			int32_t manaTicks{};
+			int32_t conditionSuppressions{};
+			int16_t conditionSuppressionChance[32]{};
+			int16_t absorb[COMBAT_LAST + 1]{};
+			int16_t absorbChance[COMBAT_LAST + 1]{};
+			int16_t reflect[REFLECT_LAST + 1][COMBAT_LAST + 1]{};
+		};
+
+		struct LuaAddonRegistry
+		{
+			std::map<uint64_t, LuaAddonAttributes> attributes;
+			std::map<uint32_t, IntegerVec> allowedVocations;
+		};
+
+		void swapLuaAddonRegistry(LuaAddonRegistry& registry);
+
+		~Outfits() = default;
+
 		static Outfits* getInstance()
 		{
 			static Outfits instance;
@@ -79,27 +121,41 @@ class Outfits
 		}
 
 		bool loadFromXml();
-		bool parseOutfitNode(xmlNodePtr p);
+		bool reload();
+		bool parseOutfitNode(pugi::xml_node p);
 
-		const OutfitMap& getOutfits(uint16_t sex) {return outfitsMap[sex];}
+		const OutfitMap& getOutfits(uint16_t sex) { return outfitsMap[sex]; }
 
-		bool getOutfit(uint32_t outfitId, uint16_t sex, Outfit& outfit);
-		bool getOutfit(uint32_t lookType, Outfit& outfit);
+		bool getOutfit(uint32_t outfitId, uint16_t sex, Outfit& outfit) noexcept;
+		bool getOutfit(uint32_t lookType, Outfit& outfit) noexcept;
+
+		uint32_t getOutfitId(uint32_t lookType) noexcept;
+
+		const Outfit* getOutfitByLookType(uint16_t sex, uint16_t lookType) noexcept;
+
+		int16_t getOutfitAbsorb(uint32_t lookType, uint16_t sex, uint16_t addons, uint32_t vocationId, CombatType_t combat) noexcept;
+		int16_t getOutfitReflect(uint32_t lookType, uint16_t sex, uint16_t addons, uint32_t vocationId, CombatType_t combat) noexcept;
+		int16_t getOutfitSuppressChance(uint32_t lookType, uint16_t addons, uint32_t vocationId, uint32_t condition) noexcept;
+		int32_t getOutfitAttackSpeed(uint32_t lookType, uint16_t sex, uint16_t addons, uint32_t vocationId) const;
 
 		bool addAttributes(uint32_t playerId, uint32_t outfitId, uint16_t sex, uint16_t addons);
-		bool removeAttributes(uint32_t playerId, uint32_t outfitId, uint16_t sex);
-
-		uint32_t getOutfitId(uint32_t lookType);
-
-		const Outfit* getOutfitByLookType(uint16_t sex, uint16_t lookType);
-
-		int16_t getOutfitAbsorb(uint32_t lookType, uint16_t sex, CombatType_t combat);
-		int16_t getOutfitReflect(uint32_t lookType, uint16_t sex, CombatType_t combat);
+		bool removeAttributes(uint32_t playerId, uint32_t outfitId, uint16_t sex, uint16_t addons);
+		static bool registerLuaAddonAttributes(uint32_t lookType, uint16_t addons, uint32_t vocationId,
+			const LuaAddonAttributes& attributes);
+		static bool hasLuaAddonAttributes(uint32_t lookType, uint16_t addons, uint32_t vocationId);
+		static bool isLuaVocationAllowed(uint32_t lookType, uint32_t vocationId);
 
 	private:
-		Outfits() {}
+		Outfits() = default;
 
-		OutfitList allOutfits;
+		std::vector<Outfit> allOutfits;
 		std::map<uint16_t, OutfitMap> outfitsMap;
+		std::unordered_map<uint32_t, uint32_t> lookTypeToId;
+		std::map<uint64_t, LuaAddonAttributes> luaAddonAttributes;
+		std::map<uint32_t, IntegerVec> luaAllowedVocations;
+		const LuaAddonAttributes* getLuaAddonAttributes(uint32_t lookType, uint16_t addons, uint32_t vocationId) const;
+		bool applyLuaAddonAttributes(Player* player, uint32_t lookType, uint16_t addons);
+		bool removeLuaAddonAttributes(Player* player, uint32_t lookType, uint16_t addons);
 };
-#endif
+
+#endif // OTX_OUTFIT_H

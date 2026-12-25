@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Quara Mantassin Scout" nameDescription="a quara mantassin scout" race="blood" experience="100" speed="270" manacost="480">
+<monster name="Quara Mantassin Scout" nameDescription="a quara mantassin scout" race="blood" experience="100" speed="180" manacost="480">
 	<health now="220" max="220"/>
 	<look type="72" corpse="6064"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,14 +16,19 @@
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="45" attack="110"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-110"><attribute key="areaEffect" value="redspark"/></attack>
 	</attacks>
-	<defenses armor="15" defense="15"/>
+	<defenses armor="7" defense="15"/>
 	<elements>
 	<element energyPercent="-10"/>
+		<element earthPercent="-10"/>
 	</elements>
+	<!-- Existing immunities retained: damage and condition immunity behavior requires review. -->
 	<immunities>
 		<immunity ice="1"/>
 		<immunity fire="1"/>
@@ -35,13 +40,13 @@
 		<voice sentence="Shrrrr"/>
 	</voices>
 	<loot>
-    <item id="2148" countmax="30" chance="50000" /><!-- gold coin -->
-    <item id="2464" chance="4761" /><!-- chain armor -->
-    <item id="12445" chance="1315" /><!-- mantassin tail -->
-    <item id="2229" chance="892" /><!-- skull -->
-    <item id="2377" chance="763" /><!-- two handed sword -->
-    <item id="5895" chance="321" /><!-- fish fin -->
-    <item id="2165" chance="304" /><!-- stealth ring -->
-	<item id="2146" chance="186" /><!-- small sapphire -->
-</loot>
+		<item id="2148" countmax="30" chance="94000"/><!-- gold coin -->
+		<item id="12445" chance="7780"/><!-- mantassin tail -->
+		<item id="2464" chance="5061"/><!-- chain armor -->
+		<item id="2229" chance="990"/><!-- skull: Canary server id 3114; variant unverified -->
+		<item id="2146" chance="990"/><!-- small sapphire -->
+		<item id="2377" chance="810"/><!-- two handed sword -->
+		<item id="2165" chance="710"/><!-- stealth ring: Canary server id 3049; variant unverified -->
+		<item id="5895" chance="360"/><!-- fish fin -->
+	</loot>
 </monster>

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Merlkin" nameDescription="a merlkin" race="blood" experience="145" speed="200" manacost="0">
+<monster name="Merlkin" nameDescription="a merlkin" race="blood" experience="145" speed="247" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<!-- Canary pending: Bestiary, target strategy and mitigation have no verified OTX equivalent. -->
 	<health now="235" max="235"/>
 	<look type="117" corpse="6044"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,26 +14,34 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="4"/>
-		<flag staticattack="90"/>
+		<flag staticattack="70"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="20" attack="20"/>
-		<attack name="fire" interval="2000" chance="13" range="7" min="-60" max="-90">
+		<!-- Canary attack #1: name=melee -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-30"/>
+		<!-- Canary attack #2: name=combat type=COMBAT_FIREDAMAGE -->
+		<attack name="fire" interval="2000" chance="15" range="7" min="-60" max="-90">
 			<attribute key="shootEffect" value="fire"/>
-			<attribute key="areaEffect" value="firearea"/>
+			<attribute key="areaEffect" value="fire"/>
 		</attack>
-		<attack name="energy" interval="3000" chance="34" range="7" min="-15" max="-45">
+		<!-- Canary attack #3: name=combat type=COMBAT_ENERGYDAMAGE -->
+		<attack name="energy" interval="2000" chance="20" range="7" min="-15" max="-45">
 			<attribute key="shootEffect" value="energy"/>
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
-		<attack name="poisonfield" interval="1000" chance="15" range="7" radius="1" target="1">
-			<attribute key="shootEffect" value="energy"/>
+		<!-- Canary attack #4: name=poisonfield -->
+		<attack name="poisonfield" interval="2000" chance="15" range="7" radius="1" target="1">
+			<attribute key="shootEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="16" defense="10">
-		<defense name="healing" interval="1000" chance="10" min="10" max="40">
+	<defenses armor="16" defense="15">
+		<!-- Canary defense #1: name=combat type=COMBAT_HEALING -->
+		<defense name="healing" interval="2000" chance="25" min="30" max="40">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
@@ -45,7 +54,6 @@
 	</elements>
 	<immunities>
 		<immunity outfit="1"/>
-		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
@@ -54,14 +62,15 @@
 		<voice sentence="Chakka! Chakka!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="62" chance="19500"/><!-- gold coin -->
-		<item id="2676" countmax="12" chance="5500"/><!-- banana -->
-		<item id="2675" countmax="5" chance="1700"/><!-- orange -->
-		<item id="2188" chance="1750"/><!-- wand of decay -->
-		<item id="2162" chance="9000"/><!-- magic lightwand -->
-		<item id="7620" chance="1000"/><!-- mana potion -->
-		<item id="2150" chance="750"/><!-- small amethyst -->
-		<item id="5883" chance="1500"/><!-- ape fur -->
-		<item id="3966" chance="400"/><!-- banana staff -->
+		<item name="gold coin" countmax="45" chance="69500"/>
+		<item name="small amethyst" chance="260"/>
+		<item id="2162" chance="3000"/><!-- magic light wand -->
+		<item name="wand of decay" chance="1050"/>
+		<item name="orange" countmax="5" chance="1000"/>
+		<item name="banana" countmax="12" chance="30350"/>
+		<item name="banana staff" chance="100"/>
+		<item name="ape fur" chance="1000"/>
+		<item name="mana potion" chance="660"/>
+		<item name="banana sash" chance="1800"/>
 	</loot>
 </monster>

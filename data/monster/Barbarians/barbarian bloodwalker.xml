@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Barbarian Bloodwalker" nameDescription="a barbarian bloodwalker" race="blood" experience="195" speed="205" manacost="590">
+<monster name="Barbarian Bloodwalker" nameDescription="a barbarian bloodwalker" race="blood" experience="195" speed="296" manacost="590"><!-- Canary source spells (migration pending): attacks #1 name="melee"; defenses #1 name="speed" -->
 	<health now="305" max="305"/>
 	<look type="255" head="114" body="132" legs="132" feet="132" corpse="6080"/>
 	<targetchange interval="2000" chance="5"/>
@@ -8,10 +8,14 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="1"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
+		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag staticattack="80"/>
 		<flag lightlevel="0"/>
 		<flag lightcolor="0"/>
@@ -19,39 +23,40 @@
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="80"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-240"/>
 	</attacks>
-	<defenses armor="15" defense="15">
+	<defenses armor="9" defense="0">
 		<defense name="speed" interval="1000" chance="12" speedchange="260" duration="40000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
-		<element physicalPercent="5"/>
+		<element physicalPercent="10"/>
 		<element holyPercent="20"/>
 		<element energyPercent="10"/>
 		<element icePercent="50"/>
-		<element deathPercent="-7"/>
+		<element deathPercent="-10"/>
 		<element earthPercent="-5"/>
 	</elements>
-	<voices interval="2000" chance="20">
-		<voice sentence="YAAAHEEE!"/>
-		<voice sentence="SLAUGHTER!"/>
-		<voice sentence="CARNAGE!"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="YAAAHEEE!" yell="1"/>
+		<voice sentence="SLAUGHTER!" yell="1"/>
+		<voice sentence="CARNAGE!" yell="1"/>
 		<voice sentence="You can run but you can't hide"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="15" chance="20000"/><!-- gold coin -->
-		<item id="2671" chance="14250"/><!-- ham -->
+		<item id="2148" countmax="12" chance="55310"/><!-- gold coin -->
+		<item id="2671" chance="4900"/><!-- ham -->
+		<!-- Canary numeric lamp ID is not verified for this client; retain OTX entry. -->
 		<item id="2044" chance="12500"/><!-- lamp -->
-		<item id="2381" chance="10750"/><!-- halberd -->
-		<item id="2458" chance="9000"/><!-- chain helmet -->
-		<item id="2378" chance="9000"/><!-- battle axe -->
-		<item id="2464" chance="5400"/><!-- chain armor -->
-		<item id="5911" chance="250"/><!-- red piece of cloth -->
-		<item id="7618" chance="2000"/><!-- health potion -->
-		<item id="3962" chance="500"/><!-- beastslayer axe -->
-		<item id="7457" chance="500"/><!-- fur boots -->
+		<item id="2381" chance="6740"/><!-- halberd -->
+		<item id="2458" chance="10520"/><!-- chain helmet -->
+		<item id="2378" chance="5910"/><!-- battle axe -->
+		<item id="2464" chance="10420"/><!-- chain armor -->
+		<item id="5911" chance="540"/><!-- red piece of cloth -->
+		<item id="7618" chance="980"/><!-- health potion -->
+		<item id="3962" chance="380"/><!-- beastslayer axe -->
+		<item id="7457" chance="100"/><!-- fur boots -->
 		<item id="7290" chance="300"/><!-- shard -->
 	</loot>
 </monster>

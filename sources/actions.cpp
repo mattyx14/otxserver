@@ -1,55 +1,58 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Actions system: item use handlers, script bindings, and event dispatch.
+ */
+
 #include "otpch.h"
-
 #include "const.h"
-
 #include "actions.h"
 #include "tools.h"
-
 #include "player.h"
 #include "monster.h"
 #include "npc.h"
-
 #include "item.h"
+#include "mailbox.h"
 #include "container.h"
-
 #include "game.h"
 #include "configmanager.h"
-
 #include "combat.h"
 #include "spells.h"
-
 #include "house.h"
 #include "beds.h"
-
-#include <libxml/xmlmemory.h>
-#include <libxml/parser.h>
 
 extern Game g_game;
 extern Spells* g_spells;
 extern Actions* g_actions;
 extern ConfigManager g_config;
 
-Actions::Actions():
-m_interface("Action Interface")
+namespace
+{
+	constexpr int32_t MIN_ACTION_ID = 1;
+	constexpr int32_t MAX_ACTION_ID = static_cast<int32_t>(std::numeric_limits<uint16_t>::max());
+
+	bool isValidActionId(int32_t id)
+	{
+		return id >= MIN_ACTION_ID &&
+			id <= MAX_ACTION_ID;
+	}
+
+	bool isValidActionRange(int32_t firstId, int32_t lastId)
+	{
+		return isValidActionId(firstId) &&
+			isValidActionId(lastId) &&
+			firstId <= lastId;
+	}
+}
+
+Actions::Actions() :
+	defaultAction(nullptr),
+	m_interface("Action Interface")
 {
 	m_interface.initState();
-	defaultAction = NULL;
 }
 
 Actions::~Actions()
@@ -57,305 +60,363 @@ Actions::~Actions()
 	clear();
 }
 
-inline void Actions::clearMap(ActionUseMap& map)
+void Actions::clearMap(ActionUseMap& map)
 {
-	for(ActionUseMap::iterator it = map.begin(); it != map.end(); ++it)
-		delete it->second;
-
 	map.clear();
+}
+
+void Actions::deleteActionIfUnreferenced(Action* action)
+{
+	if (!action)
+		return;
+
+	const auto isReferenced = [action](const ActionUseMap& map)
+	{
+		for (const auto& entry : map)
+		{
+			if (entry.second == action)
+				return true;
+		}
+
+		return false;
+	};
+
+	if (defaultAction == action ||
+		isReferenced(useItemMap) ||
+		isReferenced(uniqueItemMap) ||
+		isReferenced(actionItemMap))
+		return;
+
+	delete action;
 }
 
 void Actions::clear()
 {
+	std::unordered_set<Action*> actions;
+	for (const auto& entry : useItemMap)
+		actions.insert(entry.second);
+
+	for (const auto& entry : uniqueItemMap)
+		actions.insert(entry.second);
+
+	for (const auto& entry : actionItemMap)
+		actions.insert(entry.second);
+
+	if (defaultAction)
+		actions.insert(defaultAction);
+
 	clearMap(useItemMap);
 	clearMap(uniqueItemMap);
 	clearMap(actionItemMap);
 
+	for (Action* action : actions)
+		delete action;
+
 	m_interface.reInitState();
-	delete defaultAction;
-	defaultAction = NULL;
+
+	defaultAction = nullptr;
 }
 
 Event* Actions::getEvent(const std::string& nodeName)
 {
-	if(asLowerCaseString(nodeName) == "action")
+	if (asLowerCaseString(nodeName) == "action")
 		return new Action(&m_interface);
 
-	return NULL;
+	return nullptr;
 }
 
-bool Actions::registerEvent(Event* event, xmlNodePtr p, bool override)
+void Actions::registerItemID(int32_t itemId, Event* event)
+{
+	if (!event || !isValidActionId(itemId))
+		return;
+
+	Action* action = dynamic_cast<Action*>(event);
+
+	if (!action)
+		return;
+
+	useItemMap[static_cast<uint16_t>(itemId)] = action;
+}
+
+void Actions::registerActionID(int32_t actionId, Event* event)
+{
+	if (!event || !isValidActionId(actionId))
+		return;
+
+	Action* action = dynamic_cast<Action*>(event);
+
+	if (!action)
+		return;
+
+	actionItemMap[static_cast<uint16_t>(actionId)] = action;
+}
+
+void Actions::registerUniqueID(int32_t uniqueId, Event* event)
+{
+	if (!event || !isValidActionId(uniqueId))
+		return;
+
+	Action* action = dynamic_cast<Action*>(event);
+
+	if (!action)
+		return;
+
+	uniqueItemMap[static_cast<uint16_t>(uniqueId)] = action;
+}
+
+bool Actions::registerEvent(Event* event, pugi::xml_node node, bool doOverride)
 {
 	Action* action = dynamic_cast<Action*>(event);
-	if(!action)
+
+	if (!action || !node)
 		return false;
 
-	std::string strValue;
-	if(readXMLString(p, "default", strValue) && booleanString(strValue))
+	bool registeredAny = false;
+
+	std::string value;
+	std::string endValue;
+
+	if (readXMLString(node, "default", value) && booleanString(value))
 	{
-		if(!defaultAction)
-			defaultAction = action;
-		else if(override)
+		if (!defaultAction)
 		{
-			delete defaultAction;
 			defaultAction = action;
 		}
+		else if (doOverride)
+		{
+			Action* previousAction = defaultAction;
+			defaultAction = action;
+			deleteActionIfUnreferenced(previousAction);
+		}
 		else
-			std::clog << "[Warning - Actions::registerEvent] You cannot define more than one default action, if you want to do so "
-				<< "Please define \"override\"." << std::endl;
+		{
+			std::clog
+				<< "[Warning - Actions::registerEvent] "
+				<< "You cannot define more than one default action. "
+				<< "Use \"override\" to replace it."
+				<< std::endl;
+
+			return false;
+		}
 
 		return true;
 	}
 
-	bool success = true;
-	std::string endValue;
-	if(readXMLString(p, "itemid", strValue))
+	const auto registerIdList = [&](ActionUseMap& map, const std::string& source, const char* idName) -> bool
 	{
-		IntegerVec intVector;
-		if(!parseIntegerVec(strValue, intVector))
+		IntegerVec ids;
+
+		if (!parseIntegerVec(source, ids) || ids.empty())
 		{
-			std::clog << "[Warning - Actions::registerEvent] Invalid itemid - '" << strValue << "'" << std::endl;
+			std::clog
+				<< "[Warning - Actions::registerEvent] Invalid "
+				<< idName << " - '" << source << "'."
+				<< std::endl;
+
 			return false;
 		}
 
-		if(useItemMap.find(intVector[0]) != useItemMap.end())
+		bool registered = false;
+
+		for (const int32_t id : ids)
 		{
-			if(!override)
+			if (!isValidActionId(id))
 			{
-				std::clog << "[Warning - Actions::registerEvent] Duplicate registered item id: " << intVector[0] << std::endl;
-				success = false;
+				std::clog
+					<< "[Warning - Actions::registerEvent] Invalid "
+					<< idName << ": " << id << "."
+					<< std::endl;
+
+				continue;
 			}
-			else
-				delete useItemMap[intVector[0]];
-		}
 
-		if(success)
-			useItemMap[intVector[0]] = action;
+			const uint16_t mapId = static_cast<uint16_t>(id);
 
-		for(size_t i = 1, size = intVector.size(); i < size; ++i)
-		{
-			if(useItemMap.find(intVector[i]) != useItemMap.end())
+			auto existing = map.find(mapId);
+
+			if (existing != map.end())
 			{
-				if(!override)
+				if (!doOverride)
 				{
-					std::clog << "[Warning - Actions::registerEvent] Duplicate registered item id: " << intVector[i] << std::endl;
+					std::clog
+						<< "[Warning - Actions::registerEvent] "
+						<< "Duplicate registered "
+						<< idName << ": " << id << "."
+						<< std::endl;
+
 					continue;
 				}
-				else
-					delete useItemMap[intVector[i]];
+
+				Action* existingAction = existing->second;
+				map.erase(existing);
+				deleteActionIfUnreferenced(existingAction);
 			}
 
-			useItemMap[intVector[i]] = new Action(action);
+			map.emplace(mapId, new Action(action));
+			registered = true;
+			registeredAny = true;
 		}
-	}
-	else if(readXMLString(p, "fromid", strValue) && readXMLString(p, "toid", endValue))
-	{
-		IntegerVec intVector = vectorAtoi(explodeString(strValue, ";")), endVector = vectorAtoi(explodeString(endValue, ";"));
-		if(intVector[0] && endVector[0] && intVector.size() == endVector.size())
-		{
-			int32_t tmp = 0;
-			for(size_t i = 0, size = intVector.size(); i < size; ++i)
-			{
-				tmp = intVector[i];
-				while(intVector[i] <= endVector[i])
-				{
-					if(useItemMap.find(intVector[i]) != useItemMap.end())
-					{
-						if(!override)
-						{
-							std::clog << "[Warning - Actions::registerEvent] Duplicate registered item with id: " << intVector[i] <<
-								", in fromid: " << tmp << " and toid: " << endVector[i] << std::endl;
-							intVector[i]++;
-							continue;
-						}
-						else
-							delete useItemMap[intVector[i]];
-					}
 
-					useItemMap[intVector[i]++] = new Action(action);
-				}
-			}
-		}
-		else
-			std::clog << "[Warning - Actions::registerEvent] Malformed entry (from item: \"" << strValue <<
-				"\", to item: \"" << endValue << "\")" << std::endl;
-	}
+		return registered;
+	};
 
-	if(readXMLString(p, "uniqueid", strValue))
+	const auto registerIdRanges = [&](ActionUseMap& map, const std::string& firstValues,
+		const std::string& lastValues, const char* idName) -> bool
 	{
-		IntegerVec intVector;
-		if(!parseIntegerVec(strValue, intVector))
+		const StringVec firstIds = explodeString(firstValues, ";");
+		const StringVec lastIds = explodeString(lastValues, ";");
+
+		if (firstIds.empty() || lastIds.empty() || firstIds.size() != lastIds.size())
 		{
-			std::clog << "[Warning - Actions::registerEvent] Invalid uniqueid - '" << strValue << "'" << std::endl;
+			std::clog
+				<< "[Warning - Actions::registerEvent] Malformed "
+				<< idName << " range (from: \""
+				<< firstValues << "\", to: \""
+				<< lastValues << "\")."
+				<< std::endl;
+
 			return false;
 		}
 
-		if(uniqueItemMap.find(intVector[0]) != uniqueItemMap.end())
-		{
-			if(!override)
-			{
-				std::clog << "[Warning - Actions::registerEvent] Duplicate registered item uid: " << intVector[0] << std::endl;
-				success = false;
-			}
-			else
-				delete uniqueItemMap[intVector[0]];
-		}
+		bool registered = false;
 
-		if(success)
-			uniqueItemMap[intVector[0]] = action;
-
-		for(size_t i = 1, size = intVector.size(); i < size; ++i)
+		for (size_t index = 0; index < firstIds.size(); ++index)
 		{
-			if(uniqueItemMap.find(intVector[i]) != uniqueItemMap.end())
+			int32_t firstId = 0;
+			int32_t lastId = 0;
+
+			if (!parseInteger32(firstIds[index], firstId) || !parseInteger32(lastIds[index], lastId))
 			{
-				if(!override)
-				{
-					std::clog << "[Warning - Actions::registerEvent] Duplicate registered item uid: " << intVector[i] << std::endl;
-					continue;
-				}
-				else
-					delete uniqueItemMap[intVector[i]];
+				std::clog << "[Warning - Actions::registerEvent] Invalid " << idName
+					<< " range: " << firstIds[index] << " to " << lastIds[index] << "." << std::endl;
+				continue;
 			}
 
-			uniqueItemMap[intVector[i]] = new Action(action);
-		}
-	}
-	else if(readXMLString(p, "fromuid", strValue) && readXMLString(p, "touid", endValue))
-	{
-		IntegerVec intVector = vectorAtoi(explodeString(strValue, ";")), endVector = vectorAtoi(explodeString(endValue, ";"));
-		if(intVector[0] && endVector[0] && intVector.size() == endVector.size())
-		{
-			int32_t tmp = 0;
-			for(size_t i = 0, size = intVector.size(); i < size; ++i)
+			if (!isValidActionRange(firstId, lastId))
 			{
-				tmp = intVector[i];
-				while(intVector[i] <= endVector[i])
+				std::clog
+					<< "[Warning - Actions::registerEvent] Invalid "
+					<< idName << " range: "
+					<< firstId << " to " << lastId << "."
+					<< std::endl;
+
+				continue;
+			}
+
+			for (int32_t currentId = firstId; currentId <= lastId; ++currentId)
+			{
+				const uint16_t mapId = static_cast<uint16_t>(currentId);
+
+				auto existing = map.find(mapId);
+
+				if (existing != map.end())
 				{
-					if(uniqueItemMap.find(intVector[i]) != uniqueItemMap.end())
+					if (!doOverride)
 					{
-						if(!override)
-						{
-							std::clog << "[Warning - Actions::registerEvent] Duplicate registered item with uid: " << intVector[i] <<
-								", in fromuid: " << tmp << " and touid: " << endVector[i] << std::endl;
-							intVector[i]++;
-							continue;
-						}
-						else
-							delete uniqueItemMap[intVector[i]];
+						std::clog
+							<< "[Warning - Actions::registerEvent] "
+							<< "Duplicate registered "
+							<< idName << ": " << currentId
+							<< ", in range " << firstId
+							<< " to " << lastId << "."
+							<< std::endl;
+
+						continue;
 					}
 
-					uniqueItemMap[intVector[i]++] = new Action(action);
+					Action* existingAction = existing->second;
+					map.erase(existing);
+					deleteActionIfUnreferenced(existingAction);
 				}
+
+				map.emplace(mapId, new Action(action));
+				registered = true;
+				registeredAny = true;
 			}
 		}
-		else
-			std::clog << "[Warning - Actions::registerEvent] Malformed entry (from unique: \"" << strValue <<
-				"\", to unique: \"" << endValue << "\")" << std::endl;
-	}
 
-	if(readXMLString(p, "actionid", strValue) || readXMLString(p, "aid", strValue))
+		return registered;
+	};
+
+	if (readXMLString(node, "itemid", value))
 	{
-		IntegerVec intVector;
-		if(!parseIntegerVec(strValue, intVector))
-		{
-			std::clog << "[Warning - Actions::registerEvent] Invalid actionid - '" << strValue << "'" << std::endl;
-			return false;
-		}
-
-		if(actionItemMap.find(intVector[0]) != actionItemMap.end())
-		{
-			if(!override)
-			{
-				std::clog << "[Warning - Actions::registerEvent] Duplicate registered item aid: " << intVector[0] << std::endl;
-				success = false;
-			}
-			else
-				delete actionItemMap[intVector[0]];
-		}
-
-		if(success)
-			actionItemMap[intVector[0]] = action;
-
-		for(size_t i = 1, size = intVector.size(); i < size; ++i)
-		{
-			if(actionItemMap.find(intVector[i]) != actionItemMap.end())
-			{
-				if(!override)
-				{
-					std::clog << "[Warning - Actions::registerEvent] Duplicate registered item aid: " << intVector[i] << std::endl;
-					continue;
-				}
-				else
-					delete actionItemMap[intVector[i]];
-			}
-
-			actionItemMap[intVector[i]] = new Action(action);
-		}
+		registerIdList(useItemMap, value, "item id");
 	}
-	else if(readXMLString(p, "fromaid", strValue) && readXMLString(p, "toaid", endValue))
+	else if (readXMLString(node, "fromid", value) && readXMLString(node, "toid", endValue))
 	{
-		IntegerVec intVector = vectorAtoi(explodeString(strValue, ";")), endVector = vectorAtoi(explodeString(endValue, ";"));
-		if(intVector[0] && endVector[0] && intVector.size() == endVector.size())
-		{
-			int32_t tmp = 0;
-			for(size_t i = 0, size = intVector.size(); i < size; ++i)
-			{
-				tmp = intVector[i];
-				while(intVector[i] <= endVector[i])
-				{
-					if(actionItemMap.find(intVector[i]) != actionItemMap.end())
-					{
-						if(!override)
-						{
-							std::clog << "[Warning - Actions::registerEvent] Duplicate registered item with aid: " << intVector[i] <<
-								", in fromaid: " << tmp << " and toaid: " << endVector[i] << std::endl;
-							intVector[i]++;
-							continue;
-						}
-						else
-							delete actionItemMap[intVector[i]];
-					}
-
-					actionItemMap[intVector[i]++] = new Action(action);
-				}
-			}
-		}
-		else
-			std::clog << "[Warning - Actions::registerEvent] Malformed entry (from action: \"" << strValue <<
-				"\", to action: \"" << endValue << "\")" << std::endl;
+		registerIdRanges(useItemMap, value, endValue, "item id");
 	}
 
-	return success;
+	if (readXMLString(node, "uniqueid", value))
+	{
+		registerIdList(uniqueItemMap, value, "unique id");
+	}
+	else if (readXMLString(node, "fromuid", value) && readXMLString(node, "touid", endValue))
+	{
+		registerIdRanges(uniqueItemMap, value, endValue, "unique id");
+	}
+
+	if (readXMLString(node, "actionid", value) || readXMLString(node, "aid", value))
+	{
+		registerIdList(actionItemMap, value, "action id");
+	}
+	else if (readXMLString(node, "fromaid", value) && readXMLString(node, "toaid", endValue))
+	{
+		registerIdRanges(actionItemMap, value, endValue, "action id");
+	}
+
+	if (registeredAny)
+		delete action;
+	else
+		std::clog << "[Warning - Actions::registerEvent] No valid action IDs registered." << std::endl;
+
+	return registeredAny;
 }
 
 ReturnValue Actions::canUse(const Player* player, const Position& pos)
 {
-	const Position& playerPos = player->getPosition();
-	if(pos.x == 0xFFFF)
+	if (!player)
+		return RET_NOTPOSSIBLE;
+
+	if (pos.x == 0xFFFF)
 		return RET_NOERROR;
 
-	if(playerPos.z > pos.z)
+	const Position& playerPos = player->getPosition();
+
+	if (playerPos.z > pos.z)
 		return RET_FIRSTGOUPSTAIRS;
 
-	if(playerPos.z < pos.z)
+	if (playerPos.z < pos.z)
 		return RET_FIRSTGODOWNSTAIRS;
 
-	if(!Position::areInRange<1,1,0>(playerPos, pos))
+	if (!Position::areInRange<1, 1, 0>(playerPos, pos))
 		return RET_TOOFARAWAY;
 
 	Tile* tile = g_game.getTile(pos);
-	if(tile)
-	{
-		HouseTile* houseTile = tile->getHouseTile();
-		if(houseTile && houseTile->getHouse() && !houseTile->getHouse()->isInvited(player))
-			return RET_PLAYERISNOTINVITED;
 
-		// Protect House
-		if(houseTile && houseTile->getHouse() && !player->hasCustomFlag(PlayerCustomFlag_CanThrowAnywhere) && houseTile->getHouse()->isProtected() && player->getGUID() != houseTile->getHouse()->getOwner())
-		{
-			if(g_config.getBool(ConfigManager::HOUSE_PROTECTION) && player->getAccount() != houseTile->getHouse()->getOwnerAccountId())
-				return RET_HOUSEPROTECTED;
-		}
+	if (!tile)
+		return RET_NOERROR;
+
+	HouseTile* houseTile = tile->getHouseTile();
+
+	if (!houseTile)
+		return RET_NOERROR;
+
+	House* house = houseTile->getHouse();
+
+	if (!house)
+		return RET_NOERROR;
+
+	if (!house->isInvited(player))
+		return RET_PLAYERISNOTINVITED;
+
+	if (!player->hasCustomFlag(PlayerCustomFlag_CanThrowAnywhere) &&
+		house->isProtected() &&
+		player->getGUID() != house->getOwner() &&
+		g_config.getBool(ConfigManager::HOUSE_PROTECTION) &&
+		player->getAccount() != house->getOwnerAccountId())
+	{
+		return RET_HOUSEPROTECTED;
 	}
 
 	return RET_NOERROR;
@@ -363,20 +424,25 @@ ReturnValue Actions::canUse(const Player* player, const Position& pos)
 
 ReturnValue Actions::canUseEx(const Player* player, const Position& pos, const Item* item)
 {
-	Action* action = NULL;
-	if((action = getAction(item, ACTION_UNIQUEID)))
-		return action->canExecuteAction(player, pos);
+	if (!player || !item)
+		return RET_CANNOTUSETHISOBJECT;
 
-	if((action = getAction(item, ACTION_ACTIONID)))
-		return action->canExecuteAction(player, pos);
+	const ActionType_t actionTypes[] = {
+		ACTION_UNIQUEID,
+		ACTION_ACTIONID,
+		ACTION_ITEMID,
+		ACTION_RUNEID
+	};
 
-	if((action = getAction(item, ACTION_ITEMID)))
-		return action->canExecuteAction(player, pos);
+	for (const ActionType_t actionType : actionTypes)
+	{
+		Action* action = getAction(item, actionType);
 
-	if((action = getAction(item, ACTION_RUNEID)))
-		return action->canExecuteAction(player, pos);
+		if (action)
+			return action->canExecuteAction(player, pos);
+	}
 
-	if(defaultAction)
+	if (defaultAction)
 		return defaultAction->canExecuteAction(player, pos);
 
 	return RET_NOERROR;
@@ -384,186 +450,289 @@ ReturnValue Actions::canUseEx(const Player* player, const Position& pos, const I
 
 ReturnValue Actions::canUseFar(const Creature* creature, const Position& toPos, bool checkLineOfSight)
 {
-	if(toPos.x == 0xFFFF)
+	if (!creature)
+		return RET_NOTPOSSIBLE;
+
+	if (toPos.x == 0xFFFF)
 		return RET_NOERROR;
 
 	const Position& creaturePos = creature->getPosition();
-	if(creaturePos.z > toPos.z)
+
+	if (creaturePos.z > toPos.z)
 		return RET_FIRSTGOUPSTAIRS;
 
-	if(creaturePos.z < toPos.z)
+	if (creaturePos.z < toPos.z)
 		return RET_FIRSTGODOWNSTAIRS;
 
-	if(!Position::areInRange<7,5,0>(toPos, creaturePos))
+	if (!Position::areInRange<7, 5, 0>(toPos, creaturePos))
+	{
 		return RET_TOOFARAWAY;
+	}
 
-	if(checkLineOfSight && !g_game.canThrowObjectTo(creaturePos, toPos))
+	if (checkLineOfSight && !g_game.canThrowObjectTo(creaturePos, toPos, true,
+		Map::maxClientViewportX, Map::maxClientViewportY, creature))
+	{
 		return RET_CANNOTTHROW;
+	}
 
 	return RET_NOERROR;
 }
 
 Action* Actions::getAction(const Item* item, ActionType_t type) const
 {
-	if(item->getUniqueId() && (type == ACTION_ANY || type == ACTION_UNIQUEID))
+	if (!item)
+		return nullptr;
+
+	if (item->getUniqueId() && (type == ACTION_ANY || type == ACTION_UNIQUEID))
 	{
-		ActionUseMap::const_iterator it = uniqueItemMap.find(item->getUniqueId());
-		if(it != uniqueItemMap.end())
+		const auto it = uniqueItemMap.find(item->getUniqueId());
+
+		if (it != uniqueItemMap.end())
 			return it->second;
 	}
 
-	if(item->getActionId() && (type == ACTION_ANY || type == ACTION_ACTIONID))
+	if (item->getActionId() && (type == ACTION_ANY || type == ACTION_ACTIONID))
 	{
-		ActionUseMap::const_iterator it = actionItemMap.find(item->getActionId());
-		if(it != actionItemMap.end())
+		const auto it = actionItemMap.find(item->getActionId());
+
+		if (it != actionItemMap.end())
 			return it->second;
 	}
 
-	if(type == ACTION_ANY || type == ACTION_ITEMID)
+	if (type == ACTION_ANY || type == ACTION_ITEMID)
 	{
-		ActionUseMap::const_iterator it = useItemMap.find(item->getID());
-		if(it != useItemMap.end())
+		const auto it = useItemMap.find(item->getID());
+
+		if (it != useItemMap.end())
 			return it->second;
 	}
 
-	if(type == ACTION_ANY || type == ACTION_RUNEID)
+	if (g_spells && (type == ACTION_ANY || type == ACTION_RUNEID))
 	{
-		if(Action* runeSpell = g_spells->getRuneSpell(item->getID()))
+		Action* runeSpell = g_spells->getRuneSpell(item->getID());
+
+		if (runeSpell)
 			return runeSpell;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 bool Actions::executeUse(Action* action, Player* player, Item* item,
 	const PositionEx& posEx, uint32_t creatureId)
 {
+	if (!action || !player || !item)
+		return false;
+
 	return action->executeUse(player, item, posEx, posEx, false, creatureId);
 }
 
 ReturnValue Actions::internalUseItem(Player* player, const Position& pos, uint8_t index, Item* item, uint32_t creatureId)
 {
-	if(Door* door = item->getDoor())
+	if (!player || !item)
+		return RET_CANNOTUSETHISOBJECT;
+
+	if (Door* door = item->getDoor())
 	{
-		if(!door->canUse(player))
+		if (!door->canUse(player))
 			return RET_CANNOTUSETHISOBJECT;
 	}
 
-	int32_t tmp = 0;
-	if(item->getParent())
-		tmp = item->getParent()->__getIndexOfThing(item);
+	int32_t stackPosition = 0;
 
-	PositionEx posEx(pos, tmp);
-	Action* action = NULL;
-	if((action = getAction(item, ACTION_UNIQUEID)))
+	if (Cylinder* parent = item->getParent())
+		stackPosition = parent->__getIndexOfThing(item);
+
+	const PositionEx positionEx(pos, stackPosition);
+
+	const ActionType_t actionTypes[] = {
+		ACTION_UNIQUEID,
+		ACTION_ACTIONID,
+		ACTION_ITEMID,
+		ACTION_RUNEID
+	};
+
+	for (const ActionType_t actionType : actionTypes)
 	{
-		if(executeUse(action, player, item, posEx, creatureId))
+		Action* action = getAction(item, actionType);
+
+		if (action && executeUse(action, player, item, positionEx, creatureId))
+		{
 			return RET_NOERROR;
+		}
 	}
 
-	if((action = getAction(item, ACTION_ACTIONID)))
+	if (defaultAction && executeUse(defaultAction, player, item, positionEx, creatureId))
 	{
-		if(executeUse(action, player, item, posEx, creatureId))
-			return RET_NOERROR;
+		return RET_NOERROR;
 	}
 
-	if((action = getAction(item, ACTION_ITEMID)))
+	if (BedItem* bed = item->getBed())
 	{
-		if(executeUse(action, player, item, posEx, creatureId))
-			return RET_NOERROR;
-	}
-
-	if((action = getAction(item, ACTION_RUNEID)))
-	{
-		if(executeUse(action, player, item, posEx, creatureId))
-			return RET_NOERROR;
-	}
-
-	if(defaultAction)
-	{
-		if(executeUse(defaultAction, player, item, posEx, creatureId))
-			return RET_NOERROR;
-	}
-
-	if(BedItem* bed = item->getBed())
-	{
-		if(!bed->canUse(player))
+		if (!bed->canUse(player))
 			return RET_CANNOTUSETHISOBJECT;
 
 		bed->sleep(player);
 		return RET_NOERROR;
 	}
 
-	if(Container* container = item->getContainer())
+	if (Container* container = item->getContainer())
 	{
-		if(container->getCorpseOwner() && !player->canOpenCorpse(container->getCorpseOwner())
-			&& g_config.getBool(ConfigManager::CHECK_CORPSE_OWNER))
-			return RET_YOUARENOTTHEOWNER;
-
-		Container* tmpContainer = NULL;
-		if(Depot* depot = container->getDepot())
+		if (Mailbox* mailbox = dynamic_cast<Mailbox*>(item))
 		{
-			if(player->hasFlag(PlayerFlag_CannotPickupItem))
-				return RET_CANNOTUSETHISOBJECT;
+			if (!mailbox->isInboxMailbox())
+				return RET_NOTPOSSIBLE;
+		}
 
-			if(Depot* playerDepot = player->getDepot(depot->getDepotId(), true))
+		const uint32_t corpseOwner = container->getCorpseOwner();
+
+		if (corpseOwner && !player->canOpenCorpse(corpseOwner) && g_config.getBool(ConfigManager::CHECK_CORPSE_OWNER))
+		{
+			return RET_YOUARENOTTHEOWNER;
+		}
+
+		Container* targetContainer = container;
+		bool dynamicDepot = false;
+		uint32_t dynamicDepotId = 0;
+		bool dynamicInbox = false;
+		bool hasInboxAttribute = false;
+
+		if (Mailbox* mailbox = dynamic_cast<Mailbox*>(item))
+			dynamicInbox = mailbox->isInboxMailbox();
+		else
+			dynamicInbox = item->getBooleanAttribute("inbox", hasInboxAttribute) && hasInboxAttribute;
+
+		bool hasHouseInboxAttribute = false;
+
+		if (item->getBooleanAttribute("houseinbox", hasHouseInboxAttribute) && hasHouseInboxAttribute && container->empty())
+			return RET_NOTPOSSIBLE;
+
+		if (item->getID() == ITEM_DEPOT_BOX)
+		{
+			bool hasDepotId = false;
+			const int32_t depotId = item->getIntegerAttribute("depotid", hasDepotId);
+			const std::string expectedName = "depot " + std::to_string(depotId);
+
+			if (hasDepotId && depotId > 0 &&
+				asLowerCaseString(item->getName()) == expectedName)
 			{
-				player->useDepot(depot->getDepotId(), true);
-				playerDepot->setParent(depot->getParent());
-				tmpContainer = playerDepot;
+				dynamicDepot = true;
+				dynamicDepotId = static_cast<uint32_t>(depotId);
 			}
 		}
 
-		if(!tmpContainer)
-			tmpContainer = container;
-
-		int32_t oldId = player->getContainerID(tmpContainer);
-		if(oldId != -1)
+		if (dynamicInbox)
 		{
-			player->onCloseContainer(tmpContainer);
-			player->closeContainer(oldId);
+			if (player->hasFlag(PlayerFlag_CannotPickupItem))
+				return RET_CANNOTUSETHISOBJECT;
+
+			if (container->empty())
+				return RET_NOTPOSSIBLE;
+
+			targetContainer = container;
+		}
+		else if (container->getDepot())
+		{
+			if (player->hasFlag(PlayerFlag_CannotPickupItem))
+			{
+				return RET_CANNOTUSETHISOBJECT;
+			}
+
+			// All standard lockers expose the player's single global depot.
+			// The reserved inbox remains separate and is opened through its
+			// dedicated inbox handle.
+			constexpr uint32_t GLOBAL_DEPOT_ID = 1;
+			Depot* playerDepot = player->getDepot(GLOBAL_DEPOT_ID, true);
+
+			if (playerDepot)
+			{
+				player->useDepot(GLOBAL_DEPOT_ID, true);
+				targetContainer = playerDepot;
+			}
+		}
+		else if (dynamicDepot)
+		{
+			if (player->hasFlag(PlayerFlag_CannotPickupItem))
+				return RET_CANNOTUSETHISOBJECT;
+
+			if (Depot* globalDepot = player->getDepot(1, true))
+			{
+				for (Item* globalItem : globalDepot->getItemList())
+				{
+					if (globalItem->getID() != ITEM_DEPOT_BOX)
+						continue;
+
+					bool hasDepotId = false;
+					const int32_t depotId = globalItem->getIntegerAttribute("depotid", hasDepotId);
+					if (hasDepotId && depotId == static_cast<int32_t>(dynamicDepotId))
+					{
+						if (Container* globalBox = globalItem->getContainer())
+							targetContainer = globalBox;
+
+						break;
+					}
+				}
+			}
+		}
+
+		const int32_t containerId = player->getContainerID(targetContainer);
+
+		if (containerId != -1)
+		{
+			player->onCloseContainer(targetContainer);
+			player->closeContainer(containerId);
 		}
 		else
 		{
-			player->addContainer(index, tmpContainer);
-			player->onSendContainer(tmpContainer);
+			player->addContainer(index, targetContainer);
+			player->onSendContainer(targetContainer);
 		}
 
 		return RET_NOERROR;
 	}
 
-	if(item->isReadable())
+	if (item->isReadable() || item->canWriteText())
 	{
-		if(item->canWriteText())
+		if (item->canWriteText())
 		{
-			player->setWriteItem(item, item->getMaxWriteLength());
-			player->sendTextWindow(item, item->getMaxWriteLength(), true);
+			const uint16_t maxLength = item->getMaxWriteLength();
+
+			player->setWriteItem(item, maxLength);
+			player->sendTextWindow(item, maxLength, true);
 		}
 		else
 		{
-			player->setWriteItem(NULL);
+			player->setWriteItem(nullptr);
 			player->sendTextWindow(item, 0, false);
 		}
 
 		return RET_NOERROR;
 	}
 
-	const ItemType& it = Item::items[item->getID()];
-	if(it.transformUseTo)
+	const ItemType& itemType = Item::items[item->getID()];
+
+	if (itemType.transformUseTo)
 	{
-		g_game.transformItem(item, it.transformUseTo);
-		g_game.startDecay(item);
+		Item* transformed = g_game.transformItem(item, itemType.transformUseTo);
+		if (!transformed)
+			return RET_CANNOTUSETHISOBJECT;
+
+		g_game.startDecay(transformed);
 		return RET_NOERROR;
 	}
 
-	if(item->isPremiumScroll())
+	if (item->isPremiumScroll())
 	{
-		std::ostringstream ss;
-		ss << " You have recived " << it.premiumDays << " premium days.";
-		player->sendTextMessage(MSG_INFO_DESCR, ss.str());
+		std::ostringstream message;
 
-		player->addPremiumDays(it.premiumDays);
-		g_game.internalRemoveItem(NULL, item, 1);
+		message << "You have received " << itemType.premiumDays << " premium days.";
+
+		player->sendTextMessage(MSG_INFO_DESCR, message.str());
+
+		player->addPremiumDays(itemType.premiumDays);
+
+		g_game.internalRemoveItem(nullptr, item, 1);
+
 		return RET_NOERROR;
 	}
 
@@ -572,286 +741,312 @@ ReturnValue Actions::internalUseItem(Player* player, const Position& pos, uint8_
 
 bool Actions::useItem(Player* player, const Position& pos, uint8_t index, Item* item)
 {
-	if(!player->canDoAction())
-		return false;
-
-	if (player->hasCondition(CONDITION_EXHAUST, EXHAUST_USEITEM)){
+	if (!player || !item || !player->canDoAction())
+	{
 		return false;
 	}
 
-	player->setNextActionTask(NULL);
-	player->stopWalk();
-	//player->setNextAction(OTSYS_TIME() + g_config.getNumber(ConfigManager::ACTIONS_DELAY_INTERVAL) - 10);
-	if (Condition * privCondition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST, g_config.getNumber(ConfigManager::ACTIONS_DELAY_INTERVAL), 0, false, EXHAUST_USEITEM))
-		player->addCondition(privCondition);
+	if (g_config.getBool(ConfigManager::ITEM_CAN_EXHAUST) &&
+		player->hasCondition(CONDITION_EXHAUST, EXHAUST_USEITEM))
+	{
+		return false;
+	}
 
-	ReturnValue ret = internalUseItem(player, pos, index, item, 0);
-	if(ret == RET_NOERROR)
+	player->setNextActionTask(nullptr);
+	player->stopWalk();
+
+	if (!player->hasFlag(PlayerFlag_HasNoExhaustion) &&
+		g_config.getBool(ConfigManager::ITEM_CAN_EXHAUST))
+	{
+		Condition* condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST,
+			g_config.getNumber(ConfigManager::ACTIONS_DELAY_INTERVAL), 0, false, EXHAUST_USEITEM);
+
+		if (condition)
+			player->addCondition(condition);
+	}
+
+	const ReturnValue result = internalUseItem(player, pos, index, item, 0);
+
+	if (result == RET_NOERROR)
 		return true;
 
-	player->sendCancelMessage(ret);
+	player->sendCancelMessage(result);
 	return false;
 }
 
-bool Actions::executeUseEx(Action* action, Player* player, Item* item, const PositionEx& fromPosEx,
-	const PositionEx& toPosEx, bool isHotkey, uint32_t creatureId)
+bool Actions::executeUseEx(Action* action, Player* player, Item* item,
+	const PositionEx& fromPosEx, const PositionEx& toPosEx, bool isHotkey, uint32_t creatureId)
 {
-	return (action->executeUse(player, item, fromPosEx, toPosEx, isHotkey,
-		creatureId) || action->hasOwnErrorHandler());
+	if (!action || !player || !item)
+		return false;
+
+	return action->executeUse(player, item, fromPosEx, toPosEx, isHotkey, creatureId)
+		|| action->hasOwnErrorHandler();
 }
 
-ReturnValue Actions::internalUseItemEx(Player* player, const PositionEx& fromPosEx, const PositionEx& toPosEx,
-	Item* item, bool isHotkey, uint32_t creatureId)
+ReturnValue Actions::internalUseItemEx(Player* player, const PositionEx& fromPosEx,
+	const PositionEx& toPosEx, Item* item, bool isHotkey, uint32_t creatureId)
 {
-	Action* action = NULL;
-	if((action = getAction(item, ACTION_UNIQUEID)))
-	{
-		ReturnValue ret = action->canExecuteAction(player, toPosEx);
-		if(ret != RET_NOERROR)
-			return ret;
+	if (!player || !item)
+		return RET_CANNOTUSETHISOBJECT;
 
-		//only continue with next action in the list if the previous returns false
-		if(executeUseEx(action, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
+	const ActionType_t actionTypes[] = {
+		ACTION_UNIQUEID,
+		ACTION_ACTIONID,
+		ACTION_ITEMID,
+		ACTION_RUNEID
+	};
+
+	for (const ActionType_t actionType : actionTypes)
+	{
+		Action* action = getAction(item, actionType);
+
+		if (!action)
+			continue;
+
+		const ReturnValue result = action->canExecuteAction(player, toPosEx);
+
+		if (result != RET_NOERROR)
+			return result;
+
+		if (executeUseEx(action, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
+		{
 			return RET_NOERROR;
+		}
 	}
 
-	if((action = getAction(item, ACTION_ACTIONID)))
+	if (defaultAction)
 	{
-		ReturnValue ret = action->canExecuteAction(player, toPosEx);
-		if(ret != RET_NOERROR)
-			return ret;
+		const ReturnValue result = defaultAction->canExecuteAction(player, toPosEx);
 
-		//only continue with next action in the list if the previous returns false
-		if(executeUseEx(action, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
+		if (result != RET_NOERROR)
+			return result;
+
+		if (executeUseEx(defaultAction, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
+		{
 			return RET_NOERROR;
-
+		}
 	}
 
-	if((action = getAction(item, ACTION_ITEMID)))
+	const ItemType& itemType = Item::items[item->getID()];
+
+	if (itemType.transformUseTo)
 	{
-		ReturnValue ret = action->canExecuteAction(player, toPosEx);
-		if(ret != RET_NOERROR)
-			return ret;
+		Item* transformed = g_game.transformItem(item, itemType.transformUseTo);
+		if (!transformed)
+			return RET_CANNOTUSETHISOBJECT;
 
-		//only continue with next action in the list if the previous returns false
-		if(executeUseEx(action, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
-			return RET_NOERROR;
-	}
-
-	if((action = getAction(item, ACTION_RUNEID)))
-	{
-		ReturnValue ret = action->canExecuteAction(player, toPosEx);
-		if(ret != RET_NOERROR)
-			return ret;
-
-		//only continue with next action in the list if the previous returns false
-		if(executeUseEx(action, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
-			return RET_NOERROR;
-	}
-
-	if(defaultAction)
-	{
-		ReturnValue ret = defaultAction->canExecuteAction(player, toPosEx);
-		if(ret != RET_NOERROR)
-			return ret;
-
-		//only continue with next action in the list if the previous returns false
-		if(executeUseEx(defaultAction, player, item, fromPosEx, toPosEx, isHotkey, creatureId))
-			return RET_NOERROR;
+		g_game.startDecay(transformed);
+		return RET_NOERROR;
 	}
 
 	return RET_CANNOTUSETHISOBJECT;
 }
 
 bool Actions::useItemEx(Player* player, const Position& fromPos, const Position& toPos,
-	uint8_t toStackPos, Item* item, bool isHotkey, uint32_t creatureId/* = 0*/)
+	uint8_t toStackPos, Item* item, bool isHotkey, uint32_t creatureId)
 {
-	if(!player->canDoAction())
-		return false;
-
-	uint16_t item_id = item->getID();
-	const std::vector<uint16_t> potionItems = {7588, 7589, 7590, 7591, 8472, 8473, 7618, 7620, 8704}; //Potions
-	const std::vector<uint16_t> macheteItems = {2420, 2293}; // machetes
-
-	if (player->hasCondition(CONDITION_EXHAUST, EXHAUST_POTION) && std::find(potionItems.begin(), potionItems.end(), item_id) != potionItems.end())
+	if (!player || !item || !player->canDoAction())
 	{
-		player->sendCancelMessage(RET_YOUAREEXHAUSTED);
-		g_game.addMagicEffect(player->getPosition(), MAGIC_EFFECT_POFF);
 		return false;
 	}
-	else if (player->hasCondition(CONDITION_EXHAUST, EXHAUST_MACHETE) && std::find(macheteItems.begin(), macheteItems.end(), item_id) != macheteItems.end())
+
+	if (g_config.getBool(ConfigManager::ITEM_CAN_EXHAUST) &&
+		player->hasCondition(CONDITION_EXHAUST, EXHAUST_USEITEM))
 	{
-		player->sendCancelMessage(RET_YOUAREEXHAUSTED);
 		return false;
 	}
-	else if (player->hasCondition(CONDITION_EXHAUST, EXHAUST_USEITEM))
-		return false;
 
-	player->setNextActionTask(NULL);
+	player->setNextActionTask(nullptr);
 	player->stopWalk();
 
-	//const std::vector<uint16_t> allItems = {7588, 7589, 7590, 7591, 8472, 8473, 7618, 7620, 8704, 2420, 2293};
-	std::vector<uint16_t> allItems;
-	allItems.reserve(potionItems.size() + macheteItems.size()); // aloca espaço
-	allItems.insert(allItems.end(), potionItems.begin(), potionItems.end()); //add os items de potion
-	allItems.insert(allItems.end(), macheteItems.begin(), macheteItems.end());	//add os items de machete
-	if (!player->hasFlag(PlayerFlag_HasNoExhaustion))
+	if (!player->hasFlag(PlayerFlag_HasNoExhaustion) &&
+		g_config.getBool(ConfigManager::ITEM_CAN_EXHAUST))
 	{
-		// if player can be exhausted = player/tutor
-		if (std::find(allItems.begin(), allItems.end(), item_id) != allItems.end())
-		{
-			if (std::find(potionItems.begin(), potionItems.end(), item_id) != potionItems.end())
-			{
-				if (Condition* privCondition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST, g_config.getNumber(ConfigManager::EXHAUST_POTION), 0, false, EXHAUST_POTION))
-					player->addCondition(privCondition);
+		Condition* condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST,
+			g_config.getNumber(ConfigManager::EX_ACTIONS_DELAY_INTERVAL), 0, false, EXHAUST_USEITEM);
 
-				bool potExhaustItem = g_config.getBool(ConfigManager::POTION_CAN_EXHAUST_ITEM);
-				if(potExhaustItem)
-				{
-					if (Condition* privCondition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST, g_config.getNumber(ConfigManager::EX_ACTIONS_DELAY_INTERVAL), 0, false, EXHAUST_USEITEM))
-						player->addCondition(privCondition);
-				}
-			}
-			else if (std::find(macheteItems.begin(), macheteItems.end(), item_id) != macheteItems.end())
-			{
-				if (Condition* privCondition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST, g_config.getNumber(ConfigManager::EX_ACTIONS_DELAY_INTERVAL), 0, false, EXHAUST_MACHETE))
-					player->addCondition(privCondition);
-			}
-		}
-		else if (Condition* privCondition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_EXHAUST, g_config.getNumber(ConfigManager::EX_ACTIONS_DELAY_INTERVAL), 0, false, EXHAUST_USEITEM))
-			player->addCondition(privCondition);
+		if (condition)
+			player->addCondition(condition);
 	}
 
-	int32_t fromStackPos = 0;
-	if(item->getParent())
-		fromStackPos = item->getParent()->__getIndexOfThing(item);
+	int32_t fromStackPosition = 0;
 
-	PositionEx fromPosEx(fromPos, fromStackPos);
-	PositionEx toPosEx(toPos, toStackPos);
+	if (Cylinder* parent = item->getParent())
+	{
+		fromStackPosition = parent->__getIndexOfThing(item);
+	}
 
-	ReturnValue ret = internalUseItemEx(player, fromPosEx, toPosEx, item, isHotkey, creatureId);
-	if(ret == RET_NOERROR)
+	const PositionEx fromPositionEx(fromPos, fromStackPosition);
+
+	const PositionEx toPositionEx(toPos, toStackPos);
+
+	const ReturnValue result = internalUseItemEx(player, fromPositionEx, toPositionEx, item, isHotkey, creatureId);
+
+	if (result == RET_NOERROR)
 		return true;
 
-	player->sendCancelMessage(ret);
+	player->sendCancelMessage(result);
 	return false;
 }
 
-Action::Action(LuaInterface* _interface):
-Event(_interface)
-{
-	allowFarUse = false;
-	checkLineOfSight = true;
-}
+Action::Action(LuaInterface* interface) :
+	Event(interface), allowFarUse(false), checkLineOfSight(true)
+{}
 
-Action::Action(const Action* copy):
-Event(copy)
-{
-	allowFarUse = copy->allowFarUse;
-	checkLineOfSight = copy->checkLineOfSight;
-}
+Action::Action(const Action* copy) :
+	Event(copy), allowFarUse(copy ? copy->allowFarUse : false), checkLineOfSight(copy ? copy->checkLineOfSight : true)
+{}
 
-bool Action::configureEvent(xmlNodePtr p)
+bool Action::configureEvent(pugi::xml_node node)
 {
-	std::string strValue;
-	if(readXMLString(p, "allowfaruse", strValue) || readXMLString(p, "allowFarUse", strValue))
-		setAllowFarUse(booleanString(strValue));
+	if (!node)
+		return false;
 
-	if(readXMLString(p, "blockwalls", strValue) || readXMLString(p, "blockWalls", strValue))
-		setCheckLineOfSight(booleanString(strValue));
+	std::string value;
+
+	if (readXMLString(node, "allowfaruse", value) || readXMLString(node, "allowFarUse", value))
+	{
+		setAllowFarUse(booleanString(value));
+	}
+
+	if (readXMLString(node, "blockwalls", value) ||
+		readXMLString(node, "blockWalls", value))
+	{
+		setCheckLineOfSight(booleanString(value));
+	}
 
 	return true;
 }
 
 ReturnValue Action::canExecuteAction(const Player* player, const Position& pos)
 {
-	if(player->hasCustomFlag(PlayerCustomFlag_CanUseFar))
-		return RET_NOERROR;
+	if (!player)
+		return RET_NOTPOSSIBLE;
 
-	if(!getAllowFarUse())
+	if (player->hasCustomFlag(PlayerCustomFlag_CanUseFar))
+	{
+		return RET_NOERROR;
+	}
+
+	if (!g_actions)
+		return RET_NOTPOSSIBLE;
+
+	if (!getAllowFarUse())
 		return g_actions->canUse(player, pos);
 
 	return g_actions->canUseFar(player, pos, getCheckLineOfSight());
 }
 
-bool Action::executeUse(Player* player, Item* item, const PositionEx& fromPos, const PositionEx& toPos, bool extendedUse, uint32_t)
+bool Action::executeUse(Player* player, Item* item, const PositionEx& fromPos,
+	const PositionEx& toPos, bool extendedUse, uint32_t)
 {
-	//onUse(cid, item, fromPosition, itemEx, toPosition)
-	if(m_interface->reserveEnv())
+	if (!player || !item || !m_interface)
+		return false;
+
+	if (!m_interface->reserveEnv())
 	{
-		ScriptEnviroment* env = m_interface->getEnv();
-		if(m_scripted == EVENT_SCRIPT_BUFFER)
+		std::clog
+			<< "[Error - Action::executeUse] "
+			<< "Call stack overflow."
+			<< std::endl;
+
+		return false;
+	}
+
+	ScriptEnviroment* environment = m_interface->getEnv();
+
+	if (!environment)
+	{
+		m_interface->releaseEnv();
+		return false;
+	}
+
+	environment->setRealPos(player->getPosition());
+
+	if (m_scripted == EVENT_SCRIPT_BUFFER)
+	{
+		std::ostringstream scriptStream;
+
+		scriptStream << "local cid = " << environment->addThing(player) << std::endl;
+
+		environment->streamThing(scriptStream, "item", item, environment->addThing(item));
+
+		environment->streamPosition(scriptStream, "fromPosition", fromPos, fromPos.stackpos);
+
+		Thing* targetThing = g_game.internalGetThing(player, toPos, toPos.stackpos);
+
+		if (targetThing && (targetThing != item || !extendedUse))
 		{
-			env->setRealPos(player->getPosition());
-			std::ostringstream scriptstream;
+			environment->streamThing(scriptStream, "itemEx", targetThing, environment->addThing(targetThing));
 
-			scriptstream << "local cid = " << env->addThing(player) << std::endl;
-			env->streamThing(scriptstream, "item", item, env->addThing(item));
-			env->streamPosition(scriptstream, "fromPosition", fromPos, fromPos.stackpos);
-
-			Thing* thing = g_game.internalGetThing(player, toPos, toPos.stackpos);
-			if(thing && (thing != item || !extendedUse))
-			{
-				env->streamThing(scriptstream, "itemEx", thing, env->addThing(thing));
-				env->streamPosition(scriptstream, "toPosition", toPos, toPos.stackpos);
-			}
-			else
-			{
-				env->streamThing(scriptstream, "itemEx", NULL, 0);
-				env->streamPosition(scriptstream, "toPosition", PositionEx());
-			}
-
-			if(m_scriptData)
-				scriptstream << *m_scriptData;
-
-			bool result = true;
-			if(m_interface->loadBuffer(scriptstream.str()))
-			{
-				lua_State* L = m_interface->getState();
-				result = m_interface->getGlobalBool(L, "_result", true);
-			}
-
-			m_interface->releaseEnv();
-			return result;
+			environment->streamPosition(scriptStream, "toPosition", toPos, toPos.stackpos);
 		}
 		else
 		{
-			#ifdef __DEBUG_LUASCRIPTS__
-			std::ostringstream desc;
-			desc << player->getName() << " - " << item->getID() << " " << fromPos << "|" << toPos;
-			env->setEvent(desc.str());
-			#endif
+			environment->streamThing(scriptStream, "itemEx", nullptr, 0);
 
-			env->setScriptId(m_scriptId, m_interface);
-			env->setRealPos(player->getPosition());
+			environment->streamPosition(scriptStream, "toPosition", PositionEx());
+		}
 
-			lua_State* L = m_interface->getState();
-			m_interface->pushFunction(m_scriptId);
+		if (m_scriptData)
+			scriptStream << *m_scriptData;
 
-			lua_pushnumber(L, env->addThing(player));
-			LuaInterface::pushThing(L, item, env->addThing(item));
-			LuaInterface::pushPosition(L, fromPos, fromPos.stackpos);
+		bool result = false;
 
-			Thing* thing = g_game.internalGetThing(player, toPos, toPos.stackpos);
-			if(thing && (thing != item || !extendedUse))
+		if (m_interface->loadBuffer(scriptStream.str()))
+		{
+			lua_State* luaState = m_interface->getState();
+
+			if (luaState)
 			{
-				LuaInterface::pushThing(L, thing, env->addThing(thing));
-				LuaInterface::pushPosition(L, toPos, toPos.stackpos);
+				result = m_interface->getGlobalBool(luaState, "_result", true);
 			}
 			else
 			{
-				LuaInterface::pushThing(L, NULL, 0);
-				LuaInterface::pushPosition(L, PositionEx());
+				result = false;
 			}
-
-			bool result = m_interface->callFunction(5);
-			m_interface->releaseEnv();
-			return result;
 		}
+
+		m_interface->releaseEnv();
+		return result;
+	}
+
+	environment->setScriptId(m_scriptId, m_interface);
+
+	lua_State* luaState = m_interface->getState();
+
+	if (!luaState)
+	{
+		m_interface->releaseEnv();
+		return false;
+	}
+
+	m_interface->pushFunction(m_scriptId);
+
+	lua_pushinteger(luaState, environment->addThing(player));
+
+	LuaInterface::pushThing(luaState, item, environment->addThing(item));
+
+	LuaInterface::pushPosition(luaState, fromPos, fromPos.stackpos);
+
+	Thing* targetThing = g_game.internalGetThing(player, toPos, toPos.stackpos);
+
+	if (targetThing && (targetThing != item || !extendedUse))
+	{
+		LuaInterface::pushThing(luaState, targetThing, environment->addThing(targetThing));
+
+		LuaInterface::pushPosition(luaState, toPos, toPos.stackpos);
 	}
 	else
 	{
-		std::clog << "[Error - Action::executeUse]: Call stack overflow." << std::endl;
-		return false;
+		LuaInterface::pushThing(luaState, nullptr, 0);
+
+		LuaInterface::pushPosition(luaState, PositionEx());
 	}
+
+	const bool result = m_interface->callFunction(5);
+
+	m_interface->releaseEnv();
+	return result;
 }

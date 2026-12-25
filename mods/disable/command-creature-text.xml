@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-creature-text" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Animated text -->
+	<config name="animated-text-config"><![CDATA[
+		exhaust = 3
+		storage = SYSTEM_STORAGE.CREATURE_TEXT_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !me -->
+	<talkaction words="!me" event="script"><![CDATA[
+		domodlib('animated-text-config')
+
+		local config = {
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			if param == "" then
+				doPlayerSendCancel(cid, "You must type a message.")
+				return true
+			end
+
+			local text = getCreatureName(cid) .. ": " .. param
+			doCreatureSay(cid, text, TALKTYPE_MONSTER)
+
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

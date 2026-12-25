@@ -1,122 +1,172 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0
+ * https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Vocations: Handles vocation definitions, skill progression,
+ * mana progression, combat multipliers, absorption, reflection,
+ * promotions and XML configuration.
+ */
 
-#ifndef __VOCATION__
-#define __VOCATION__
+#ifndef OTX_VOCATION_H
+#define OTX_VOCATION_H
 
 #include "otsystem.h"
 #include "enums.h"
 #include "const.h"
 
+#include <cstdint>
+#include <map>
+#include <string>
+#include "pugixml.hpp"
+
 class Vocation
 {
 	public:
-		virtual ~Vocation();
+		Vocation() { reset(); }
 
-		Vocation() {reset();}
-		Vocation(uint32_t _id): id(_id) {reset();}
+		explicit Vocation(uint32_t vocationId) : id(vocationId) { reset(); }
+
+		virtual ~Vocation() = default;
 
 		void reset();
 
-		uint32_t getId() const {return id;}
-		void setId(int32_t v) {id = v;}
+		uint32_t getId() const { return id; }
 
-		uint16_t getClientId() const {return clientId;}
-		void setClientId(uint16_t v) {clientId = v;}
+		void setId(int32_t value) { id = value; }
 
-		uint32_t getFromVocation() const {return fromVocation;}
-		void setFromVocation(int32_t v) {fromVocation = v;}
+		uint16_t getClientId() const { return clientId; }
 
-		std::string getName() const {return name;}
-		void setName(const std::string& v) {name = v;}
+		void setClientId(uint16_t value) { clientId = value; }
 
-		std::string getDescription() const {return description;}
-		void setDescription(const std::string& v) {description = v;}
+		uint32_t getFromVocation() const { return fromVocation; }
 
-		bool isAttackable() const {return attackable;}
-		void setAttackable(bool v) {attackable = v;}
+		void setFromVocation(int32_t value) { fromVocation = value; }
 
-		bool isPremiumNeeded() const {return needPremium;}
-		void setNeedPremium(bool v) {needPremium = v;}
+		std::string getName() const { return name; }
 
-		bool getDropLoot() const {return dropLoot;}
-		void setDropLoot(bool v) {dropLoot = v;}
+		void setName(const std::string& value) { name = value; }
 
-		bool getLossSkill() const {return skillLoss;}
-		void setLossSkill(bool v) {skillLoss = v;}
+		std::string getDescription() const { return description; }
 
-		uint32_t getAttackSpeed() const {return attackSpeed;}
-		void setAttackSpeed(uint32_t v) {attackSpeed = v;}
+		void setDescription(const std::string& value) { description = value; }
 
-		uint32_t getBaseSpeed() const {return baseSpeed;}
-		void setBaseSpeed(uint32_t v) {baseSpeed = v;}
+		bool isProtected() const { return protectedVocation; }
 
-		int32_t getLessLoss() const {return lessLoss;}
-		void setLessLoss(int32_t v) {lessLoss = v;}
+		void setProtected(bool value) { protectedVocation = value; }
 
-		int32_t getGainCap() const {return capGain;}
-		void setGainCap(int32_t v) {capGain = v;}
+		bool isPremiumNeeded() const { return needPremium; }
 
-		uint32_t getGain(gain_t type) const {return gain[type];}
-		void setGain(gain_t type, uint32_t v) {gain[type] = v;}
+		void setNeedPremium(bool value) { needPremium = value; }
 
-		uint32_t getGainTicks(gain_t type) const {return gainTicks[type];}
-		void setGainTicks(gain_t type, uint32_t v) {gainTicks[type] = v;}
+		bool getDropLoot() const { return dropLoot; }
 
-		uint32_t getGainAmount(gain_t type) const {return gainAmount[type];}
-		void setGainAmount(gain_t type, uint32_t v) {gainAmount[type] = v;}
+		void setDropLoot(bool value) { dropLoot = value; }
 
-		float getMultiplier(multiplier_t type) const {return formulaMultipliers[type];}
-		void setMultiplier(multiplier_t type, float v) {formulaMultipliers[type] = v;}
+		bool getLossSkill() const { return skillLoss; }
 
-		int16_t getAbsorb(CombatType_t combat) const {return absorb[combat];}
-		void increaseAbsorb(CombatType_t combat, int16_t v) {absorb[combat] += v;}
+		void setLossSkill(bool value) { skillLoss = value; }
+
+		uint32_t getAttackSpeed() const { return attackSpeed; }
+
+		void setAttackSpeed(uint32_t value) { attackSpeed = value; }
+
+		uint32_t getBaseSpeed() const { return baseSpeed; }
+
+		void setBaseSpeed(uint32_t value) { baseSpeed = value; }
+
+		int32_t getLessLoss() const { return lessLoss; }
+
+		void setLessLoss(int32_t value) { lessLoss = value; }
+
+		int32_t getGainCap() const { return capGain; }
+
+		void setGainCap(int32_t value) { capGain = value; }
+
+		uint32_t getGain(gain_t type) const { return gain[type]; }
+
+		void setGain(gain_t type, uint32_t value) { gain[type] = value; }
+
+		uint32_t getGainTicks(gain_t type) const { return gainTicks[type]; }
+
+		void setGainTicks(gain_t type, uint32_t value) { gainTicks[type] = value; }
+
+		uint32_t getGainAmount(gain_t type) const { return gainAmount[type]; }
+
+		void setGainAmount(gain_t type, uint32_t value) { gainAmount[type] = value; }
+
+		float getMultiplier(multiplier_t type) const { return formulaMultipliers[type]; }
+
+		void setMultiplier(multiplier_t type, float value) { formulaMultipliers[type] = value; }
+
+		int16_t getAbsorb(CombatType_t combat) const { return absorb[combat]; }
+
+		void increaseAbsorb(CombatType_t combat, int16_t value) { absorb[combat] += value; }
 
 		int16_t getReflect(CombatType_t combat) const;
-		void increaseReflect(Reflect_t type, CombatType_t combat, int16_t v) {reflect[type][combat] += v;}
 
-		double getExperienceMultiplier() const {return skillMultipliers[SKILL__LEVEL];}
-		void setSkillMultiplier(skills_t s, float v) {skillMultipliers[s] = v;}
-		void setSkillBase(skills_t s, uint32_t v) {skillBase[s] = v;}
+		void increaseReflect(Reflect_t type, CombatType_t combat, int16_t value) { reflect[type][combat] += value; }
+
+		double getExperienceMultiplier() const { return skillMultipliers[SKILL__LEVEL]; }
+
+		void setSkillMultiplier(skills_t skill, float value) { skillMultipliers[skill] = value; }
+
+		void setSkillBase(skills_t skill, uint32_t value) { skillBase[skill] = value; }
 
 		uint64_t getReqSkillTries(int32_t skill, int32_t level);
-		uint64_t getReqMana(uint32_t magLevel);
+
+		uint64_t getReqMana(uint32_t magicLevel);
+
+		bool tryGetReqSkillTries(int32_t skill, int32_t level, uint64_t& result);
+
+		bool tryGetReqMana(uint32_t magicLevel, uint64_t& result);
 
 	private:
-		typedef std::map<uint32_t, uint64_t> cacheMap;
+		using cacheMap = std::map<uint32_t, uint64_t>;
+
 		cacheMap cacheSkill[SKILL_LAST + 1];
 		cacheMap cacheMana;
 
-		bool attackable, needPremium, dropLoot, skillLoss;
-		uint16_t clientId;
-		int32_t lessLoss, capGain;
-		uint32_t id, fromVocation, baseSpeed, attackSpeed;
-		std::string name, description;
+		bool protectedVocation;
+		bool needPremium;
+		bool dropLoot;
+		bool skillLoss;
 
-		int16_t absorb[COMBAT_LAST + 1], reflect[REFLECT_LAST + 1][COMBAT_LAST + 1];
-		uint32_t gain[GAIN_LAST + 1], gainTicks[GAIN_LAST + 1], gainAmount[GAIN_LAST + 1], skillBase[SKILL_LAST + 1];
-		float skillMultipliers[SKILL__LAST + 1], formulaMultipliers[MULTIPLIER_LAST + 1];
+		uint16_t clientId;
+
+		int32_t lessLoss;
+		int32_t capGain;
+
+		uint32_t id = 0;
+		uint32_t fromVocation;
+		uint32_t baseSpeed;
+		uint32_t attackSpeed;
+
+		std::string name;
+		std::string description;
+
+		int16_t absorb[COMBAT_LAST + 1];
+
+		int16_t reflect[REFLECT_LAST + 1][COMBAT_LAST + 1];
+
+		uint32_t gain[GAIN_LAST + 1];
+		uint32_t gainTicks[GAIN_LAST + 1];
+		uint32_t gainAmount[GAIN_LAST + 1];
+		uint32_t skillBase[SKILL_LAST + 1];
+
+		float skillMultipliers[SKILL__LAST + 1];
+		float formulaMultipliers[MULTIPLIER_LAST + 1];
 };
 
-typedef std::map<uint32_t, Vocation*> VocationsMap;
+using VocationsMap = std::map<uint32_t, Vocation*>;
+
 class Vocations
 {
 	public:
-		virtual ~Vocations() {clear();}
+		~Vocations() { clear(); }
+
 		static Vocations* getInstance()
 		{
 			static Vocations instance;
@@ -125,20 +175,28 @@ class Vocations
 
 		bool reload();
 		bool loadFromXml();
-		bool parseVocationNode(xmlNodePtr p);
+		bool parseVocationNode(pugi::xml_node node);
 
-		Vocation* getVocation(uint32_t vocId);
+		Vocation* getVocation(uint32_t vocationId);
+		bool hasVocation(uint32_t vocationId) const { return vocationsMap.find(vocationId) != vocationsMap.end(); }
+
 		int32_t getVocationId(const std::string& name);
 		int32_t getPromotedVocation(uint32_t vocationId);
 
-		VocationsMap::iterator getFirstVocation() {return vocationsMap.begin();}
-		VocationsMap::iterator getLastVocation() {return vocationsMap.end();}
+		VocationsMap::iterator getFirstVocation() { return vocationsMap.begin(); }
+
+		VocationsMap::iterator getLastVocation() { return vocationsMap.end(); }
 
 	private:
+		Vocations() = default;
+
+		Vocations(const Vocations&) = delete;
+		Vocations& operator=(const Vocations&) = delete;
+
+		void clear();
+
 		static Vocation defVoc;
 		VocationsMap vocationsMap;
-
-		Vocations() {}
-		void clear();
 };
-#endif
+
+#endif // OTX_VOCATION_H

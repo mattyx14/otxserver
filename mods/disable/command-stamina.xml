@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-stamina" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Stamina refill -->
+	<config name="stamina-command-config"><![CDATA[
+		costDays = 10 -- premium days required
+		stamina = 2520 -- full stamina value
+		exhaust = 5 -- seconds between uses
+		storage = SYSTEM_STORAGE.STAMINA_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !stamina -->
+	<talkaction words="!stamina" event="script"><![CDATA[
+		domodlib('stamina-command-config')
+
+		local config = {
+			costDays = costDays,
+			stamina = stamina,
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			local prem = getPlayerPremiumDays(cid)
+
+			-- Infinite premium (65535)
+			if prem >= 65535 then
+				doPlayerSetStamina(cid, config.stamina)
+				doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+					"Your stamina has been fully restored.")
+				doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_GREEN)
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			-- Check premium days
+			if prem < config.costDays then
+				doPlayerSendCancel(cid,
+					"You need at least " .. config.costDays .. " premium day(s) to refill stamina.")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			-- Remove premium days
+			doPlayerAddPremiumDays(cid, -config.costDays)
+
+			-- Apply stamina
+			doPlayerSetStamina(cid, config.stamina)
+			doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_GREEN)
+
+			doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR,
+				"Your stamina has been fully restored. (" .. config.costDays .. " premium day(s) consumed)")
+
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

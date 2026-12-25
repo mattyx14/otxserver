@@ -1,8 +1,28 @@
 ### What is OTX Server 2 Series
 We are trying to create the perfect custom open tibia server.
 
-### How Compile:
-[Windows Tutorial](https://github.com/mattyx14/otxserver/wiki/Compilling-on-Windows) - [Linux(Ubuntu) Tutorial](https://github.com/mattyx14/otxserver/wiki/Compiling-OTX2-on-Ubuntu)
+### Project highlights
+
+- Windows administration interface with a console-mode option and Login Server controls for configured worlds.
+- Updated item and equipment configuration, with environmental movement events kept separate.
+- Configurable outfit attributes, Cast spectator bonuses, and classic and catalog-based NPC content.
+- MySQL/MariaDB persistence and tools for investigating Windows crashes.
+
+### Windows runtime
+
+The current Windows x64 CMake executable is built with `/MT`, includes the Microsoft runtime, and does not directly import separate Lua or MySQL DLLs. It does not require the Microsoft redistributable to run; standard Windows system DLLs remain necessary. The [Microsoft Visual C++ Redistributable x64](https://aka.ms/vc14/vc_redist.x64.exe) is provided only for other applications that require it.
+
+### Documentation
+
+- [Documentation index](docs/README.md)
+- [Build guide](docs/BUILD.md)
+- [MyAAC and database setup](docs/MYAAC.md)
+- [Server startup, Windows GUI and console, and multiworld setup](docs/LOGIN_SERVER.md)
+- [Server administration and content tutorial](docs/SERVER_TUTORIAL.md)
+- [Commands reference](docs/COMMANDS.md)
+- [Source and debugging tutorial](docs/SOURCE_DEBUGGING.md)
+- [Monster ranged attacks](docs/monster-ranged-hit-chance.md)
+- [Project license](LICENSE)
 
 ### Contacts:
 - <b>Matty(English & Spanish):</b><br>

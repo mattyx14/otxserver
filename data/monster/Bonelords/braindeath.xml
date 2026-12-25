@@ -1,48 +1,49 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Braindeath" nameDescription="a braindeath" race="undead" experience="895" speed="270" manacost="0">
+<monster name="Braindeath" nameDescription="a braindeath" race="undead" experience="985" speed="276" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
 	<health now="1225" max="1225"/>
 	<look type="256" corpse="7256"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target strategies, mitigation, elements, immunities and summons pending equivalence review. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
-		<flag canpushcreatures="0"/>
-		<flag targetdistance="5"/>
-		<flag staticattack="90"/>
+		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag lightlevel="3"/>
+		<flag lightcolor="180"/>
+		<flag targetdistance="4"/>
+		<flag staticattack="80"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="50"/>
-		<attack name="energy" interval="2000" chance="25" range="7" min="-45" max="-250">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100"/>
+		<attack name="energy" interval="2000" chance="10" range="7" min="-93" max="-170">
 			<attribute key="shootEffect" value="energy"/>
 		</attack>
-		<attack name="fire" interval="2000" chance="20" range="7" min="-60" max="-80">
+		<attack name="fire" interval="2000" chance="10" range="7" min="-75" max="-125">
 			<attribute key="shootEffect" value="fire"/>
 		</attack>
-		<attack name="physical" interval="2000" chance="20" range="7" min="-70" max="-290">
+		<attack name="death" interval="2000" chance="10" range="7" min="-85" max="-170">
 			<attribute key="shootEffect" value="suddendeath"/>
-			<attribute key="areaEffect" value="mortarea"/>
+			<attribute key="areaEffect" value="smallclouds"/>
 		</attack>
-		<attack name="poison" interval="2000" chance="25" range="7" min="-30" max="-70">
+		<attack name="earth" interval="2000" chance="10" range="7" min="-65" max="-125">
 			<attribute key="shootEffect" value="poison"/>
 		</attack>
-		<attack name="lifedrain" interval="2000" chance="15" range="7" min="-75" max="-85">
+		<attack name="lifedrain" interval="2000" chance="10" range="7" min="-75" max="-85">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
-		<attack name="manadrain" interval="2000" chance="30" range="7" min="-20" max="-340">
-			<attribute key="areaEffect" value="redshimmer"/>
-		</attack>
-		<attack name="speed" interval="2000" chance="10" range="7" speedchange="-600" duration="20000">
-			<attribute key="areaEffect" value="redshimmer"/>
-		</attack>
+		<attack name="manadrain" interval="2000" chance="10" range="7" min="0" max="-155"/>
 	</attacks>
-	<defenses armor="13" defense="26">
+	<defenses armor="12" defense="12">
 		<defense name="healing" interval="2000" chance="30" min="0" max="1">
 			<attribute key="areaEffect" value="energy"/>
 		</defense>
@@ -63,21 +64,23 @@
 	</summons>
 	<voices interval="5000" chance="10">
 		<voice sentence="You have disturbed my thoughts!"/>
-		<voice sentence="Let me turn you into something more useful!"/>
+		<voice sentence="I will turn you into something more useful!"/>
 		<voice sentence="Let me taste your brain!"/>
 		<voice sentence="You will be punished!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="90" chance="35000"/><!-- gold coin -->
-		<item id="7364" countmax="4" chance="10000"/><!-- sniper arrows -->
-		<item id="2175" chance="7500"/><!-- spellbook -->
-		<item id="2450" chance="8000"/><!-- bone sword -->
-		<item id="2423" chance="7000"/><!-- clerical mace -->
-		<item id="2509" chance="5000"/><!-- steel shield -->
-		<item id="5898" chance="1500"/><!-- beholder eye -->
-		<item id="7407" chance="1000"/><!-- haunted blade -->
-		<item id="2518" chance="750"/><!-- beholder shield -->
-		<item id="7452" chance="950"/><!-- spiked squelcher-->
-		<item id="3972" chance="500"/><!-- beholder helmet -->
+		<item name="gold coin" countmax="89" chance="99470"/>
+		<item name="bone sword" chance="15130"/>
+		<item name="sniper arrow" countmax="4" chance="9560"/>
+		<item name="steel shield" chance="5940"/>
+		<item name="piece of dead brain" chance="5030"/>
+		<item name="bonelord eye" chance="2960"/>
+		<item name="clerical mace" chance="1970"/>
+		<item name="haunted blade" chance="1440"/>
+		<!-- Canary spellbook id 3059 conflicts with local OTB variants; retain the original OTX drop pending equivalence. -->
+		<item id="2175" chance="7500"/>
+		<item name="spiked squelcher" chance="180"/>
+		<item name="bonelord shield" chance="100"/>
+		<item name="bonelord helmet" chance="100"/>
 	</loot>
 </monster>

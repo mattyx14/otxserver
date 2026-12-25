@@ -1,29 +1,33 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Xenia" nameDescription="xenia" race="blood" experience="255" speed="176" manacost="450">
-	<health now="290" max="290"/>
+<monster name="Xenia" nameDescription="xenia" race="blood" experience="255" speed="226" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="drunk"; defenses #1 name="speed" -->
+	<health now="200" max="200"/>
 	<look type="139" head="113" body="57" legs="95" feet="113" corpse="6081"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
-		<flag summonable="1"/>
+		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
-		<flag convinceable="1"/>
+		<flag illusionable="0"/>
+		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="10"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="28"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-50"/>
 		<attack name="physical" interval="1000" chance="15" range="7" min="-28" max="-42">
 			<attribute key="shootEffect" value="spear"/>
 		</attack>
 	</attacks>
-	<defenses armor="12" defense="14"/>
+	<defenses armor="15" defense="15"/>
 	<elements>
 		<element icePercent="10"/>
 		<element firePercent="10"/>
@@ -32,13 +36,12 @@
 		<element physicalPercent="-6"/>
 	</elements>
 	<voices interval="5000" chance="10">
-		<voice sentence="Stand still!"/>
-		<voice sentence="One more head for me!"/>
-		<voice sentence="Head off!"/>
+		<voice sentence="Yeeyeeyeee!"/>
+		<voice sentence="Fight me if you dare!"/>
+		<voice sentence="I challenge you!"/>
 	</voices>
 	<loot>
 		<item id="3976" countmax="10" chance="50000"/><!-- worm -->
-		<item id="2148" countmax="20" chance="100000"/><!-- gold coin -->
 		<item id="2464" chance="6666"/><!-- chain armor -->
 		<item id="2125" chance="2500"/><!-- crystal necklace -->
 		<item id="2387" chance="3333"/><!-- double axe -->
@@ -50,5 +53,10 @@
 		<item id="2145" countmax="2" chance="2500"/><!-- small diamond -->
 		<item id="2200" chance="1000"/><!-- protection amulet -->
 		<item id="2463" chance="1333"/><!-- plate armor -->
+		<item id="2148" countmax="34" chance="66666"/><!-- gold coin -->
+		<item id="2385" chance="33000"/><!-- sabre -->
+		<item id="2526" chance="33000"/><!-- studded shield -->
+		<item id="2229" countmax="2" chance="100000"/><!-- skull -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

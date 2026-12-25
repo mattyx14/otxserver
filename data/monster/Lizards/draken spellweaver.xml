@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Draken Spellweaver" nameDescription="a draken spellweaver" race="blood" experience="2600" speed="240" manacost="0">
+<monster name="Draken Spellweaver" nameDescription="a draken spellweaver" race="blood" experience="3100" speed="402" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #5 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #6 name="soulfire rune"; attacks #7 name="condition" type="CONDITION_POISON"; defenses #1 name="invisible"; defenses #2 name="combat" type="COMBAT_HEALING" -->
 	<health now="5000" max="5000"/>
 	<look type="340" corpse="11316"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,9 +13,12 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
-		<flag targetdistance="3"/>
-		<flag staticattack="90"/>
+		<flag targetdistance="1"/>
+		<flag staticattack="70"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="70" attack="50"/>
@@ -37,8 +40,9 @@
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements, mitigation, immunities, corpse and target selection require separate equivalence review. -->
 	<elements>
-		<element deathPercent="90"/>
+		<element deathPercent="80"/>
 		<element holyPercent="-5"/>
 		<element energyPercent="-10"/>
 		<element icePercent="-10"/>
@@ -49,19 +53,30 @@
 		<immunity earth="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="Zzzzzooom!"/>
+		<voice sentence="Fissziss!"/>
+		<voice sentence="Kazzzzzzuuum!"/>
+	</voices>
 	<loot>
-		<item id="2152" countmax="5" chance="6600" /><!-- platinum coin -->
-		<item id="2148" countmax="100" chance="41300" /><!-- gold coin -->
-		<item id="2148" countmax="98" chance="41300" /><!-- gold coin -->
-		<item id="2147" countmax="5" chance="1725" /><!-- small ruby -->
-		<item id="8871" chance="1450" /><!-- focus cape -->
-		<item id="2666" chance="30400" /><!-- meat -->
-		<item id="13294" chance="200"/> <!-- harness -->
-		<item id="11303" chance="2550" /><!-- zaoan shoes -->
-		<item id="2187" chance="2225" /><!-- wand of inferno -->
-		<item id="11314" chance="15525" /><!-- weaver's wandtip -->
-		<item id="7590" chance="2500" /><!-- great mana potion -->
-		<item id="2123" chance="950" /><!-- ring of the sky -->
-		<item id="13538" chance="100" /><!-- bamboo leaves -->
+		<item id="2148" countmax="195" chance="100000"/><!-- gold coin -->
+		<item id="2666" chance="26940"/><!-- meat -->
+		<item id="2152" countmax="5" chance="23800"/><!-- platinum coin -->
+		<item id="11314" chance="18450"/><!-- weaver's wandtip -->
+		<item id="2147" countmax="5" chance="6640"/><!-- small ruby -->
+		<item id="7590" chance="5350"/><!-- great mana potion -->
+		<item id="12614" chance="4610"/><!-- draken sulphur -->
+		<item id="12410" chance="2580"/><!-- luminous orb -->
+		<item id="2155" chance="1290"/><!-- green gem -->
+		<item id="11303" chance="1290"/><!-- zaoan shoes -->
+		<item id="2187" chance="1110"/><!-- wand of inferno -->
+		<item id="8871" chance="740"/><!-- focus cape -->
+		<item id="11355" chance="740"/><!-- spellweaver's robe -->
+		<item id="11304" chance="550"/><!-- zaoan legs -->
+		<item id="11356" chance="370"/><!-- zaoan robe -->
+		<item id="2123" chance="180"/><!-- ring of the sky -->
+		<!-- Canary loot pending: bamboo leaves, item 12549, chance 180; no local XML name or OTB client match. -->
+		<!-- Canary loot pending: harness, item 12307, chance 30; no local XML name or OTB client match. -->
+		<item id="11315" chance="10"/><!-- draken trophy -->
 	</loot>
 </monster>

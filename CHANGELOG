@@ -1,37 +1,93 @@
-[ OTX Server 2 - CHANGE LOG
-	Project Name
+[ OTX Server 2 — CHANGE LOG
+	PROJECT NAME
 		OTX Server
 
-	OTX Server is based on:
-		The Forgotten Server :: Version: 0.3.7 - Crying Damson
-			and OTX Server 2.1.0 :: Version "Simple"
+	PRODUCT LINEAGE
+		Based on:
+			The Forgotten Server :: Version 0.3.7 — Crying Damson
+			OTX Server 2.1.0 :: Version "Simple"
 
-	Codenamed
-		Opportunity
+	RELEASE CODENAME
+		ZNX Eclipsium
 
-	Website
+	OFFICIAL REPOSITORY
 		https://github.com/mattyx14/otxserver/tree/otxserv2/
 
-	DEVELOPERS
-		Project Manager and Founder
+	DEVELOPMENT TEAM
+		Project Management & Direction
 			Matt Gomez
 
-		OTX Server 2 - C++ Programmer(s), Committer(s) and Data Directory Manager(s)
-			Matt Gomez
-			Matheus Matias
-			Felipe Forte
+		Core Engineering — C++ Development, Commit Management & Data Directory Operations
+			Matt Gomez, Matheus Matias and Felipe Forte.
 
-		Special Thanks(s)
-			The Forgotten - C++ Programmer(s), Committer(s) and Data Directory Manager(s)
-				https://github.com/otland/tfs-old-svn/graphs/contributors
+		Acknowledgements
+			The Forgotten — C++ Engineering & Legacy Infrastructure
+				https://github.com/otland/tfs-old-svn/graphs/contributors?all=1
 
-			Old OTX Server 2 - C++ Programmer(s), Committer(s) and Data Directory Manager(s)
-				https://github.com/mattyx14/otxserver/graphs/contributors/
-				AleMadi, Natanael Beckman, Comedinha, Lincoln, Rodrigo, Pyromaniack, Druckz, Kazbin,
-				Leandro Brewster.
+			OTX Server 2 Legacy Contributors
+				https://github.com/mattyx14/otxserver/graphs/contributors?all=1
+				AleMadi, Natanael Beckman, Comedinha, Lincoln, Rodrigo,
+				Pyromaniack, Druckz, Kazbin, Leandro Brewster, Zainox.
 
 	DEVELOPMENT STATUS
-		COMPLETED - ONLY CRITICAL FIXES : OTX Server 2.16.1 :: Version "Opportunity"
+		Completed — Critical Fixes Only
+		Current Release: OTX Server 2.20.0 :: Version "ZNX Eclipsium"
+]
+
+[ OTX Server 2.20.0 :: Version "ZNX Eclipsium"
+	Added:
+	- C++ Modernization across the core server modules while preserving the existing game behavior and Tibia 8.6 compatibility.
+	- Standalone Asio integration through the common system and networking layers.
+	- Cross-platform system helpers for compiler detection, platform detection, sleep, time, byte swapping, and x86-64 validation.
+	- New platform abstraction in sources/platform.h for Windows and POSIX file and directory operations.
+	- Centralized runtime paths for logs, heartbeats, casts, crash reports, and Windows GUI state in sources/runtimepaths.h.
+	- Scheduler heartbeat through g_lastSchedulerTick for watchdog and freeze detection.
+	- Explicit scheduler task identifiers, expiration cycles, and createNewSchedulerTask() support.
+	- Outfit attributes for speed, attack speed, health regeneration, mana regeneration, reflect, absorb, skills, and condition suppression.
+	- Outfit Lua attribute lookup using look type, addon flags, and vocation identifiers.
+	- Safe outfit reload through temporary loading and data replacement only after successful parsing.
+	- OutputMessage buffer append helpers with capacity validation and controlled header writing.
+	- Asynchronous Windows administrative GUI with server logs, player lists, world state, reload actions, command callbacks, and shutdown control.
+	- XTEA encryption implementations for plain C++, SSE2, and AVX2, with runtime CPU detection and implementation selection.
+	- Player X-Log session handling through beginXLogSession(), onXLogPlaced(), and controlled session cleanup.
+	- Explicit initialization and cleanup for player inventory, skills, statistics, conditions, timers, depots, transfer containers, and protocol ownership.
+
+	Fixed:
+	- Potentially unsafe player initialization caused by uninitialized flags, counters, timers, pointers, inventory entries, and skill data.
+	- Player cleanup paths for inventory parents, depot references, walk tasks, write tasks, transfer containers, and X-Log sessions.
+	- Outfit duplicate handling by gender, including explicit warnings and optional override behavior.
+	- Outfit condition application and removal for speed and condition suppressions.
+	- Output message reuse and autosend handling when the optional allocator is enabled.
+	- Scheduler shutdown handling by checking termination state and exiting the scheduler thread cleanly.
+	- Service acceptor failures with controlled socket closure and scheduled reopening after 15 seconds.
+	- Service shutdown with a bounded death timer and explicit asynchronous cleanup.
+	- Invalid or conflicting service ports, including incompatible single-socket protocol registrations.
+	- Protocol buffer validation for encrypted messages, incomplete payloads, and invalid message lengths.
+	- Game and login protocol integration with the current player, equipment, world, and standalone XTEA interfaces.
+	- Quest, raid, spawn, spell, vocation, talkaction, teleport, tile, and spectator validation for missing or invalid data.
+	- String, XML, numeric, direction, combat, vocation, and checksum helper behavior in tools.cpp and tools.h.
+
+	Updated:
+	- Player, game protocol, login protocol, party, spells, vocation, quests, raids, spawn, tile, tools, talkaction, spectator, and server modules were synchronized with the current interfaces.
+	- ServiceManager and ServicePort now use asio::io_context, TCP acceptors, asio::error_code, steady timers, and asynchronous callbacks.
+	- Server binding now respects the configured IP, applies TCP_NODELAY, reports system errors, and retries failed acceptors through the scheduler.
+	- ScriptManager loading now includes equipment.xml, equipment defaults, spells, actions, talkactions, movements, and the remaining system script modules with labeled failure logging.
+	- OutputMessage autosend uses a chrono-based delay and scheduler callback instead of an untracked delayed operation.
+	- Network protocol encryption now uses the standalone XTEA implementation while preserving the existing RSA and XTEA handshake behavior.
+	- Windows GUI state is protected with mutexes and startup, shutdown, visibility, and running states use explicit synchronization.
+	- Runtime path creation now initializes the required root, heartbeat, cast, log, crash, and GUI directories together.
+	- Legacy SHA-1 authentication remains available for existing account data and is documented as a compatibility path.
+
+	Removed:
+	- Obsolete protocolhttp.cpp and protocolhttp.h implementations.
+	- Obsolete protocolold.cpp and protocolold.h implementations.
+	- Direct use of the removed legacy protocol classes from the active server protocol path.
+
+	Compatibility:
+	- C++ remains the required language standard; C++17 and C++20 are not required.
+	- Windows, Linux, and WSL platform behavior remains supported through separate platform abstractions.
+	- Tibia 8.6 and existing OTX Server 2 data, protocol, account, map, XML, Lua, and configuration behavior remain supported.
+	- The Login Server remains responsible for controlled world startup and world-service coordination on Windows.
 ]
 
 [ OTX Server 2.16.1 :: Version "Opportunity"

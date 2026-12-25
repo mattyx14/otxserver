@@ -1,38 +1,38 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Town: Represents a city with name, ID and temple position.
+ * Towns: Global registry for all towns in the game world.
+ */
 
-#ifndef __TOWN__
-#define __TOWN__
+#ifndef OTX_TOWN_H
+#define OTX_TOWN_H
+
 #include "otsystem.h"
+#include "position.h"
 
-class Position;
+#include <map>
+#include <string>
+
 class Town
 {
 	public:
-		Town(uint32_t townId) {id = townId;}
-		virtual ~Town() {}
+		explicit Town(uint32_t townId) : id(townId) {}
 
-		Position getPosition() const {return position;}
-		std::string getName() const {return name;}
+		virtual ~Town() = default;
 
-		void setPosition(const Position& pos) {position = pos;}
-		void setName(const std::string& townName) {name = townName;}
+		Position getPosition() const { return position; }
 
-		uint32_t getID() const {return id;}
+		const std::string& getName() const { return name; }
+
+		void setPosition(const Position& pos) { position = pos; }
+
+		void setName(const std::string& townName) { name = townName; }
+
+		uint32_t getID() const { return id; }
 
 	private:
 		uint32_t id;
@@ -40,7 +40,8 @@ class Town
 		Position position;
 };
 
-typedef std::map<uint32_t, Town*> TownMap;
+using TownMap = std::map<uint32_t, Town*>;
+
 class Towns
 {
 	public:
@@ -52,38 +53,42 @@ class Towns
 
 		bool addTown(uint32_t townId, Town* town)
 		{
-			TownMap::iterator it = townMap.find(townId);
-			if(it != townMap.end())
+			if (townMap.find(townId) != townMap.end())
 				return false;
 
-			townMap[townId] = town;
+			townMap.emplace(townId, town);
 			return true;
 		}
 
 		Town* getTown(const std::string& townName)
 		{
-			for(TownMap::iterator it = townMap.begin(); it != townMap.end(); ++it)
+			for (const auto& it : townMap)
 			{
-				if(boost::algorithm::iequals(it->second->getName(), townName))
-					return it->second;
+				if (iequals(it.second->getName(), townName))
+					return it.second;
 			}
 
-			return NULL;
+			return nullptr;
 		}
 
 		Town* getTown(uint32_t townId)
 		{
-			TownMap::iterator it = townMap.find(townId);
-			if(it != townMap.end())
-				return it->second;
-
-			return NULL;
+			auto it = townMap.find(townId);
+			return (it != townMap.end() ? it->second : nullptr);
 		}
 
-		TownMap::const_iterator getFirstTown() const {return townMap.begin();}
-		TownMap::const_iterator getLastTown() const {return townMap.end();}
+		TownMap::const_iterator getFirstTown() const { return townMap.begin(); }
+
+		TownMap::const_iterator getLastTown() const { return townMap.end(); }
 
 	private:
+		Towns() = default;
+		~Towns() = default;
+
+		Towns(const Towns&) = delete;
+		Towns& operator=(const Towns&) = delete;
+
 		TownMap townMap;
 };
-#endif
+
+#endif // OTX_TOWN_H

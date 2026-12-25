@@ -188,3 +188,11 @@ pip-log.txt
 .*.swp
 .*.swo
 /config.lua
+/*.ini
+
+# Internal tools
+/tools/
+/test/
+
+# Python files
+*.py

@@ -1,32 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<monster name="Cobra" namedescription="a cobra" race="blood" experience="30" speed="170" manacost="275">
+<monster name="Cobra" namedescription="a cobra" race="blood" experience="30" speed="154" manacost="275"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="condition" type="CONDITION_POISON" -->
 	<health now="65" max="65"/>
+	<!-- Canary corpse ID 4188 is from a different catalog; the local corpse is retained. Mitigation is not mapped. -->
 	<look type="81" corpse="3007"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="1"/>
-		<flag convinceable="1"/>
-		<flag pushable="1"/>
-		<flag canpushitems="0"/>
+		<flag convinceable="0"/>
+		<flag pushable="0"/>
+		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
+		<!-- Canary attack #1: name=melee, poison condition; existing OTX formula retained. -->
 		<attack name="melee" interval="2000" skill="0" attack="0" poison="100"/>
+		<!-- Canary attack #2: name=condition, type=poison; condition timing needs verification. -->
 		<attack name="poisoncondition" interval="1000" chance="25" range="5" min="-14" max="-26">
 			<attribute key="shooteffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="1" defense="4"/>
+	<defenses armor="1" defense="5"/>
 	<elements>
 		<element earthPercent="100"/>
-		<element firePercent="-18"/>
+		<element firePercent="-10"/>
 	</elements>
 	<immunities>
 		<immunity drunk="1"/>
@@ -35,4 +41,7 @@
 		<voice sentence="Zzzzzz"/>
 		<voice sentence="Fsssss"/>
 	</voices>
+	<loot>
+		<item id="10551" chance="5000"/><!-- cobra tongue -->
+	</loot>
 </monster>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Witch" nameDescription="a witch" race="blood" experience="120" speed="180" manacost="0">
+<monster name="Witch" nameDescription="a witch" race="blood" experience="120" speed="259" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_FIREDAMAGE"; attacks #3 name="firefield"; attacks #4 name="outfit" -->
 	<health now="300" max="300"/>
-	<look type="54" corpse="6081"/>
-	<targetchange interval="5000" chance="8"/>
+	<look type="54" corpse="6081"/><!-- Canary corpse 18254: equivalence pending -->
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -13,6 +13,9 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="30"/>
@@ -26,34 +29,36 @@
 			<attribute key="shootEffect" value="fire"/>
 		</attack>
 	</attacks>
-	<defenses armor="8" defense="12"/>
+	<defenses armor="8" defense="15"/><!-- Canary mitigation has no demonstrated equivalent -->
 	<elements>
 		<element energyPercent="100"/>
-		<element earthPercent="30"/>
+		<element earthPercent="20"/>
 		<element deathPercent="-5"/>
-		<element physicalPercent="-14"/>
+		<element physicalPercent="-5"/>
 	</elements>
 	<immunities>
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="Horax pokti! Hihihihi!"/>
 		<voice sentence="Herba budinia ex!"/>
+		<voice sentence="Horax Pokti!"/>
+		<voice sentence="Hihihihi!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="10" chance="13000"/><!-- gold coin -->
-		<item id="2687" countmax="8" chance="15750"/><!-- cookie -->
-		<item id="2643" chance="67000"/><!-- leather boots -->
-		<item id="2696" chance="58750"/><!-- cheese -->
-		<item id="2405" chance="52500"/><!-- sickle -->
-		<item id="2654" chance="48500"/><!-- cape -->
-		<item id="2324" chance="29000"/><!-- broom -->
-		<item id="2651" chance="19500"/><!-- coat -->
-		<item id="2129" chance="15500"/><!-- wolf tooth chain -->
-		<item id="2800" chance="10500"/><!-- star herb-->
-		<item id="2199" chance="1000"/><!-- garlic necklace -->
-		<item id="2402" chance="2000"/><!-- silver dagger -->
-		<item id="2185" chance="1000"/><!-- necrotic rod -->
-		<item id="2801" chance="300"/><!-- fern -->
+		<item id="2129" chance="10120"/><!-- wolf tooth chain; Canary id 3012 -->
+		<item name="gold coin" countmax="40" chance="64000"/>
+		<item name="necrotic rod" chance="1140"/>
+		<item name="garlic necklace" chance="1000"/>
+		<item name="silver dagger" chance="500"/>
+		<item name="sickle" chance="3910"/>
+		<item name="leather boots" chance="4950"/>
+		<item name="coat" chance="2010"/>
+		<item name="cape" chance="4870"/>
+		<item name="cookie" countmax="8" chance="29750"/><!-- Canary cookie 3598: local name and client ID conflict; retained pending review -->
+		<item name="star herb" chance="8950"/>
+		<item name="witch broom" chance="10000"/>
+		<item name="witch hat" chance="80"/>
+		<item name="stuffed toad" chance="10"/>
+		<!-- Canary loot pending: bag of apple slices, no verified local equivalent. -->
 	</loot>
 </monster>

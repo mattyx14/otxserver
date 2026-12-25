@@ -1,6 +1,6 @@
 function onUse(cid, item, fromPosition, itemEx, toPosition)
 	local food = SPECIAL_FOODS[item.itemid]
-	if(food == nil) then
+	if food == nil then
 		return false
 	end
 

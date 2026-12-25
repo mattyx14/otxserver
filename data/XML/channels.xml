@@ -3,8 +3,8 @@
 	<!-- README:
 		0 - dynamic, reserved for guilds
 		3 - DO NOT USE THE ID
-		8 - acts as Help channel- clientsided message
-		9 - always acts as Party channel, only "name" tag available
+		8 - party channel, only "name" tag available
+		9 - help channel
 		65535 - DO NOT CHANGE THE ID- only "name", "enabled", "active" and "logged" tags available
 	 -->
 	<channel id="1" name="Gamemaster Chat" access="3"/>

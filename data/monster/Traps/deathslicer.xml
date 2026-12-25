@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Deathslicer" nameDescription="a deathslicer" race="undead" experience="320" speed="200" manacost="0">
-	<health now="2000" max="2000"/>
+<monster name="Deathslicer" nameDescription="a deathslicer" race="undead" experience="0" speed="255" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE" -->
+	<health now="8200" max="8200"/>
 	<look type="102" corpse="2253"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>

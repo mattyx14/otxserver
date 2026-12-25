@@ -1,0 +1,61 @@
+{
+  "configurations": [
+    {
+      "name": "Windows-x64-Release",
+      "generator": "Visual Studio 18 2026",
+      "configurationType": "Release",
+      "cmakeExecutable": "cmake.exe",
+      "buildRoot": "${projectDir}\\build\\windows-all-static",
+      "installRoot": "${projectDir}\\build\\windows-all-static\\install",
+      "cmakeCommandArgs": "-A x64",
+      "buildCommandArgs": "/m",
+      "ctestCommandArgs": "",
+      "inheritEnvironments": [ "msvc_x64_x64" ],
+      "variables": [
+        {
+          "name": "CMAKE_CONFIGURATION_TYPES",
+          "value": "Release",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "name": "WSL-Ubuntu-Release",
+      "generator": "Unix Makefiles",
+      "configurationType": "Release",
+      "cmakeExecutable": "cmake",
+      "buildRoot": "${projectDir}\\build\\wsl-ubuntu",
+      "installRoot": "${projectDir}\\build\\wsl-ubuntu\\install",
+      "cmakeCommandArgs": "-DASIO_DIR=${projectDir}/sources/otx-linux-sdk/asio/include",
+      "buildCommandArgs": "",
+      "ctestCommandArgs": "",
+      "inheritEnvironments": [ "linux_x64" ],
+      "variables": [
+        {
+          "name": "CMAKE_BUILD_TYPE",
+          "value": "Release",
+          "type": "STRING"
+        }
+      ]
+    },
+    {
+      "name": "Linux-Release",
+      "generator": "Unix Makefiles",
+      "configurationType": "Release",
+      "cmakeExecutable": "cmake",
+      "buildRoot": "${projectDir}\\build\\linux",
+      "installRoot": "${projectDir}\\build\\linux\\install",
+      "cmakeCommandArgs": "-DASIO_DIR=${projectDir}/sources/otx-linux-sdk/asio/include",
+      "buildCommandArgs": "",
+      "ctestCommandArgs": "",
+      "inheritEnvironments": [ "linux_x64" ],
+      "variables": [
+        {
+          "name": "CMAKE_BUILD_TYPE",
+          "value": "Release",
+          "type": "STRING"
+        }
+      ]
+    }
+  ]
+}

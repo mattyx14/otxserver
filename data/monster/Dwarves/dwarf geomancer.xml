@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dwarf Geomancer" nameDescription="a dwarf geomancer" race="blood" experience="245" speed="200" manacost="0">
+<monster name="Dwarf Geomancer" nameDescription="a dwarf geomancer" race="blood" experience="265" speed="255" manacost="0"><!-- Canary source spells (migration pending): defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="380" max="380"/>
 	<look type="66" corpse="6015"/>
 	<targetchange interval="5000" chance="8"/>
@@ -14,19 +14,18 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="4"/>
-		<flag staticattack="90"/>
-		<flag runonhealth="150"/>
+		<flag staticattack="70"/>
+		<flag runonhealth="110"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="50"/>
-		<attack name="fire" interval="1000" chance="10" range="7" radius="4" target="1" min="-50" max="-120">
-			<attribute key="shootEffect" value="fire"/>
-			<attribute key="areaEffect" value="firearea"/>
+		<attack name="earth" interval="2000" chance="20" range="7" min="-50" max="-110">
+			<attribute key="shootEffect" value="smallearth"/>
+			<attribute key="areaEffect" value="greenbubble"/>
 		</attack>
-		<attack name="physical" interval="1000" chance="34" range="7" min="-55" max="-105">
-			<attribute key="shootEffect" value="largerock"/>
-		</attack>
-		<attack name="manadrain" interval="1000" chance="25" range="7" min="-50" max="-80"/>
+		<attack name="manadrain" interval="2000" chance="10" range="7" min="-50" max="-80"/>
 	</attacks>
 	<defenses armor="15" defense="15">
 		<defense name="healing" interval="1000" chance="50" min="75" max="325">
@@ -34,12 +33,12 @@
 		</defense>
 	</defenses>
 	<elements>
-		<element earthPercent="80"/>
+		<element earthPercent="20"/>
 		<element firePercent="60"/>
 		<element energyPercent="10"/>
 		<element holyPercent="10"/>
-		<element icePercent="-10"/>
-		<element deathPercent="-5"/>
+		<element icePercent="-5"/>
+		<element deathPercent="-10"/>
 	</elements>
 	<immunities>
 		<immunity invisible="1"/>
@@ -59,9 +58,11 @@
 		<item id="2468" chance="26000"/><!-- studded legs -->
 		<item id="2175" chance="2500"/><!-- Spellbook -->
 		<item id="2423" chance="750"/><!-- Clerical Mace -->
-		<item id="2213" chance="600"/><!-- Dwarven ring -->
+		<item id="2213" chance="530"/><!-- Dwarven ring -->
 		<item id="2146" chance="500"/><!-- Small sapphire -->
 		<item id="5880" chance="400"/><!-- Iron Ore -->
 		<item id="7886" chance="300"/><!-- Terra Boots -->
+		<item id="12414" chance="8000"/><!-- geomancer's robe -->
+		<item id="12419" chance="7000"/><!-- geomancer's staff -->
 	</loot>
 </monster>

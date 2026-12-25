@@ -1,19 +1,13 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Core serialization/deserialization for the game protocol.
+ * Handles safe reading/writing of primitives, strings, positions,
+ * and item data.
+ */
 
 #include "otpch.h"
 
@@ -27,68 +21,134 @@
 
 extern ConfigManager g_config;
 
-std::string NetworkMessage::getString(uint16_t stringLen/* = 0*/)
+// Helpers pow10
+static constexpr uint32_t pow10_table[10] = {1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000};
+
+// Helpers advance
+inline void NetworkMessage::advance(std::size_t n) noexcept
 {
-	if (stringLen == 0) {
+	position += static_cast<MsgSize_t>(n);
+	length += static_cast<MsgSize_t>(n);
+}
+
+// Helpers spriteId
+inline void NetworkMessage::writeSpriteId(uint16_t spriteId, Player* player)
+{
+	if (g_config.getBool(ConfigManager::MW_REPLACE_ENABLE))
+	{
+		spriteId = getReplaceMW(spriteId, player);
+	}
+
+	add<uint16_t>(spriteId);
+}
+
+std::string NetworkMessage::getString(uint16_t stringLen /* = 0 */)
+{
+	if (stringLen == 0)
+	{
 		stringLen = get<uint16_t>();
 	}
 
-	if (!canRead(stringLen)) {
-		return std::string();
+	// extra safety: reject absurd sizes
+	if (stringLen > NetworkMessage::MAX_BODY_LENGTH)
+	{
+		return {};
 	}
 
-	char* v = reinterpret_cast<char*>(buffer) + position; //does not break strict aliasing
+	if (!canRead(stringLen))
+	{
+		return {};
+	}
+
+	const char* v = reinterpret_cast<const char*>(&buffer[position]);
 	position += stringLen;
-	return std::string(v, stringLen);
+	return {v, stringLen};
 }
 
 Position NetworkMessage::getPosition()
 {
-	Position pos;
-	pos.x = get<uint16_t>();
-	pos.y = get<uint16_t>();
-	pos.z = getByte();
-	return pos;
+	return Position{get<uint16_t>(), get<uint16_t>(), getByte()};
 }
 
 void NetworkMessage::addString(const std::string& value)
 {
-	size_t stringLen = value.length();
-	if (!canAdd(stringLen + 2) || stringLen > 8192) {
+	const std::size_t stringLen = value.size();
+	if (stringLen > MAX_STRING_LENGTH || stringLen > std::numeric_limits<uint16_t>::max())
+	{
 		return;
 	}
 
-	add<uint16_t>(stringLen);
-	memcpy(buffer + position, value.c_str(), stringLen);
-	position += stringLen;
-	length += stringLen;
+	if (!canAdd(stringLen + 2))
+	{
+		return;
+	}
+
+	add<uint16_t>(static_cast<uint16_t>(stringLen));
+	std::memcpy(buffer + position, value.data(), stringLen);
+	advance(stringLen);
 }
 
-void NetworkMessage::addDouble(double value, uint8_t precision/* = 2*/)
+void NetworkMessage::addDouble(double value, uint8_t precision /* = 2 */)
 {
+	if (precision > 9)
+	{
+		precision = 9;
+	}
+
 	addByte(precision);
-	add<uint32_t>((value * std::pow(static_cast<float>(10), precision)) + std::numeric_limits<int32_t>::max());
+
+	const uint32_t factor = pow10_table[precision];
+	const int64_t scaled = static_cast<int64_t>(value * factor);
+	const int64_t base = std::numeric_limits<int32_t>::max();
+
+	int64_t result = base + scaled;
+	if (result < 0)
+	{
+		result = 0;
+	}
+	else if (result > std::numeric_limits<uint32_t>::max())
+	{
+		result = std::numeric_limits<uint32_t>::max();
+	}
+
+	add<uint32_t>(static_cast<uint32_t>(result));
 }
 
-void NetworkMessage::addBytes(const char* bytes, size_t size)
+void NetworkMessage::addBytes(const char* bytes, std::size_t size)
 {
-	if (!canAdd(size) || size > 8192) {
+	if (size > 8192)
+	{
 		return;
 	}
 
-	memcpy(buffer + position, bytes, size);
-	position += size;
-	length += size;
-}
-
-void NetworkMessage::addPaddingBytes(size_t n)
-{
-	if (!canAdd(n)) {
+	if (size > NetworkMessage::MAX_BODY_LENGTH - position)
+	{
 		return;
 	}
 
-	memset(buffer + position, 0x33, n);
-	length += n;
+	if (position + size >= NETWORKMESSAGE_MAXSIZE)
+	{
+		return;
+	}
+
+	if (!canAdd(size))
+	{
+		return;
+	}
+
+	std::memcpy(buffer + position, bytes, size);
+	advance(size);
+}
+
+void NetworkMessage::addPaddingBytes(std::size_t n)
+{
+	if (!canAdd(n))
+	{
+		return;
+	}
+
+	std::memset(buffer + position, 0x33, n);
+	advance(n);
 }
 
 void NetworkMessage::addPosition(const Position& pos)
@@ -98,18 +158,23 @@ void NetworkMessage::addPosition(const Position& pos)
 	addByte(pos.z);
 }
 
-uint16_t NetworkMessage::getReplaceMW(uint16_t spriteId /*= 0*/, Player* player)
+uint16_t NetworkMessage::getReplaceMW(uint16_t spriteId /* = 0 */, Player* player)
 {
-	if(!player)
+	if (!player)
+	{
 		return spriteId;
+	}
 
-	uint16_t mwId = g_config.getNumber(ConfigManager::MWSPRITE_TO_REPLACE);
-	if(player && mwId > 0 && spriteId == mwId)
+	const uint16_t mwId = static_cast<uint16_t>(g_config.getNumber(ConfigManager::MWSPRITE_TO_REPLACE));
+	if (mwId > 0 && spriteId == mwId)
 	{
 		std::string value = "-1";
-		player->getStorage("212121", value);
-		if(std::stoi(value) == 1)
-			spriteId = g_config.getNumber(ConfigManager::NEWSPRITE_TO_MW);
+		player->getStorage(STORAGE_MAGIC_WALL_DISPLAY, value);
+
+		if (std::atoi(value.c_str()) == 1)
+		{
+			spriteId = static_cast<uint16_t>(g_config.getNumber(ConfigManager::NEWSPRITE_TO_MW));
+		}
 	}
 
 	return spriteId;
@@ -118,38 +183,39 @@ uint16_t NetworkMessage::getReplaceMW(uint16_t spriteId /*= 0*/, Player* player)
 void NetworkMessage::addItem(uint16_t id, uint8_t count, Player* player)
 {
 	const ItemType& it = Item::items[id];
-	uint16_t spriteId = it.clientId;
-	if(g_config.getBool(ConfigManager::MW_REPLACE_ENABLE))
-		spriteId = getReplaceMW(spriteId, player);
 
-	add<uint16_t>(spriteId);
-	if (it.stackable) {
+	writeSpriteId(it.clientId, player);
+
+	if (it.stackable)
+	{
 		addByte(count);
-	} else if (it.isSplash() || it.isFluidContainer()) {
-		addByte(fluidMap[count & 7]);
+	}
+	else if (it.isSplash() || it.isFluidContainer())
+	{
+		const uint8_t fluid = fluidMap[count & 7];
+		addByte(fluid);
 	}
 }
 
 void NetworkMessage::addItem(const Item* item, Player* player)
 {
 	const ItemType& it = Item::items[item->getID()];
-	uint16_t spriteId = it.clientId;
-	if(g_config.getBool(ConfigManager::MW_REPLACE_ENABLE))
-		spriteId = getReplaceMW(spriteId, player);
 
-	add<uint16_t>(spriteId);
-	if (it.stackable) {
-		addByte(std::min<uint16_t>(0xFF, item->getItemCount()));
-	} else if (it.isSplash() || it.isFluidContainer()) {
-		addByte(fluidMap[item->getFluidType() & 7]);
+	writeSpriteId(it.clientId, player);
+
+	if (it.stackable)
+	{
+		const uint16_t itemCount = static_cast<uint16_t>(item->getItemCount());
+		addByte(static_cast<uint8_t>(std::min<uint16_t>(0xFF, itemCount)));
+	}
+	else if (it.isSplash() || it.isFluidContainer())
+	{
+		const uint8_t fluid = fluidMap[item->getFluidType() & 7];
+		addByte(fluid);
 	}
 }
 
 void NetworkMessage::addItemId(uint16_t itemId, Player* player)
 {
-	uint16_t spriteId = Item::items[itemId].clientId;
-	if(g_config.getBool(ConfigManager::MW_REPLACE_ENABLE))
-		spriteId = getReplaceMW(spriteId, player);
-
-	add<uint16_t>(spriteId);
+	writeSpriteId(Item::items[itemId].clientId, player);
 }

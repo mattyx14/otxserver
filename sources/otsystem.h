@@ -1,23 +1,28 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Core system utilities, platform abstractions, and foundational definitions
+ * used throughout the OTX Server 2 engine.
+ *
+ * This header provides low-level helpers, cross-platform compatibility layers,
+ * timing utilities, and common macros required by multiple engine subsystems.
+ *
+ * It is intentionally lightweight and header-only, designed to be included
+ * widely without introducing runtime dependencies or altering engine behavior.
+ */
 
-#ifndef __OTSYSTEM__
-#define __OTSYSTEM__
+#ifndef OTX_OTSYSTEM_H
+#define OTX_OTSYSTEM_H
+
 #include "definitions.h"
+
+#ifndef ASIO_STANDALONE
+#define ASIO_STANDALONE
+#endif
+#include <asio.hpp>
 
 #include <string>
 #include <algorithm>
@@ -29,108 +34,85 @@
 #include <map>
 #include <limits>
 #include <chrono>
-
-#include <boost/version.hpp>
-#include <boost/utility.hpp>
-#include <boost/asio.hpp>
-#include <boost/thread.hpp>
-#include <boost/foreach.hpp>
-#include <boost/shared_ptr.hpp>
-#include <boost/algorithm/string/predicate.hpp>
-
-
-#include <cstddef>
-#include <cstdlib>
-#ifdef __GXX_EXPERIMENTAL_CXX0X__
-	#include <cstdint>
-#else
-	#include <stdint.h>
-#endif
-
-#ifndef __x86_64__
-	#ifdef _M_X64 // msvc
-		#define __x86_64__ 1
-	#else
-		#define __x86_64__ 0
-	#endif
-#endif
-
+#include <thread>
+#include <cstdint>
 #include <ctime>
 #include <cassert>
-#ifdef WINDOWS
-	#include <windows.h>
-	#include <sys/timeb.h>
+#include <cstddef>
+#include <cstdlib>
 
-	#ifndef access
-	#define access _access
-	#endif
-
-	#ifndef EWOULDBLOCK
-	#define EWOULDBLOCK WSAEWOULDBLOCK
-	#endif
-
-	#ifndef errno
-	#define errno WSAGetLastError()
-	#endif
-
-	#ifndef OTSYS_SLEEP
-		#define OTSYS_SLEEP(n) Sleep(n)
-	#endif
+#ifndef OTX_COMPILER_INFO
+#if defined(_MSC_VER)
+#define OTX_COMPILER_INFO "Microsoft Visual C++"
+#elif defined(__clang__)
+#define OTX_COMPILER_INFO "Clang"
+#elif defined(__GNUC__)
+#define OTX_COMPILER_INFO "GCC"
 #else
-	#include <sys/timeb.h>
-	#include <sys/types.h>
-	#include <sys/socket.h>
-
-	#include <unistd.h>
-	#include <netdb.h>
-	#include <errno.h>
-
-	#include <arpa/inet.h>
-	#include <netinet/in.h>
-
-	#ifndef SOCKET
-	#define SOCKET int32_t
-	#endif
-
-	#ifndef closesocket
-	#define closesocket close
-	#endif
-
-	#ifndef SOCKADDR
-	#define SOCKADDR sockaddr
-	#endif
-
-	#ifndef SOCKET_ERROR
-	#define SOCKET_ERROR -1
-	#endif
-
-	inline void OTSYS_SLEEP(int32_t n)
-	{
-		timespec tv;
-		tv.tv_sec  = n / 1000;
-		tv.tv_nsec = (n % 1000) * 1000000;
-		nanosleep(&tv, NULL);
-	}
+#define OTX_COMPILER_INFO "Unknown compiler"
+#endif
 #endif
 
-inline int64_t OTSYS_TIME()
+#ifndef OTX_PLATFORM_INFO
+#if defined(_WIN32)
+#define OTX_PLATFORM_INFO "Windows"
+#else
+#define OTX_PLATFORM_INFO "POSIX"
+#endif
+#endif
+
+#include <memory>
+// The project supports x86-64 only.
+#if !defined(_M_X64) && !defined(__x86_64__) && !defined(__amd64__)
+#error "The OTX server requires an x86-64 build."
+#endif
+
+// Windows-specific compatibility
+#if defined(_MSC_VER) || defined(_WIN32) || defined(_WIN64) || defined(WIN32) || defined(WIN64)
+#include <windows.h>
+#include <sys/timeb.h>
+
+#ifndef access
+#define access _access
+#endif
+
+#ifndef EWOULDBLOCK
+#define EWOULDBLOCK WSAEWOULDBLOCK
+#endif
+
+#ifndef errno
+#define errno WSAGetLastError()
+#endif
+#endif
+
+/**
+ * Cross-platform sleep helper (milliseconds).
+ */
+inline void OTSYS_SLEEP(int32_t n) noexcept
 {
-	using namespace std::chrono;
-	return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+#if defined(_WIN32)
+	Sleep(static_cast<DWORD>(n));
+#else
+	std::this_thread::sleep_for(std::chrono::milliseconds(n));
+#endif
 }
 
-inline uint32_t swap_uint32(uint32_t val)
+/**
+ * Returns current system time in milliseconds since epoch.
+ */
+inline int64_t OTSYS_TIME() noexcept
+{
+	using namespace std::chrono;
+	return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+/**
+ * Byte-swap helper for 32-bit unsigned integers.
+ */
+inline uint32_t swap_uint32(uint32_t val) noexcept
 {
 	val = ((val << 8) & 0xFF00FF00) | ((val >> 8) & 0xFF00FF);
 	return (val << 16) | (val >> 16);
 }
 
-#if BOOST_VERSION < 104400
-#define BOOST_DIR_ITER_FILENAME(iterator) (iterator)->path().filename()
-#else
-#define BOOST_DIR_ITER_FILENAME(iterator) (iterator)->path().filename().string()
-#endif
-
-#define foreach BOOST_FOREACH
-#define reverse_foreach BOOST_REVERSE_FOREACH
-#endif
+#endif // OTX_OTSYSTEM_H

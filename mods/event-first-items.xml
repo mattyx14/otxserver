@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="event-first-items" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG -->
+	<config name="firstitems_config"><![CDATA[
+		config = {
+			storage = SYSTEM_STORAGE.FIRST_ITEMS,
+			items = { }
+		}
+	]]></config>
+
+	<!-- LOGIN EVENT -->
+	<event type="login" name="FirstItems" event="buffer"><![CDATA[
+		domodlib('firstitems_config')
+
+		if getPlayerName(cid) == "Account Manager" then
+			_result = true
+			return
+		end
+
+		if getPlayerStorageValue(cid, config.storage) > 0 then
+			_result = true
+			return
+		end
+
+		local equipment, manaPotions, healthPotions
+		if isSorcerer(cid) then
+			equipment, manaPotions, healthPotions = { 2190, 8819 }, 10, 2
+		elseif isDruid(cid) then
+			equipment, manaPotions, healthPotions = { 2182, 8819 }, 10, 2
+		elseif isPaladin(cid) then
+			equipment, manaPotions, healthPotions = { 2456, 2660 }, 5, 7
+		elseif isKnight(cid) then
+			equipment, manaPotions, healthPotions = { 2465, 2397, 2481 }, 2, 10
+		else
+			_result = true
+			return
+		end
+
+		local vocationName = getPlayerVocationName(cid)
+		if type(vocationName) ~= "string" then
+			print("[Error - FirstItems] Could not read the vocation name for player " .. cid .. ".")
+			doPlayerSendTextMessage(cid, MESSAGE_EVENT_DEFAULT, "Your starter items could not be prepared. Please contact staff.")
+			_result = true
+			return
+		end
+
+		local bp = doCreateItemEx(1988)
+		if not bp or bp <= 0 then
+			print("[Error - FirstItems] Could not create the starter backpack for " .. getPlayerName(cid) .. ".")
+			doPlayerSendTextMessage(cid, MESSAGE_EVENT_DEFAULT, "Your starter items could not be prepared. Please contact staff.")
+			_result = true
+			return
+		end
+
+		local function add(id, count)
+			return doAddContainerItemVirtual(bp, id, count or 1)
+		end
+
+		local function fail(reason, message)
+			if not doRemoveItem(bp) then
+				print("[Error - FirstItems] Could not remove the starter backpack for " .. getPlayerName(cid) .. ".")
+			end
+			print("[Error - FirstItems] " .. reason .. " for " .. getPlayerName(cid) .. ".")
+			doPlayerSendTextMessage(cid, MESSAGE_EVENT_DEFAULT, message)
+			_result = true
+		end
+
+		local function preparationFailed()
+			fail("Could not prepare the starter items", "Your starter items could not be prepared. Please contact staff.")
+		end
+
+		for _, id in ipairs(config.items) do
+			if not add(id) then
+				preparationFailed()
+				return
+			end
+		end
+
+		for _, id in ipairs(equipment) do
+			if not add(id) then
+				preparationFailed()
+				return
+			end
+		end
+
+		if not add(2148, 50) or not add(2667) or not add(2120) or not add(2554) or
+			(isPaladin(cid) and not add(2544, 200)) then
+			preparationFailed()
+			return
+		end
+
+		if isSorcerer(cid) or isDruid(cid) then
+			local runeBag = add(1987)
+			if not runeBag then
+				preparationFailed()
+				return
+			end
+			for i = 1, 4 do
+				local rune = doCreateItemEx(2263)
+				if not rune or rune <= 0 then
+					preparationFailed()
+					return
+				end
+				if doAddContainerItemEx(runeBag, rune) ~= RETURNVALUE_NOERROR then
+					doRemoveItem(rune)
+					preparationFailed()
+					return
+				end
+			end
+		end
+
+		for i = 1, manaPotions do
+			if not add(7620) then
+				preparationFailed()
+				return
+			end
+		end
+		for i = 1, healthPotions do
+			if not add(7618) then
+				preparationFailed()
+				return
+			end
+		end
+
+		if doPlayerAddItemEx(cid, bp, false) ~= RETURNVALUE_NOERROR then
+			fail("Could not deliver the starter items",
+				"Your starter items could not be delivered. Free some capacity and inventory space, then log in again.")
+			return
+		end
+
+		if not setPlayerStorageValue(cid, config.storage, 1) then
+			fail("Could not save the starter item status", "Your starter items could not be delivered. Please contact staff.")
+			return
+		end
+
+		doPlayerSendTextMessage(cid, MESSAGE_EVENT_DEFAULT,
+			getPlayerName(cid) .. " now has the first items of " .. vocationName .. ".")
+
+		_result = true
+	]]></event>
+</mod>

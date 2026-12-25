@@ -1,35 +1,30 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * IOMapSerialize system: database-backed persistence for houses and tiles.
+ */
 
-#ifndef __IOMAPSERIALIZE__
-#define __IOMAPSERIALIZE__
+#ifndef OTX_IOMAPSERIALIZE_H
+#define OTX_IOMAPSERIALIZE_H
+
 #include "otsystem.h"
-
 #include "database.h"
 #include "map.h"
+#include <unordered_set>
 
-typedef std::map<int32_t, std::pair<Item*, int32_t> > ItemMap;
-typedef std::list<std::pair<Container*, int32_t> > ContainerStackList;
+typedef std::map<int32_t, std::pair<Item*, int32_t>> ItemMap;
+typedef std::list<std::pair<Container*, int32_t>> ContainerStackList;
 
 class House;
+struct HouseSaleItemPlan;
 class IOMapSerialize
 {
 	public:
 		virtual ~IOMapSerialize() {}
+
 		static IOMapSerialize* getInstance()
 		{
 			static IOMapSerialize instance;
@@ -46,33 +41,27 @@ class IOMapSerialize
 		bool saveHouses();
 
 		bool saveHouse(Database* db, House* house);
-		bool saveHouseItems(Database* db, House* house);
+		// The caller must own the transaction covering the house and player saves.
+		bool saveHouseItems(Database* db, House* house, const HouseSaleItemPlan* salePlan = nullptr);
 
 	protected:
 		IOMapSerialize() {}
 
-		// Relational storage uses a row for each item/tile
 		bool loadMapRelational(Map* map);
 		bool saveMapRelational(Map* map);
-		bool saveHouseRelational(Database* db, House* house, uint32_t& tileId);
-
-		// Binary storage uses a giant BLOB field for storing everything
-		bool loadMapBinary(Map* map);
-		bool saveMapBinary(Map* map);
-		bool saveHouseBinary(Database* db, DBInsert& stmt, House* house);
-
-		// Binary-tilebased storage uses a BLOB field for each tile in houses, so that corrupt blobs will only wipe tiles instead of entire houses
-		bool loadMapBinaryTileBased(Map* map);
-		bool saveMapBinaryTileBased(Map* map);
-		bool saveHouseBinaryTileBased(Database* db, DBInsert& stmt, House* house);
+		bool saveHouseRelational(Database* db, House* house, uint32_t& tileId, const std::unordered_set<Item*>* excluded = nullptr);
 
 		bool loadItems(DBResult* result, Cylinder* parent, bool depotTransfer);
-		bool saveItems(Database* db, uint32_t& tileId, uint32_t houseId, const Tile* tile);
+		bool saveItems(Database* db, uint32_t& tileId, uint32_t houseId, const Tile* tile,
+			const std::unordered_set<Item*>* excluded = nullptr);
 
 		bool loadItem(PropStream& propStream, Cylinder* parent, bool depotTransfer);
 		bool loadContainer(PropStream& propStream, Container* container);
 
 		bool saveTile(PropWriteStream& stream, const Tile* tile);
 		bool saveItem(PropWriteStream& stream, const Item* item);
+
+		void loadItemRow(DBResult* result, Tile* tile, bool depotTransfer);
 };
-#endif
+
+#endif // OTX_IOMAPSERIALIZE_H

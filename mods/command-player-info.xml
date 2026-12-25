@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-player-info" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Info command -->
+	<config name="info-command-config"><![CDATA[
+		exhaust = 3
+		storage = SYSTEM_STORAGE.PLAYER_INFO_COOLDOWN
+	]]></config>
+
+	<!-- TALKACTION: !info -->
+	<talkaction words="!info" event="script"><![CDATA[
+		domodlib('info-command-config')
+
+		local config = {
+			exhaust = exhaust,
+			storage = storage
+		}
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, config.storage) then
+				return true
+			end
+
+			param = param:lower():trim()
+
+			if param == "" then
+				local str =
+					"Available info commands:\n\n" ..
+					"!info mana  - Mana needed for next magic level\n" ..
+					"!info exp   - Experience needed for next level\n" ..
+					"!info ml	- Current magic level\n" ..
+					"!info level - Current level\n"
+
+				doPlayerPopupFYI(cid, str)
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			if param == "mana" then
+				local currentML = getPlayerMagLevel(cid, TRUE)
+				local requiredMana = getPlayerRequiredMana(cid, currentML + 1)
+				local spentMana = getPlayerSpentMana(cid)
+				if type(requiredMana) ~= "number" or type(spentMana) ~= "number" or spentMana < 0 then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "The mana requirement is unavailable.")
+					return true
+				end
+				local needed = requiredMana - spentMana
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"You need " .. needed .. " mana for the next magic level.")
+
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			if param == "exp" then
+				local level = getPlayerLevel(cid)
+				local currentExp = getPlayerExperience(cid)
+				local nextExp = getExperienceForLevel(level + 1)
+				local needed = nextExp - currentExp
+
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"You need " .. needed .. " experience points to reach level " .. (level + 1) .. ".")
+
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			if param == "ml" then
+				local ml = getPlayerMagLevel(cid, TRUE)
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Your magic level is: " .. ml .. ".")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			if param == "level" then
+				local lvl = getPlayerLevel(cid)
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Your level is: " .. lvl .. ".")
+				exhaustion.set(cid, config.storage, config.exhaust)
+				return true
+			end
+
+			doPlayerSendCancel(cid, "Invalid option. Use !info to see the list.")
+			exhaustion.set(cid, config.storage, config.exhaust)
+			return true
+		end
+	]]></talkaction>
+</mod>

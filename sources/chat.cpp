@@ -1,28 +1,22 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Chat system: channels (public/private), user management, guild commands.
+ */
+
 #include "otpch.h"
 #include "chat.h"
 
 #include "player.h"
+#include "party.h"
 #include "iologindata.h"
-#include "manager.h"
-
 #include "configmanager.h"
 #include "game.h"
+#include "utils.h"
+#include "runtimepaths.h"
 
 extern ConfigManager g_config;
 extern Game g_game;
@@ -30,12 +24,14 @@ extern Chat g_chat;
 
 uint16_t ChatChannel::staticFlags = CHANNELFLAG_ENABLED | CHANNELFLAG_ACTIVE;
 
-PrivateChatChannel::PrivateChatChannel(uint16_t id, std::string name, uint16_t flags):
-	ChatChannel(id, name, flags), m_owner(0) {}
+PrivateChatChannel::PrivateChatChannel(uint16_t id, std::string name, uint16_t flags) : ChatChannel(id, name, flags), m_owner(0) {}
 
 bool PrivateChatChannel::isInvited(const Player* player)
 {
-	if(player->getGUID() == m_owner)
+	if (!player)
+		return false;
+
+	if (player->getGUID() == m_owner)
 		return true;
 
 	return std::find(m_invites.begin(), m_invites.end(), player->getGUID()) != m_invites.end();
@@ -43,7 +39,10 @@ bool PrivateChatChannel::isInvited(const Player* player)
 
 bool PrivateChatChannel::addInvited(Player* player)
 {
-	if(std::find(m_invites.begin(), m_invites.end(), player->getGUID()) != m_invites.end())
+	if (!player)
+		return false;
+
+	if (std::find(m_invites.begin(), m_invites.end(), player->getGUID()) != m_invites.end())
 		return false;
 
 	m_invites.push_back(player->getGUID());
@@ -52,8 +51,11 @@ bool PrivateChatChannel::addInvited(Player* player)
 
 bool PrivateChatChannel::removeInvited(Player* player)
 {
-	InviteList::iterator it = std::find(m_invites.begin(), m_invites.end(), player->getGUID());
-	if(it == m_invites.end())
+	if (!player)
+		return false;
+
+	auto it = std::find(m_invites.begin(), m_invites.end(), player->getGUID());
+	if (it == m_invites.end())
 		return false;
 
 	m_invites.erase(it);
@@ -62,7 +64,7 @@ bool PrivateChatChannel::removeInvited(Player* player)
 
 void PrivateChatChannel::invitePlayer(Player* player, Player* invitePlayer)
 {
-	if(player == invitePlayer || !addInvited(invitePlayer))
+	if (!player || !invitePlayer || player == invitePlayer || !addInvited(invitePlayer))
 		return;
 
 	std::ostringstream msg;
@@ -76,134 +78,197 @@ void PrivateChatChannel::invitePlayer(Player* player, Player* invitePlayer)
 
 void PrivateChatChannel::excludePlayer(Player* player, Player* excludePlayer)
 {
-	if(player == excludePlayer || !removeInvited(excludePlayer))
+	if (!player || !excludePlayer || player == excludePlayer || !removeInvited(excludePlayer))
 		return;
 
-	std::string msg = excludePlayer->getName();
-	msg += " has been excluded.";
+	std::string msg = excludePlayer->getName() + " has been excluded.";
 	player->sendTextMessage(MSG_INFO_DESCR, msg);
 
-	removeUser(excludePlayer, true);
 	excludePlayer->sendClosePrivate(getId());
+
+	removeUser(excludePlayer, true);
 }
 
-void PrivateChatChannel::closeChannel()
+void ChatChannel::closeChannel()
 {
-	for(UsersMap::iterator it = m_users.begin(); it != m_users.end(); ++it)
+	for (auto it = m_users.begin(); it != m_users.end(); ++it)
 		it->second->sendClosePrivate(m_id);
 }
 
-ChatChannel::ChatChannel(uint16_t id, const std::string& name, uint16_t flags, uint32_t access/* = 0*/,
-	uint32_t level/* = 1*/, Condition* condition/* = NULL*/, int32_t conditionId/* = -1*/,
-	const std::string& conditionMessage/* = ""*/, VocationMap* vocationMap/* = NULL*/):
-	m_id(id), m_flags(flags), m_conditionId(conditionId), m_access(access), m_level(level),
-		m_name(name), m_conditionMessage(conditionMessage), m_condition(condition),
-		m_vocationMap(vocationMap)
+ChatChannel::ChatChannel(uint16_t id, const std::string& name, uint16_t flags, uint32_t access, uint32_t level, Condition* condition,
+	int32_t conditionId, const std::string& conditionMessage, VocationMap* vocationMap)
+	: m_id(id), m_flags(flags), m_conditionId(conditionId), m_access(access), m_level(level), m_name(name),
+		m_conditionMessage(conditionMessage), m_condition(condition), m_vocationMap(vocationMap)
 {
-	if(hasFlag(CHANNELFLAG_LOGGED))
+	if (hasFlag(CHANNELFLAG_LOGGED))
 	{
-		m_file.reset(new std::ofstream(getFilePath(FILE_TYPE_LOG, (std::string)"chat/" + g_config.getString(
-			ConfigManager::PREFIX_CHANNEL_LOGS) + m_name + (std::string)".log").c_str(), std::ios::app | std::ios::out));
-		if(!m_file->is_open())
+		const std::string directory = getFilePath(FILE_TYPE_LOG, "chat");
+		if (!RuntimePaths::ensureDirectoryTree(directory))
+		{
+			std::clog << "[Warning - ChatChannel::ChatChannel] Cannot create log directory: " << directory << std::endl;
 			m_flags &= ~CHANNELFLAG_LOGGED;
+			return;
+		}
+
+		const std::string path =
+			getFilePath(FILE_TYPE_LOG, "chat/" + g_config.getString(ConfigManager::PREFIX_CHANNEL_LOGS) + m_name + ".log");
+		m_file.reset(new std::ofstream(path.c_str(), std::ios::app | std::ios::out));
+
+		if (!m_file->is_open())
+		{
+			std::clog << "[Warning - ChatChannel::ChatChannel] Cannot open log for channel " << m_name << ": " << path << std::endl;
+			m_flags &= ~CHANNELFLAG_LOGGED;
+		}
 	}
 }
 
-bool ChatChannel::addUser(Player* player)
+bool ChatChannel::addUser(Player* player, bool openChannel)
 {
-	if(!player)
+	if (!player)
 		return false;
 
-	if(m_users.find(player->getID()) != m_users.end())
-		return true;
+	const bool alreadyJoined = m_users.find(player->getID()) != m_users.end();
 
-	ChatChannel* channel = g_chat.getChannel(player, m_id);
-	if(!channel)
+	if (!alreadyJoined)
 	{
-		#ifdef __DEBUG_CHAT__
-		std::clog << "ChatChannel::addUser - failed retrieving channel." << std::endl;
-		#endif
-		return false;
+		ChatChannel* channel = g_chat.getChannel(player, m_id);
+		if (channel != this)
+			return false;
+
+		m_users[player->getID()] = player;
 	}
 
-	m_users[player->getID()] = player;
+	if (openChannel)
+	{
+		if (m_id == CHANNEL_RVR)
+			player->sendRuleViolationsChannel(m_id);
+		else
+			player->sendChannel(m_id, getName());
+	}
+
+	if (alreadyJoined)
+		return true;
+
+	g_chat.relayJoin(player->getID(), m_id);
+
 	CreatureEventList joinEvents = player->getCreatureEvents(CREATURE_EVENT_CHANNEL_JOIN);
-	for(CreatureEventList::iterator it = joinEvents.begin(); it != joinEvents.end(); ++it)
+	for (auto it = joinEvents.begin(); it != joinEvents.end(); ++it)
 		(*it)->executeChannel(player, m_id, m_users);
 
-	Manager::getInstance()->addUser(player->getID(), m_id);
 	return true;
 }
 
-bool ChatChannel::removeUser(Player* player, bool/* exclude = false*/)
+bool ChatChannel::removeUser(Player* player, bool exclude)
 {
-	if(!player)
+	if (!player)
 		return false;
 
-	UsersMap::iterator it = m_users.find(player->getID());
-	if(it == m_users.end())
+	auto it = m_users.find(player->getID());
+	if (it == m_users.end())
 		return true;
 
 	m_users.erase(it);
-	CreatureEventList leaveEvents = player->getCreatureEvents(CREATURE_EVENT_CHANNEL_LEAVE);
-	for(CreatureEventList::iterator it = leaveEvents.begin(); it != leaveEvents.end(); ++it)
-		(*it)->executeChannel(player, m_id, m_users);
 
-	Manager::getInstance()->removeUser(player->getID(), m_id);
+	if (exclude)
+		return true;
+
+	g_chat.relayLeave(player->getID(), m_id);
+
+	CreatureEventList leaveEvents = player->getCreatureEvents(CREATURE_EVENT_CHANNEL_LEAVE);
+	for (auto ev = leaveEvents.begin(); ev != leaveEvents.end(); ++ev)
+		(*ev)->executeChannel(player, m_id, m_users);
+
 	return true;
 }
 
-bool ChatChannel::talk(Player* player, MessageClasses type, const std::string& text, uint32_t statementId, bool fakeChat/*= false*/)
+bool ChatChannel::talk(Player* player, MessageClasses type, const std::string& text, uint32_t statementId, bool fakeChat)
 {
-	UsersMap::iterator it = m_users.find(player->getID());
-	if(it == m_users.end())
+	if (!player)
+		return false;
+
+	auto uit = m_users.find(player->getID());
+	if (uit == m_users.end())
 		return false;
 
 	MessageClasses ntype = type;
-	uint16_t channelId = getId();
+	const uint16_t channelId = getId();
 	if (channelId == 2 || channelId == 6 || channelId == 9)
 	{
-		if(player->getGroupId() >= 5)
+		if (player->getGroupId() >= 5)
 			ntype = MSG_GAMEMASTER_CHANNEL;
-		else if(player->getGroupId() >= 2)
+		else if (player->getGroupId() >= 2)
 			ntype = MSG_CHANNEL_HIGHLIGHT;
 	}
 
-	if(m_condition && !player->hasFlag(PlayerFlag_CannotBeMuted))
-	{
-		if(Condition* condition = m_condition->clone())
+	if (m_condition && !player->hasFlag(PlayerFlag_CannotBeMuted))
+		if (Condition* condition = m_condition->clone())
 			player->addCondition(condition);
-	}
 
-	for(it = m_users.begin(); it != m_users.end(); ++it)
+	for (uit = m_users.begin(); uit != m_users.end(); ++uit)
 	{
-		//if fake chat, send only to player, not in others screen
-		if(fakeChat && it->second->getIP() !=  player->getIP())
+		if (fakeChat && uit->second->getIP() != player->getIP())
 			continue;
 
-		it->second->sendCreatureChannelSay(player, ntype, text, m_id, statementId, fakeChat);
+		uit->second->sendCreatureChannelSay(player, ntype, text, m_id, statementId, fakeChat);
 	}
 
-	if(hasFlag(CHANNELFLAG_LOGGED) && m_file->is_open())
+	if (hasFlag(CHANNELFLAG_LOGGED) && m_file && m_file->is_open())
 		*m_file << "[" << formatDate() << "] " << player->getName() << ": " << text << std::endl;
 
 	return true;
 }
 
-bool ChatChannel::talk(std::string nick, MessageClasses type, const std::string& text, bool fakeChat, uint32_t ip)
+bool ChatChannel::talk(std::string nick, MessageClasses type, const std::string& text, bool, uint32_t)
 {
-	for(UsersMap::iterator it = m_users.begin(); it != m_users.end(); ++it)
-		it->second->sendChannelMessage(nick, text, type, m_id, fakeChat, ip);
+	for (auto it = m_users.begin(); it != m_users.end(); ++it)
+		it->second->sendChannelMessage(nick, text, type, m_id);
 
-	if(hasFlag(CHANNELFLAG_LOGGED) && m_file->is_open())
+	if (hasFlag(CHANNELFLAG_LOGGED) && m_file && m_file->is_open())
 		*m_file << "[" << formatDate() << "] " << nick << ": " << text << std::endl;
 
 	return true;
 }
 
+void Chat::addRelay(ChatRelay* relay)
+{
+	if (!relay)
+		return;
+
+	if (std::find(m_relays.begin(), m_relays.end(), relay) != m_relays.end())
+		return;
+
+	m_relays.push_back(relay);
+}
+
+void Chat::removeRelay(ChatRelay* relay)
+{
+	if (!relay)
+		return;
+
+	m_relays.erase(std::remove(m_relays.begin(), m_relays.end(), relay), m_relays.end());
+}
+
+void Chat::relayJoin(uint32_t playerId, uint16_t channelId)
+{
+	for (auto it = m_relays.begin(); it != m_relays.end(); ++it)
+		(*it)->onUserJoin(playerId, channelId);
+}
+
+void Chat::relayLeave(uint32_t playerId, uint16_t channelId)
+{
+	for (auto it = m_relays.begin(); it != m_relays.end(); ++it)
+		(*it)->onUserLeave(playerId, channelId);
+}
+
+void Chat::relayTalk(uint32_t playerId, uint16_t channelId, MessageClasses type, const std::string& text)
+{
+	for (auto it = m_relays.begin(); it != m_relays.end(); ++it)
+		(*it)->onTalk(playerId, channelId, type, text);
+}
+
 Chat::~Chat()
 {
-	for(GuildChannelMap::iterator it = m_guildChannels.begin(); it != m_guildChannels.end(); ++it)
+	for (auto it = m_guildChannels.begin(); it != m_guildChannels.end(); ++it)
 		delete it->second;
 
 	m_guildChannels.clear();
@@ -212,79 +277,120 @@ Chat::~Chat()
 
 void Chat::clear()
 {
-	for(NormalChannelMap::iterator it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
+	for (auto it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
 		delete it->second;
 
 	m_normalChannels.clear();
-	for(PartyChannelMap::iterator it = m_partyChannels.begin(); it != m_partyChannels.end(); ++it)
+
+	for (auto it = m_partyChannels.begin(); it != m_partyChannels.end(); ++it)
 		delete it->second;
 
 	m_partyChannels.clear();
 
-	for(LootChannelMap::iterator it = m_lootChannels.begin(); it != m_lootChannels.end(); ++it)
+	for (auto it = m_lootChannels.begin(); it != m_lootChannels.end(); ++it)
 		delete it->second;
 
 	m_lootChannels.clear();
 
-	for(PrivateChannelMap::iterator it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
+	for (auto it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
 		delete it->second;
 
 	m_privateChannels.clear();
+
 	delete dummyPrivate;
+	dummyPrivate = nullptr;
 }
 
 bool Chat::reload()
 {
+	std::vector<std::pair<uint32_t, uint16_t>> openChannels;
+	const auto collectUsers = [&openChannels](const auto& channels)
+	{
+		for (const auto& entry : channels)
+		{
+			for (const auto& user : entry.second->getUsers())
+				openChannels.emplace_back(user.first, entry.second->getId());
+		}
+	};
+
+	collectUsers(m_normalChannels);
+	collectUsers(m_partyChannels);
+	collectUsers(m_lootChannels);
+	collectUsers(m_privateChannels);
 	clear();
+
+	for (const auto& entry : openChannels)
+	{
+		if (Player* player = g_game.getPlayerByID(entry.first))
+		{
+			if (entry.second == CHANNEL_LOOT)
+				player->setGetLoot(false);
+
+			player->sendClosePrivate(entry.second);
+		}
+	}
+
 	return loadFromXml();
 }
 
 bool Chat::loadFromXml()
 {
-	xmlDocPtr doc = xmlParseFile(getFilePath(FILE_TYPE_XML, "channels.xml").c_str());
-	if(!doc)
+	pugi::xml_document doc;
+	const pugi::xml_parse_result result = doc.load_file(getFilePath(FILE_TYPE_XML, "channels.xml").c_str());
+	if (!result)
 	{
 		std::clog << "[Warning - Chat::loadFromXml] Cannot load channels file." << std::endl;
-		std::clog << getLastXMLError() << std::endl;
+		std::clog << result.description() << " (offset " << result.offset << ")" << std::endl;
 		return false;
 	}
 
-	xmlNodePtr root = xmlDocGetRootElement(doc);
-	if(xmlStrcmp(root->name,(const xmlChar*)"channels"))
+	pugi::xml_node root = doc.child("channels");
+	if (!root)
 	{
 		std::clog << "[Error - Chat::loadFromXml] Malformed channels file" << std::endl;
-		xmlFreeDoc(doc);
 		return false;
 	}
 
-	for(xmlNodePtr p = root->children; p; p = p->next)
+	for (pugi::xml_node p = root.child("channel"); p; p = p.next_sibling("channel"))
 		parseChannelNode(p);
 
-	xmlFreeDoc(doc);
 	return true;
 }
 
-bool Chat::parseChannelNode(xmlNodePtr p)
+bool Chat::parseChannelNode(pugi::xml_node p)
 {
 	int32_t intValue;
-	if(xmlStrcmp(p->name, (const xmlChar*)"channel"))
+	if (std::strcmp(p.name(), "channel"))
 		return false;
 
-	if(!readXMLInteger(p, "id", intValue) || intValue <= CHANNEL_GUILD)
+	if (!readXMLInteger(p, "id", intValue) || intValue <= CHANNEL_GUILD)
 	{
 		std::clog << "[Warning - Chat::loadFromXml] Invalid or not specified channel id." << std::endl;
 		return false;
 	}
 
-	uint16_t id = intValue;
+	if (intValue > std::numeric_limits<uint16_t>::max())
+	{
+		std::clog << "[Warning - Chat::loadFromXml] Channel id is out of range: " << intValue << "." << std::endl;
+		return false;
+	}
+
+	const uint16_t id = static_cast<uint16_t>(intValue);
 	std::string strValue;
-	if(m_normalChannels.find(id) != m_normalChannels.end() && (!readXMLString(p, "override", strValue) || !booleanString(strValue)))
+	const bool overrideChannel = readXMLString(p, "override", strValue) && booleanString(strValue);
+	if ((m_normalChannels.find(id) != m_normalChannels.end() || (id == CHANNEL_PRIVATE && dummyPrivate)) && !overrideChannel)
 	{
 		std::clog << "[Warning - Chat::loadFromXml] Duplicated channel with id: " << id << "." << std::endl;
 		return false;
 	}
 
-	if(!readXMLString(p, "name", strValue))
+	if (m_privateChannels.find(id) != m_privateChannels.end())
+	{
+		std::clog << "[Warning - Chat::loadFromXml] Channel id is already used by a private channel: " << id << "." << std::endl;
+		return false;
+	}
+
+	if (!readXMLString(p, "name", strValue))
 	{
 		std::clog << "[Warning - Chat::loadFromXml] Missing name for channel with id: " << id << "." << std::endl;
 		return false;
@@ -292,87 +398,108 @@ bool Chat::parseChannelNode(xmlNodePtr p)
 
 	std::string name = strValue;
 	uint16_t flags = ChatChannel::staticFlags;
-	if(readXMLString(p, "enabled", strValue) && !booleanString(strValue))
+	if (readXMLString(p, "enabled", strValue) && !booleanString(strValue))
 		flags &= ~CHANNELFLAG_ENABLED;
 
-	if(readXMLString(p, "active", strValue) && !booleanString(strValue))
+	if (readXMLString(p, "active", strValue) && !booleanString(strValue))
 		flags &= ~CHANNELFLAG_ACTIVE;
 
-	if((readXMLString(p, "logged", strValue) || readXMLString(p, "log", strValue)) && booleanString(strValue))
+	if ((readXMLString(p, "logged", strValue) || readXMLString(p, "log", strValue)) && booleanString(strValue))
 		flags |= CHANNELFLAG_LOGGED;
 
 	uint32_t access = 0;
-	if(readXMLInteger(p, "access", intValue))
-		access = intValue;
+	if (readXMLInteger(p, "access", intValue))
+		access = static_cast<uint32_t>(intValue);
 
 	uint32_t level = 1;
-	if(readXMLInteger(p, "level", intValue))
-		level = intValue;
+	if (readXMLInteger(p, "level", intValue))
+		level = static_cast<uint32_t>(intValue);
 
 	int32_t conditionId = -1;
 	std::string conditionMessage = "You are muted.";
-
-	Condition* condition = NULL;
-	if(readXMLInteger(p, "muted", intValue))
+	std::unique_ptr<Condition> condition;
+	if (readXMLInteger(p, "muted", intValue))
 	{
 		conditionId = 3;
-		int32_t tmp = intValue * 1000;
-		if(readXMLInteger(p, "conditionId", intValue))
+		if (intValue > std::numeric_limits<int32_t>::max() / 1000)
 		{
-			conditionId = intValue;
-			if(conditionId < 3)
-				std::clog << "[Warning - Chat::parseChannelNode] Using reserved muted condition sub id (" << conditionId << ")" << std::endl;
+			std::clog << "[Warning - Chat::parseChannelNode] Invalid muted duration: " << intValue << "." << std::endl;
+			return false;
 		}
 
-		if(readXMLString(p, "conditionMessage", strValue))
+		const int32_t tmp = intValue > 0 ? intValue * 1000 : 0;
+		if (readXMLInteger(p, "conditionId", intValue))
+		{
+			conditionId = intValue;
+
+			if (conditionId < 3)
+				std::clog << "[Warning - Chat::parseChannelNode] Using reserved muted condition sub id (" << conditionId << ")"
+					<< std::endl;
+		}
+
+		if (readXMLString(p, "conditionMessage", strValue))
 			conditionMessage = strValue;
 
-		if(tmp && !(condition = Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_MUTED, tmp, 0, false, conditionId)))
-			conditionId = -1;
+		if (tmp)
+		{
+			condition.reset(Condition::createCondition(CONDITIONID_DEFAULT, CONDITION_MUTED, tmp, 0, false, conditionId));
+			if (!condition)
+			{
+				std::clog << "[Warning - Chat::parseChannelNode] Cannot create mute condition for channel " << id << "." << std::endl;
+				return false;
+			}
+		}
 	}
 
 	StringVec vocStringVec;
 	VocationMap vocMap;
-
 	std::string error;
-	for(xmlNodePtr tmpNode = p->children; tmpNode; tmpNode = tmpNode->next)
+	for (pugi::xml_node tmpNode = p.child("vocation"); tmpNode; tmpNode = tmpNode.next_sibling("vocation"))
 	{
-		if(!parseVocationNode(tmpNode, vocMap, vocStringVec, error))
+		if (!parseVocationNode(tmpNode, vocMap, vocStringVec, error))
 			std::clog << "[Warning - Chat::loadFromXml] " << error << std::endl;
 	}
 
-	VocationMap* vocationMap = NULL;
-	if(!vocMap.empty())
-		vocationMap = new VocationMap(vocMap);
+	std::unique_ptr<VocationMap> vocationMap;
+	if (!vocMap.empty())
+		vocationMap.reset(new VocationMap(vocMap));
 
-	switch(id)
+	switch (id)
 	{
 		case CHANNEL_PARTY:
-		{
 			partyName = name;
 			break;
-		}
 
 		case CHANNEL_LOOT:
-		{
 			lootName = name;
 			break;
-		}
 
 		case CHANNEL_PRIVATE:
 		{
-			if(ChatChannel* newChannel = new PrivateChatChannel(CHANNEL_PRIVATE, name, flags))
-				dummyPrivate = newChannel;
-
+			ChatChannel* newChannel = new PrivateChatChannel(CHANNEL_PRIVATE, name, flags);
+			delete dummyPrivate;
+			dummyPrivate = newChannel;
 			break;
 		}
 
 		default:
 		{
-			if(ChatChannel* newChannel = new ChatChannel(id, name, flags, access, level,
-				condition, conditionId, conditionMessage, vocationMap))
-				m_normalChannels[id] = newChannel;
-
+			std::unique_ptr<ChatChannel> newChannel(
+				new ChatChannel(id, name, flags, access, level, condition.get(), conditionId, conditionMessage, vocationMap.get()));
+			condition.release();
+			vocationMap.release();
+			auto existing = m_normalChannels.find(id);
+			if (existing != m_normalChannels.end())
+			{
+				existing->second->closeChannel();
+				delete existing->second;
+				existing->second = newChannel.release();
+			}
+			else
+			{
+				m_normalChannels.emplace(id, newChannel.get());
+				newChannel.release();
+			}
 			break;
 		}
 	}
@@ -382,15 +509,15 @@ bool Chat::parseChannelNode(xmlNodePtr p)
 
 ChatChannel* Chat::createChannel(Player* player, uint16_t channelId)
 {
-	if(!player || player->isRemoved() || getChannel(player, channelId))
-		return NULL;
+	if (!player || player->isRemoved() || getChannel(player, channelId))
+		return nullptr;
 
-	switch(channelId)
+	switch (channelId)
 	{
 		case CHANNEL_GUILD:
 		{
-			ChatChannel* newChannel = NULL;
-			if((newChannel = new ChatChannel(channelId, player->getGuildName(), ChatChannel::staticFlags)))
+			ChatChannel* newChannel = new ChatChannel(channelId, player->getGuildName(), ChatChannel::staticFlags);
+			if (newChannel)
 				m_guildChannels[player->getGuildId()] = newChannel;
 
 			return newChannel;
@@ -398,17 +525,21 @@ ChatChannel* Chat::createChannel(Player* player, uint16_t channelId)
 
 		case CHANNEL_PARTY:
 		{
-			ChatChannel* newChannel = NULL;
-			if(player->getParty() && (newChannel = new ChatChannel(channelId, partyName, ChatChannel::staticFlags)))
-				m_partyChannels[player->getParty()] = newChannel;
+			if (player->getParty())
+			{
+				ChatChannel* newChannel = new ChatChannel(channelId, partyName, ChatChannel::staticFlags);
+				if (newChannel)
+					m_partyChannels[player->getParty()] = newChannel;
 
-			return newChannel;
+				return newChannel;
+			}
+			break;
 		}
 
 		case CHANNEL_LOOT:
 		{
-			ChatChannel* newChannel = NULL;
-			if((newChannel = new ChatChannel(channelId, lootName, ChatChannel::staticFlags)))
+			ChatChannel* newChannel = new ChatChannel(channelId, lootName, ChatChannel::staticFlags);
+			if (newChannel)
 				m_lootChannels[player->getGUID()] = newChannel;
 
 			return newChannel;
@@ -416,22 +547,17 @@ ChatChannel* Chat::createChannel(Player* player, uint16_t channelId)
 
 		case CHANNEL_PRIVATE:
 		{
-			//only 1 private channel for each premium player
-			if(getPrivateChannel(player))
-				return NULL;
+			if (getPrivateChannel(player))
+				return nullptr;
 
-			//find a free private channel slot
-			for(uint16_t i = 100; i < 10000; ++i)
+			for (uint16_t i = 100; i < 10000; ++i)
 			{
-				if(m_privateChannels.find(i) != m_privateChannels.end())
+				if (m_privateChannels.find(i) != m_privateChannels.end() || m_normalChannels.find(i) != m_normalChannels.end())
 					continue;
 
-				uint16_t flags = 0;
-				if(dummyPrivate)
-					flags = dummyPrivate->getFlags();
-
-				PrivateChatChannel* newChannel = NULL;
-				if((newChannel = new PrivateChatChannel(i, player->getName() + "'s Channel", flags)))
+				uint16_t flags = dummyPrivate ? dummyPrivate->getFlags() : 0;
+				PrivateChatChannel* newChannel = new PrivateChatChannel(i, player->getName() + "'s Channel", flags);
+				if (newChannel)
 				{
 					newChannel->setOwner(player->getGUID());
 					m_privateChannels[i] = newChannel;
@@ -439,25 +565,30 @@ ChatChannel* Chat::createChannel(Player* player, uint16_t channelId)
 
 				return newChannel;
 			}
+			break;
 		}
 
 		default:
 			break;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 bool Chat::deleteChannel(Player* player, uint16_t channelId)
 {
-	switch(channelId)
+	if (!player)
+		return false;
+
+	switch (channelId)
 	{
 		case CHANNEL_GUILD:
 		{
-			GuildChannelMap::iterator it = m_guildChannels.find(player->getGuildId());
-			if(it == m_guildChannels.end())
+			auto it = m_guildChannels.find(player->getGuildId());
+			if (it == m_guildChannels.end())
 				return false;
 
+			it->second->closeChannel();
 			delete it->second;
 			m_guildChannels.erase(it);
 			return true;
@@ -465,10 +596,11 @@ bool Chat::deleteChannel(Player* player, uint16_t channelId)
 
 		case CHANNEL_PARTY:
 		{
-			PartyChannelMap::iterator it = m_partyChannels.find(player->getParty());
-			if(it == m_partyChannels.end())
+			auto it = m_partyChannels.find(player->getParty());
+			if (it == m_partyChannels.end())
 				return false;
 
+			it->second->closeChannel();
 			delete it->second;
 			m_partyChannels.erase(it);
 			return true;
@@ -476,10 +608,12 @@ bool Chat::deleteChannel(Player* player, uint16_t channelId)
 
 		case CHANNEL_LOOT:
 		{
-			LootChannelMap::iterator it = m_lootChannels.find(player->getGUID());
-			if(it == m_lootChannels.end())
+			auto it = m_lootChannels.find(player->getGUID());
+			if (it == m_lootChannels.end())
 				return false;
 
+			it->second->closeChannel();
+			player->setGetLoot(false);
 			delete it->second;
 			m_lootChannels.erase(it);
 			return true;
@@ -487,13 +621,12 @@ bool Chat::deleteChannel(Player* player, uint16_t channelId)
 
 		default:
 		{
-			PrivateChannelMap::iterator it = m_privateChannels.find(channelId);
-			if(it == m_privateChannels.end())
+			auto it = m_privateChannels.find(channelId);
+			if (it == m_privateChannels.end())
 				return false;
 
 			it->second->closeChannel();
 			delete it->second;
-
 			m_privateChannels.erase(it);
 			return true;
 		}
@@ -502,58 +635,80 @@ bool Chat::deleteChannel(Player* player, uint16_t channelId)
 	return false;
 }
 
+void Chat::deletePartyChannel(Party* party)
+{
+	auto it = m_partyChannels.find(party);
+	if (it == m_partyChannels.end())
+		return;
+
+	it->second->closeChannel();
+	delete it->second;
+	m_partyChannels.erase(it);
+}
+
 ChatChannel* Chat::addUserToChannel(Player* player, uint16_t channelId)
 {
 	ChatChannel* channel = getChannel(player, channelId);
-	if(channel && channel->addUser(player))
+	if (!channel && player && !player->isRemoved())
+	{
+		if ((channelId == CHANNEL_PARTY && player->getParty()) ||
+			(channelId == CHANNEL_GUILD && player->getGuildId() && !player->getGuildName().empty()) ||
+			(channelId == CHANNEL_LOOT && player->getGUID()))
+		{
+			channel = createChannel(player, channelId);
+		}
+	}
+
+	if (channel && channel->addUser(player, true))
 		return channel;
 
-	return NULL;
+	return nullptr;
 }
 
 void Chat::reOpenChannels(Player* player)
 {
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return;
 
-	for(NormalChannelMap::iterator it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
+	for (auto it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
 	{
-		if(it->second->hasUser(player))
+		if (!it->second->hasUser(player))
+			continue;
+
+		if (it->second->getId() == CHANNEL_RVR)
+			player->sendRuleViolationsChannel(it->second->getId());
+		else
 			player->sendChannel(it->second->getId(), it->second->getName());
 	}
 
-	for(PartyChannelMap::iterator it = m_partyChannels.begin(); it != m_partyChannels.end(); ++it)
-	{
-		if(it->second->hasUser(player))
+	for (auto it = m_partyChannels.begin(); it != m_partyChannels.end(); ++it)
+		if (it->second->hasUser(player))
 			player->sendChannel(it->second->getId(), it->second->getName());
-	}
 
-	for(LootChannelMap::iterator it = m_lootChannels.begin(); it != m_lootChannels.end(); ++it)
-	{
-		if(it->second->hasUser(player))
+	for (auto it = m_lootChannels.begin(); it != m_lootChannels.end(); ++it)
+		if (it->second->hasUser(player))
 			player->sendChannel(it->second->getId(), it->second->getName());
-	}
 
-	for(GuildChannelMap::iterator it = m_guildChannels.begin(); it != m_guildChannels.end(); ++it)
-	{
-		if(it->second->hasUser(player))
+	for (auto it = m_guildChannels.begin(); it != m_guildChannels.end(); ++it)
+		if (it->second->hasUser(player))
 			player->sendChannel(it->second->getId(), it->second->getName());
-	}
 
-	for(PrivateChannelMap::iterator it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
-	{
-		if(it->second->hasUser(player))
+	for (auto it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
+		if (it->second->hasUser(player))
 			player->sendChannel(it->second->getId(), it->second->getName());
-	}
 }
 
 bool Chat::removeUserFromChannel(Player* player, uint16_t channelId)
 {
-	ChatChannel* channel = getChannel(player, channelId);
-	if(!channel || !channel->removeUser(player))
+	if (!player || player->isRemoved())
 		return false;
 
-	if(channel->getOwner() == player->getGUID())
+	auto normal = m_normalChannels.find(channelId);
+	ChatChannel* channel = normal != m_normalChannels.end() ? normal->second : getChannel(player, channelId);
+	if (!channel || !channel->removeUser(player))
+		return false;
+
+	if (channel->getOwner() == player->getGUID())
 		deleteChannel(player, channelId);
 
 	return true;
@@ -561,633 +716,134 @@ bool Chat::removeUserFromChannel(Player* player, uint16_t channelId)
 
 void Chat::removeUserFromChannels(Player* player)
 {
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return;
 
-	for(NormalChannelMap::iterator it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
+	for (auto it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
 		it->second->removeUser(player);
 
-	for(PartyChannelMap::iterator it = m_partyChannels.begin(); it != m_partyChannels.end(); ++it)
+	for (auto it = m_partyChannels.begin(); it != m_partyChannels.end(); ++it)
 		it->second->removeUser(player);
 
-	for(GuildChannelMap::iterator it = m_guildChannels.begin(); it != m_guildChannels.end(); ++it)
+	for (auto it = m_guildChannels.begin(); it != m_guildChannels.end(); ++it)
 		it->second->removeUser(player);
 
-	for(LootChannelMap::iterator it = m_lootChannels.begin(); it != m_lootChannels.end(); ++it)
-		it->second->removeUser(player);	
+	for (auto it = m_lootChannels.begin(); it != m_lootChannels.end(); ++it)
+		it->second->removeUser(player);
 
-	uint16_t playerGUID = player->getGUID();
-	uint16_t channelToDelete = 0;
-	for (PrivateChannelMap::iterator it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
+	deleteChannel(player, CHANNEL_LOOT);
+
+	const uint32_t playerGUID = player->getGUID();
+	std::vector<uint16_t> channelsToDelete;
+
+	for (auto it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
 	{
-		it->second->removeUser(player);
-		if (!channelToDelete && it->second->getOwner() == playerGUID)
-			channelToDelete = it->second->getId();
+		PrivateChatChannel* channel = it->second;
+		if (!channel)
+			continue;
+
+		channel->removeUser(player);
+
+		if (channel->getOwner() == playerGUID)
+			channelsToDelete.push_back(channel->getId());
 	}
 
-	if (channelToDelete)
-		deleteChannel(player, channelToDelete);
+	for (uint16_t channelId : channelsToDelete)
+		deleteChannel(player, channelId);
 }
 
-bool Chat::talk(Player* player, MessageClasses type, const std::string& text, uint16_t channelId,
-	uint32_t statementId, bool anonymous/* = false*/, bool fakeChat/*= false*/)
+bool Chat::talk(Player* player, MessageClasses type, const std::string& text, uint16_t channelId, uint32_t statementId, bool anonymous,
+	bool fakeChat)
 {
-	if(text.empty())
+	if (text.empty())
 		return false;
 
 	ChatChannel* channel = getChannel(player, channelId);
-	if(!channel)
+	if (!channel || !channel->hasUser(player))
 		return false;
 
-	if(!player->hasFlag(PlayerFlag_CannotBeMuted))
+	if (!player->hasFlag(PlayerFlag_CannotBeMuted))
 	{
-		if(!channel->hasFlag(CHANNELFLAG_ACTIVE))
+		if (!channel->hasFlag(CHANNELFLAG_ACTIVE))
 		{
 			player->sendTextMessage(MSG_STATUS_SMALL, "You may not speak into this channel.");
 			return true;
 		}
 
-		if(player->getLevel() < channel->getLevel())
+		if (player->getLevel() < channel->getLevel())
 		{
-			char buffer[100];
-			sprintf(buffer, "You may not speak into this channel as long as you are on level %d.", channel->getLevel());
-			player->sendCancel(buffer);
+			std::ostringstream ss;
+			ss << "You may not speak into this channel as long as you are on level " << channel->getLevel() << ".";
+			player->sendCancel(ss.str());
 			return true;
 		}
 
-		if(channel->getConditionId() >= 0 && player->hasCondition(CONDITION_MUTED, channel->getConditionId()))
+		if (channel->getConditionId() >= 0 && player->hasCondition(CONDITION_MUTED, channel->getConditionId()))
 		{
 			player->sendCancel(channel->getConditionMessage());
 			return true;
 		}
 	}
 
-	if(channelId == CHANNEL_LOOT)
+	if (channelId == CHANNEL_LOOT)
 	{
 		player->sendCancel("You may not speak in this channel.");
 		return true;
 	}
 
-	if(isPublicChannel(channelId))
-		Manager::getInstance()->talk(player->getID(), channelId, type, text);
-
-	if(channelId != CHANNEL_GUILD || !g_config.getBool(ConfigManager::INGAME_GUILD_MANAGEMENT)
-		|| (text[0] != '!' && text[0] != '/'))
+	if (isPublicChannel(channelId))
 	{
-		if(channelId == CHANNEL_GUILD)
+		relayTalk(player->getID(), channelId, type, text);
+	}
+
+	if (channelId != CHANNEL_GUILD || !g_config.getBool(ConfigManager::INGAME_GUILD_MANAGEMENT) || (text[0] != '!' && text[0] != '/'))
+	{
+		if (channelId == CHANNEL_GUILD)
 		{
-			switch(player->getGuildLevel())
+			switch (player->getGuildLevel())
 			{
 				case GUILDLEVEL_VICE:
 					return channel->talk(player, MSG_CHANNEL_HIGHLIGHT, text, statementId, fakeChat);
+
 				case GUILDLEVEL_LEADER:
 					return channel->talk(player, MSG_GAMEMASTER_CHANNEL, text, statementId, fakeChat);
+
 				default:
 					break;
 			}
 		}
 
-		if(anonymous)
+		if (channelId == CHANNEL_PARTY && !anonymous)
+		{
+			Party* party = player->getParty();
+			if (party && party->getLeader() == player)
+				return channel->talk(player, MSG_GAMEMASTER_CHANNEL, text, statementId, fakeChat);
+		}
+
+		if (anonymous)
 			return channel->talk("", type, text);
 
 		return channel->talk(player, type, text, statementId, fakeChat);
 	}
 
-	if(!player->getGuildId())
+	if (!player->getGuildId())
 	{
 		player->sendCancel("You are not in a guild.");
 		return true;
 	}
 
-	if(!IOGuild::getInstance()->guildExists(player->getGuildId()))
+	if (!IOGuild::getInstance()->guildExists(player->getGuildId()))
 	{
 		player->sendCancel("It seems like your guild does not exist anymore.");
 		return true;
 	}
 
-	char buffer[350];
-	if(text.substr(1) == "disband")
-	{
-		if(player->getGuildLevel() == GUILDLEVEL_LEADER)
-		{
-			IOGuild::getInstance()->disbandGuild(player->getGuildId());
-			channel->talk("", MSG_GAMEMASTER_CHANNEL, "The guild has been disbanded.");
-		}
-		else
-			player->sendCancel("You are not the leader of your guild.");
-	}
-	else if(text.substr(1, 6) == "invite")
-	{
-		if(player->getGuildLevel() > GUILDLEVEL_MEMBER)
-		{
-			if(text.length() > 7)
-			{
-				std::string param = text.substr(8);
-				trimString(param);
-
-				Player* paramPlayer = NULL;
-				if(g_game.getPlayerByNameWildcard(param, paramPlayer) == RET_NOERROR)
-				{
-					if(paramPlayer->getGuildId() == 0)
-					{
-						if(!paramPlayer->isGuildInvited(player->getGuildId()))
-						{
-							sprintf(buffer, "%s has invited you to join the guild, %s. You may join this guild by writing: !joinguild %s", player->getName().c_str(), player->getGuildName().c_str(), player->getGuildName().c_str());
-							paramPlayer->sendTextMessage(MSG_EVENT_GUILD, buffer);
-
-							sprintf(buffer, "%s has invited %s to the guild.", player->getName().c_str(), paramPlayer->getName().c_str());
-							channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-							paramPlayer->invitationsList.push_back(player->getGuildId());
-						}
-						else
-							player->sendCancel("A player with that name has already been invited to your guild.");
-					}
-					else
-						player->sendCancel("A player with that name is already in a guild.");
-				}
-				else if(IOLoginData::getInstance()->playerExists(param))
-				{
-					uint32_t guid;
-					IOLoginData::getInstance()->getGuidByName(guid, param);
-					if(!IOGuild::getInstance()->hasGuild(guid))
-					{
-						if(!IOGuild::getInstance()->isInvited(player->getGuildId(), guid))
-						{
-							if(IOGuild::getInstance()->guildExists(player->getGuildId()))
-							{
-								IOGuild::getInstance()->invitePlayer(player->getGuildId(), guid);
-								sprintf(buffer, "%s has invited %s to the guild.", player->getName().c_str(), param.c_str());
-								channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-							}
-							else
-								player->sendCancel("Your guild does not exist anymore.");
-						}
-						else
-							player->sendCancel("A player with that name has already been invited to your guild.");
-					}
-					else
-						player->sendCancel("A player with that name is already in a guild.");
-				}
-				else
-					player->sendCancel("A player with that name does not exist.");
-			}
-			else
-				player->sendCancel("Invalid guildcommand parameters.");
-		}
-		else
-			player->sendCancel("You don't have rights to invite players to your guild.");
-	}
-	else if(text.substr(1, 5) == "leave")
-	{
-		if(player->getGuildLevel() < GUILDLEVEL_LEADER)
-		{
-			if(!player->hasEnemy())
-			{
-				sprintf(buffer, "%s has left the guild.", player->getName().c_str());
-				channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-				player->leaveGuild();
-			}
-			else
-				player->sendCancel("Your guild is currently at war, you cannot leave it right now.");
-		}
-		else
-			player->sendCancel("You cannot leave your guild because you are the leader of it, you have to pass the leadership to another member of your guild or disband the guild.");
-	}
-	else if(text.substr(1, 6) == "revoke")
-	{
-		if(player->getGuildLevel() > GUILDLEVEL_MEMBER)
-		{
-			if(text.length() > 7)
-			{
-				std::string param = text.substr(8);
-				trimString(param);
-
-				Player* paramPlayer = NULL;
-				if(g_game.getPlayerByNameWildcard(param, paramPlayer) == RET_NOERROR)
-				{
-					if(paramPlayer->getGuildId() == 0)
-					{
-						InvitationsList::iterator it = std::find(paramPlayer->invitationsList.begin(), paramPlayer->invitationsList.end(), player->getGuildId());
-						if(it != paramPlayer->invitationsList.end())
-						{
-							sprintf(buffer, "%s has revoked your invite to %s guild.", player->getName().c_str(), (player->getSex(false) ? "his" : "her"));
-							paramPlayer->sendTextMessage(MSG_EVENT_GUILD, buffer);
-
-							sprintf(buffer, "%s has revoked the guildinvite of %s.", player->getName().c_str(), paramPlayer->getName().c_str());
-							channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-
-							paramPlayer->invitationsList.erase(it);
-							return true;
-						}
-						else
-							player->sendCancel("A player with that name is not invited to your guild.");
-					}
-					else
-						player->sendCancel("A player with that name is already in a guild.");
-				}
-				else if(IOLoginData::getInstance()->playerExists(param))
-				{
-					uint32_t guid;
-					IOLoginData::getInstance()->getGuidByName(guid, param);
-					if(IOGuild::getInstance()->isInvited(player->getGuildId(), guid))
-					{
-						if(IOGuild::getInstance()->guildExists(player->getGuildId()))
-						{
-							sprintf(buffer, "%s has revoked the guildinvite of %s.", player->getName().c_str(), param.c_str());
-							channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-							IOGuild::getInstance()->revokeInvite(player->getGuildId(), guid);
-						}
-						else
-							player->sendCancel("It seems like your guild does not exist anymore.");
-					}
-					else
-						player->sendCancel("A player with that name is not invited to your guild.");
-				}
-				else
-					player->sendCancel("A player with that name does not exist.");
-			}
-			else
-				player->sendCancel("Invalid guildcommand parameters.");
-		}
-		else
-			player->sendCancel("You don't have rights to revoke an invite of someone in your guild.");
-	}
-	else if(text.substr(1, 7) == "promote" || text.substr(1, 6) == "demote" || text.substr(1, 14) == "passleadership" || text.substr(1, 4) == "kick")
-	{
-		if(player->getGuildLevel() == GUILDLEVEL_LEADER)
-		{
-			std::string param;
-			uint32_t length = 0;
-			if(text[2] == 'r')
-				length = 9;
-			else if(text[2] == 'e')
-				length = 7;
-			else if(text[2] == 'a')
-				length = 16;
-			else
-				length = 6;
-
-			if(text.length() < length)
-			{
-				player->sendCancel("Invalid guildcommand parameters.");
-				return true;
-			}
-
-			param = text.substr(length);
-			trimString(param);
-
-			Player* paramPlayer = NULL;
-			if(g_game.getPlayerByNameWildcard(param, paramPlayer) == RET_NOERROR)
-			{
-				if(paramPlayer->getGuildId())
-				{
-					if(IOGuild::getInstance()->guildExists(paramPlayer->getGuildId()))
-					{
-						if(player->getGuildId() == paramPlayer->getGuildId())
-						{
-							if(text[2] == 'r')
-							{
-								if(paramPlayer->getGuildLevel() == GUILDLEVEL_MEMBER)
-								{
-									paramPlayer->setGuildLevel(GUILDLEVEL_VICE);
-									sprintf(buffer, "%s has promoted %s to %s.", player->getName().c_str(), paramPlayer->getName().c_str(), paramPlayer->getRankName().c_str());
-									channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-								}
-								else
-									player->sendCancel("You can only promote Members to Vice-Leaders.");
-							}
-							else if(text[2] == 'e')
-							{
-								if(paramPlayer->getGuildLevel() == GUILDLEVEL_VICE)
-								{
-									paramPlayer->setGuildLevel(GUILDLEVEL_MEMBER);
-									sprintf(buffer, "%s has demoted %s to %s.", player->getName().c_str(), paramPlayer->getName().c_str(), paramPlayer->getRankName().c_str());
-									channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-								}
-								else
-									player->sendCancel("You can only demote Vice-Leaders to Members.");
-							}
-							else if(text[2] == 'a')
-							{
-								if(paramPlayer->getGuildLevel() == GUILDLEVEL_VICE)
-								{
-									const uint32_t levelToFormGuild = g_config.getNumber(ConfigManager::LEVEL_TO_FORM_GUILD);
-									if(paramPlayer->getLevel() >= levelToFormGuild)
-									{
-										paramPlayer->setGuildLevel(GUILDLEVEL_LEADER);
-										player->setGuildLevel(GUILDLEVEL_VICE);
-
-										IOGuild::getInstance()->updateOwnerId(paramPlayer->getGuildId(), paramPlayer->getGUID());
-										sprintf(buffer, "%s has passed the guild leadership to %s.", player->getName().c_str(), paramPlayer->getName().c_str());
-										channel->talk("", MSG_GAMEMASTER_CHANNEL, buffer);
-									}
-									else
-									{
-										sprintf(buffer, "The new guild leader has to be at least Level %d.", levelToFormGuild);
-										player->sendCancel(buffer);
-									}
-								}
-								else
-									player->sendCancel("A player with that name is not a Vice-Leader.");
-							}
-							else
-							{
-								if(player->getGuildLevel() > paramPlayer->getGuildLevel())
-								{
-									if(!player->hasEnemy())
-									{
-										sprintf(buffer, "%s has been kicked from the guild by %s.", paramPlayer->getName().c_str(), player->getName().c_str());
-										channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-										paramPlayer->leaveGuild();
-									}
-									else
-										player->sendCancel("Your guild is currently at war, you cannot kick right now.");
-								}
-								else
-									player->sendCancel("You may only kick players with a guild rank below your.");
-							}
-						}
-						else
-							player->sendCancel("You are not in the same guild as a player with that name.");
-					}
-					else
-						player->sendCancel("Could not find the guild of a player with that name.");
-				}
-				else
-					player->sendCancel("A player with that name is not in a guild.");
-			}
-			else if(IOLoginData::getInstance()->playerExists(param))
-			{
-				uint32_t guid;
-				IOLoginData::getInstance()->getGuidByName(guid, param);
-				if(IOGuild::getInstance()->hasGuild(guid))
-				{
-					if(player->getGuildId() == IOGuild::getInstance()->getGuildId(guid))
-					{
-						if(text[2] == 'r')
-						{
-							if(IOGuild::getInstance()->getGuildLevel(guid) == GUILDLEVEL_MEMBER)
-							{
-								IOGuild::getInstance()->setGuildLevel(guid, GUILDLEVEL_VICE);
-								sprintf(buffer, "%s has promoted %s to %s.", player->getName().c_str(), param.c_str(), IOGuild::getInstance()->getRank(guid).c_str());
-								channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-							}
-							else
-								player->sendCancel("You can only promote Members to Vice-Leaders.");
-						}
-						else if(text[2] == 'e')
-						{
-							if(IOGuild::getInstance()->getGuildLevel(guid) == GUILDLEVEL_VICE)
-							{
-								IOGuild::getInstance()->setGuildLevel(guid, GUILDLEVEL_MEMBER);
-								sprintf(buffer, "%s has demoted %s to %s.", player->getName().c_str(), param.c_str(), IOGuild::getInstance()->getRank(guid).c_str());
-								channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-							}
-							else
-								player->sendCancel("You can only demote Vice-Leaders to Members.");
-						}
-						else if(text[2] == 'a')
-						{
-							if(IOGuild::getInstance()->getGuildLevel(guid) == GUILDLEVEL_VICE)
-							{
-								const uint32_t levelToFormGuild = g_config.getNumber(ConfigManager::LEVEL_TO_FORM_GUILD);
-								if(IOLoginData::getInstance()->getLevel(guid) >= levelToFormGuild)
-								{
-									IOGuild::getInstance()->setGuildLevel(guid, GUILDLEVEL_LEADER);
-									player->setGuildLevel(GUILDLEVEL_VICE);
-
-									sprintf(buffer, "%s has passed the guild leadership to %s.", player->getName().c_str(), param.c_str());
-									channel->talk("", MSG_GAMEMASTER_CHANNEL, buffer);
-								}
-								else
-								{
-									sprintf(buffer, "The new guild leader has to be at least Level %d.", levelToFormGuild);
-									player->sendCancel(buffer);
-								}
-							}
-							else
-								player->sendCancel("A player with that name is not a Vice-Leader.");
-						}
-						else
-						{
-							sprintf(buffer, "%s has been kicked from the guild by %s.", param.c_str(), player->getName().c_str());
-							channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-							IOLoginData::getInstance()->resetGuildInformation(guid);
-						}
-					}
-				}
-				else
-					player->sendCancel("A player with that name is not in a guild.");
-			}
-			else
-				player->sendCancel("A player with that name does not exist.");
-		}
-		else
-			player->sendCancel("You are not the leader of your guild.");
-	}
-	else if(text.substr(1, 4) == "nick" && text.length() > 5)
-	{
-		StringVec params = explodeString(text.substr(6), ",");
-		if(params.size() >= 2)
-		{
-			std::string param1 = params[0], param2 = params[1];
-			trimString(param1);
-			trimString(param2);
-
-			Player* paramPlayer = NULL;
-			if(g_game.getPlayerByNameWildcard(param1, paramPlayer) == RET_NOERROR)
-			{
-				if(paramPlayer->getGuildId())
-				{
-					if(param2.length() > 2)
-					{
-						if(param2.length() < 21)
-						{
-							if(isValidName(param2, false))
-							{
-								if(IOGuild::getInstance()->guildExists(paramPlayer->getGuildId()))
-								{
-									if(player->getGuildId() == paramPlayer->getGuildId())
-									{
-										if(paramPlayer->getGuildLevel() < player->getGuildLevel() || (player == paramPlayer && player->getGuildLevel() > GUILDLEVEL_MEMBER))
-										{
-											paramPlayer->setGuildNick(param2);
-											if(player != paramPlayer)
-												sprintf(buffer, "%s has set the guildnick of %s to \"%s\".", player->getName().c_str(), paramPlayer->getName().c_str(), param2.c_str());
-											else
-												sprintf(buffer, "%s has set %s guildnick to \"%s\".", player->getName().c_str(), (player->getSex(false) ? "his" : "her"), param2.c_str());
-
-											channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-										}
-										else
-											player->sendCancel("You may only change the guild nick of players that have a lower rank than you.");
-									}
-									else
-										player->sendCancel("A player with that name is not in your guild.");
-								}
-								else
-									player->sendCancel("A player with that name's guild could not be found.");
-							}
-							else
-								player->sendCancel("That guildnick is not valid.");
-						}
-						else
-							player->sendCancel("That guildnick is too long, please select a shorter one.");
-					}
-					else
-						player->sendCancel("That guildnick is too short, please select a longer one.");
-				}
-				else
-					player->sendCancel("A player with that name is not in a guild.");
-			}
-			else if(IOLoginData::getInstance()->playerExists(param1))
-			{
-				uint32_t guid;
-				IOLoginData::getInstance()->getGuidByName(guid, (std::string&)param1);
-				if(IOGuild::getInstance()->hasGuild(guid))
-				{
-					if(param2.length() > 2)
-					{
-						if(param2.length() < 21)
-						{
-							if(isValidName(param2, false))
-							{
-								if(IOGuild::getInstance()->guildExists(guid))
-								{
-									if(player->getGuildId() == IOGuild::getInstance()->getGuildId(guid))
-									{
-										if(IOGuild::getInstance()->getGuildLevel(guid) < player->getGuildLevel())
-										{
-											IOGuild::getInstance()->setGuildNick(guid, param2);
-											sprintf(buffer, "%s has set the guildnick of %s to \"%s\".", player->getName().c_str(), param1.c_str(), param2.c_str());
-											channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-										}
-										else
-											player->sendCancel("You may only change the guild nick of players that have a lower rank than you.");
-									}
-									else
-										player->sendCancel("A player with that name is not in your guild.");
-								}
-								else
-									player->sendCancel("A player with that name's guild could not be found.");
-							}
-							else
-								player->sendCancel("That guildnick is not valid.");
-						}
-						else
-							player->sendCancel("That guildnick is too long, please select a shorter one.");
-					}
-					else
-						player->sendCancel("That guildnick is too short, please select a longer one.");
-				}
-				else
-					player->sendCancel("A player with that name is not in any guild.");
-			}
-			else
-				player->sendCancel("A player with that name does not exist.");
-		}
-		else
-			player->sendCancel("Invalid guildcommand parameters.");
-	}
-	else if(text.substr(1, 11) == "setrankname" && text.length() > 12)
-	{
-		StringVec params = explodeString(text.substr(13), ",");
-		if(params.size() >= 2)
-		{
-			std::string param1 = params[0], param2 = params[1];
-			trimString(param1);
-			trimString(param2);
-
-			if(player->getGuildLevel() == GUILDLEVEL_LEADER)
-			{
-				if(param2.length() > 2)
-				{
-					if(param2.length() < 21)
-					{
-						if(isValidName(param2, false))
-						{
-							if(IOGuild::getInstance()->getRankIdByName(player->getGuildId(), param1))
-							{
-								if(!IOGuild::getInstance()->getRankIdByName(player->getGuildId(), param2))
-								{
-									IOGuild::getInstance()->changeRank(player->getGuildId(), param1, param2);
-									sprintf(buffer, "%s has renamed the guildrank: \"%s\", to: \"%s\".", player->getName().c_str(), param1.c_str(), param2.c_str());
-									channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-								}
-								else
-									player->sendCancel("There is already a rank in your guild with that name.");
-							}
-							else
-								player->sendCancel("There is no such rankname in your guild.");
-						}
-						else
-							player->sendCancel("The new guildrank contains invalid characters.");
-					}
-					else
-						player->sendCancel("The new rankname is too long.");
-				}
-				else
-					player->sendCancel("The new rankname is too short.");
-			}
-			else
-				player->sendCancel("You are not the leader of your guild.");
-		}
-		else
-			player->sendCancel("Invalid guildcommand parameters");
-	}
-	else if(text.substr(1, 7) == "setmotd")
-	{
-		if(player->getGuildLevel() == GUILDLEVEL_LEADER)
-		{
-			if(text.length() > 8)
-			{
-				std::string param = text.substr(9);
-				trimString(param);
-				if(param.length() > 2)
-				{
-					if(param.length() < 225)
-					{
-						IOGuild::getInstance()->setMotd(player->getGuildId(), param);
-						sprintf(buffer, "%s has set the Message of the Day to: %s", player->getName().c_str(), param.c_str());
-						channel->talk("", MSG_GAMEMASTER_CHANNEL, buffer);
-					}
-					else
-						player->sendCancel("That motd is too long.");
-				}
-				else
-					player->sendCancel("That motd is too short.");
-			}
-			else
-				player->sendCancel("Invalid guildcommand parameters.");
-		}
-		else
-			player->sendCancel("Only the leader of your guild can set the guild motd.");
-	}
-	else if(text.substr(1, 9) == "cleanmotd")
-	{
-		if(player->getGuildLevel() == GUILDLEVEL_LEADER)
-		{
-			IOGuild::getInstance()->setMotd(player->getGuildId(), "");
-			sprintf(buffer, "%s has cleaned the Message of the Day.", player->getName().c_str());
-			channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-		}
-		else
-			player->sendCancel("Only the leader of your guild can clean the guild motd.");
-	}
-	else if(text.substr(1, 8) == "commands")
-	{
-		sprintf(buffer, "Guild commands with parameters: disband, invite[name], leave, kick[name], revoke[name], demote[name], promote[name], passleadership[name], nick[name, nick], setrankname[oldName, newName], setmotd[text] and cleanmotd.");
-		channel->talk("", MSG_CHANNEL_HIGHLIGHT, buffer);
-	}
-	else
-		return false;
-
-	return true;
+	return false;
 }
 
 std::string Chat::getChannelName(Player* player, uint16_t channelId)
 {
-	if(ChatChannel* channel = getChannel(player, channelId))
+	if (ChatChannel* channel = getChannel(player, channelId))
 		return channel->getName();
 
 	return "";
@@ -1196,41 +852,42 @@ std::string Chat::getChannelName(Player* player, uint16_t channelId)
 ChannelsList Chat::getChannelList(Player* player)
 {
 	ChannelsList list;
-	if(!player || player->isRemoved())
+	if (!player || player->isRemoved())
 		return list;
 
-	ChatChannel* channel = NULL;
-	if(player->getParty() && ((channel = getChannel(player, CHANNEL_PARTY)) || (channel = createChannel(player, CHANNEL_PARTY))))
+	ChatChannel* channel = nullptr;
+
+	if (player->getParty() && ((channel = getChannel(player, CHANNEL_PARTY)) || (channel = createChannel(player, CHANNEL_PARTY))))
 		list.push_back(std::make_pair(channel->getId(), channel->getName()));
 
-	if(player->getGuildId() && player->getGuildName().length() && ((channel = getChannel(
-		player, CHANNEL_GUILD)) || (channel = createChannel(player, CHANNEL_GUILD))))
+	if (player->getGuildId() && player->getGuildName().length() &&
+		((channel = getChannel(player, CHANNEL_GUILD)) || (channel = createChannel(player, CHANNEL_GUILD))))
 		list.push_back(std::make_pair(channel->getId(), channel->getName()));
 
-	if(player->getGUID() && ((channel = getChannel(player, CHANNEL_LOOT)) || (channel = createChannel(player, CHANNEL_LOOT))))
+	if (player->getGUID() && ((channel = getChannel(player, CHANNEL_LOOT)) || (channel = createChannel(player, CHANNEL_LOOT))))
 		list.push_back(std::make_pair(channel->getId(), channel->getName()));
 
-	for(NormalChannelMap::iterator it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
+	for (auto it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
 	{
-		if((channel = getChannel(player, it->first)))
+		if ((channel = getChannel(player, it->first)))
 			list.push_back(std::make_pair(channel->getId(), channel->getName()));
 	}
 
 	bool hasPrivate = false;
-	PrivateChatChannel* privateChannel = NULL;
-	for(PrivateChannelMap::iterator pit = m_privateChannels.begin(); pit != m_privateChannels.end(); ++pit)
+	PrivateChatChannel* privateChannel = nullptr;
+	for (auto pit = m_privateChannels.begin(); pit != m_privateChannels.end(); ++pit)
 	{
-		if(!(privateChannel = pit->second))
+		if (!(privateChannel = pit->second))
 			continue;
 
-		if(privateChannel->isInvited(player))
+		if (privateChannel->isInvited(player))
 			list.push_back(std::make_pair(privateChannel->getId(), privateChannel->getName()));
 
-		if(privateChannel->getOwner() == player->getGUID())
+		if (privateChannel->getOwner() == player->getGUID())
 			hasPrivate = true;
 	}
 
-	if(!hasPrivate)
+	if (!hasPrivate && dummyPrivate)
 		list.push_front(std::make_pair(dummyPrivate->getId(), dummyPrivate->getName()));
 
 	return list;
@@ -1238,105 +895,91 @@ ChannelsList Chat::getChannelList(Player* player)
 
 ChatChannel* Chat::getChannel(Player* player, uint16_t channelId)
 {
-	#ifdef __DEBUG_CHAT__
-	std::clog << "Chat::getChannel - getChannel id " << channelId << std::endl;
-	#endif
-	if(!player || player->isRemoved())
-		return NULL;
+	if (!player || player->isRemoved())
+		return nullptr;
 
-	if(channelId == CHANNEL_GUILD)
+	if (channelId == CHANNEL_GUILD)
 	{
-		GuildChannelMap::iterator git = m_guildChannels.find(player->getGuildId());
-		if(git != m_guildChannels.end())
+		auto git = m_guildChannels.find(player->getGuildId());
+		if (git != m_guildChannels.end())
 			return git->second;
 
-		return NULL;
+		return nullptr;
 	}
 
-	if(channelId == CHANNEL_PARTY)
+	if (channelId == CHANNEL_PARTY)
 	{
-		if(player->getParty())
+		if (player->getParty())
 		{
-			PartyChannelMap::iterator it = m_partyChannels.find(player->getParty());
-			if(it != m_partyChannels.end())
+			auto it = m_partyChannels.find(player->getParty());
+			if (it != m_partyChannels.end())
 				return it->second;
 		}
 
-		return NULL;
+		return nullptr;
 	}
 
-	if(channelId == CHANNEL_LOOT)
+	if (channelId == CHANNEL_LOOT)
 	{
-		LootChannelMap::iterator it = m_lootChannels.find(player->getGUID());
-		if(it != m_lootChannels.end())
+		auto it = m_lootChannels.find(player->getGUID());
+		if (it != m_lootChannels.end())
 			return it->second;
 
-		return NULL;
+		return nullptr;
 	}
 
-	NormalChannelMap::iterator nit = m_normalChannels.find(channelId);
-	if(nit != m_normalChannels.end())
+	auto nit = m_normalChannels.find(channelId);
+	if (nit != m_normalChannels.end())
 	{
-		#ifdef __DEBUG_CHAT__
-		std::clog << "Chat::getChannel - found normal channel" << std::endl;
-		#endif
 		ChatChannel* tmpChannel = nit->second;
-		if(!tmpChannel || !tmpChannel->hasFlag(CHANNELFLAG_ENABLED) || player->getAccess() < tmpChannel->getAccess()
-			|| (!player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) && !tmpChannel->checkVocation(
-			player->getVocationId())))
+		if (!tmpChannel || !tmpChannel->hasFlag(CHANNELFLAG_ENABLED) || player->getAccess() < tmpChannel->getAccess() ||
+			(!player->hasCustomFlag(PlayerCustomFlag_GamemasterPrivileges) && !tmpChannel->checkVocation(player->getVocationId())))
 		{
-			#ifdef __DEBUG_CHAT__
-			std::clog << "Chat::getChannel - cannot access normal channel" << std::endl;
-			#endif
-			return NULL;
+			return nullptr;
 		}
 
-		if(channelId == CHANNEL_RVR && !player->hasFlag(PlayerFlag_CanAnswerRuleViolations))
-			return NULL;
+		if (channelId == CHANNEL_RVR && !player->hasFlag(PlayerFlag_CanAnswerRuleViolations))
+			return nullptr;
 
-		#ifdef __DEBUG_CHAT__
-		std::clog << "Chat::getChannel - endpoint return" << std::endl;
-		#endif
 		return tmpChannel;
 	}
 
-	PrivateChannelMap::iterator pit = m_privateChannels.find(channelId);
-	if(pit != m_privateChannels.end() && pit->second->isInvited(player))
+	auto pit = m_privateChannels.find(channelId);
+	if (pit != m_privateChannels.end() && pit->second->isInvited(player))
 		return pit->second;
 
-	return NULL;
+	return nullptr;
 }
 
 ChatChannel* Chat::getChannelById(uint16_t channelId)
 {
-	NormalChannelMap::iterator it = m_normalChannels.find(channelId);
-	if(it != m_normalChannels.end())
+	auto it = m_normalChannels.find(channelId);
+	if (it != m_normalChannels.end())
 		return it->second;
 
-	return NULL;
+	return nullptr;
 }
 
 PrivateChatChannel* Chat::getPrivateChannel(Player* player)
 {
-	if(!player || player->isRemoved())
-		return NULL;
+	if (!player || player->isRemoved())
+		return nullptr;
 
-	PrivateChatChannel* channel = NULL;
-	for(PrivateChannelMap::iterator it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
+	for (auto it = m_privateChannels.begin(); it != m_privateChannels.end(); ++it)
 	{
-		if((channel = it->second) && channel->getOwner() == player->getGUID())
-			return channel;
+		if (it->second && it->second->getOwner() == player->getGUID())
+			return it->second;
 	}
 
-	return NULL;
+	return nullptr;
 }
 
 ChannelList Chat::getPublicChannels() const
 {
 	ChannelList list;
-	for(NormalChannelMap::const_iterator it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
+	for (auto it = m_normalChannels.begin(); it != m_normalChannels.end(); ++it)
 	{
-		if(isPublicChannel(it->first))
+		if (isPublicChannel(it->first))
 			list.push_back(it->second);
 	}
 

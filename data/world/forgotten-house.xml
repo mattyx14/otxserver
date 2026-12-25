@@ -60,7 +60,6 @@
 	<house name="Saund Street 1" houseid="60" entryx="231" entryy="550" entryz="6" rent="0" townid="5" size="10" />
 	<house name="Saund Street 2" houseid="61" entryx="226" entryy="550" entryz="6" rent="0" townid="5" size="14" />
 	<house name="Saund Street 3" houseid="62" entryx="241" entryy="554" entryz="6" rent="0" townid="5" size="10" />
-	<house name="Saund Street 4" houseid="63" entryx="238" entryy="558" entryz="6" rent="0" townid="0" size="14" />
 	<house name="Saund Street 5" houseid="64" entryx="241" entryy="558" entryz="6" rent="0" townid="5" size="10" />
 	<house name="Saund Top 2" houseid="65" entryx="231" entryy="558" entryz="5" rent="0" townid="5" size="14" />
 	<house name="Saund Top 3" houseid="66" entryx="229" entryy="557" entryz="5" rent="0" townid="5" size="11" />
@@ -85,10 +84,8 @@
 	<house name="Tarat Road 9" houseid="85" entryx="446" entryy="192" entryz="6" rent="0" townid="4" size="20" />
 	<house name="Smith Lane 1" houseid="86" entryx="475" entryy="183" entryz="7" rent="0" townid="4" size="23" />
 	<house name="Smith Lane 2" houseid="87" entryx="475" entryy="175" entryz="7" rent="0" townid="4" size="28" />
-	<house name="Smith Lane 3" houseid="88" entryx="473" entryy="168" entryz="7" rent="0" townid="0" size="32" />
 	<house name="Smith Lane 4" houseid="89" entryx="475" entryy="163" entryz="7" rent="0" townid="4" size="26" />
 	<house name="Smith Lane 5" houseid="90" entryx="475" entryy="158" entryz="7" rent="0" townid="4" size="18" />
-	<house name="Smith Lane 6" houseid="91" entryx="473" entryy="164" entryz="6" rent="0" townid="0" size="24" />
 	<house name="Smith Lane 7" houseid="92" entryx="473" entryy="161" entryz="6" rent="0" townid="4" size="26" />
 	<house name="Smith Lane Shop" houseid="93" entryx="479" entryy="160" entryz="7" rent="0" townid="4" size="28" />
 	<house name="Snowcapped Street 1" houseid="94" entryx="426" entryy="195" entryz="6" rent="0" townid="4" size="23" />

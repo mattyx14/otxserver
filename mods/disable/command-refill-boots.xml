@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-refill-boots" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Refillable boots -->
+	<config name="refill-boots-config"><![CDATA[
+		items = {
+			["soft"] = {
+				id = 10021, -- worn soft boots
+				new_id = 2640, -- fresh soft boots
+				price = 10000, -- cost in gold
+				message = "Soft boots have been refilled."
+			},
+
+			["firewalker"] = {
+				id = 10022, -- worn firewalker boots
+				new_id = 9932, -- fresh firewalker boots
+				price = 50000, -- cost in gold
+				message = "Firewalker boots have been refilled."
+			}
+		}
+	]]></config>
+
+	<!-- LIB: Refill logic -->
+	<lib name="refill-boots-lib"><![CDATA[
+		domodlib('refill-boots-config')
+
+		refill = {
+			items = items,
+
+			buy = function(cid, name)
+				local item = refill.items[name]
+				if not item then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Invalid refill option.")
+					return false
+				end
+
+				-- Check worn boots
+				if getPlayerItemCount(cid, item.id) < 1 then
+					doPlayerSendCancel(cid, "You don't have worn boots to refill.")
+					return false
+				end
+
+				-- Check money
+				if getPlayerMoney(cid) < item.price then
+					doPlayerSendCancel(cid, "Not enough money. Cost: " .. item.price .. " gold.")
+					return false
+				end
+
+				-- Remove worn boots and give fresh boots
+				if doPlayerRemoveItem(cid, item.id, 1) then
+					doPlayerBuyItem(cid, item.new_id, 1, item.price, 1)
+					doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, item.message)
+					doSendMagicEffect(getCreaturePosition(cid), CONST_ME_MAGIC_GREEN)
+					return true
+				end
+
+				doPlayerSendCancel(cid, "Error refilling boots.")
+				return false
+			end
+		}
+	]]></lib>
+
+	<!-- TALKACTION: !refill -->
+	<talkaction words="!refill" event="script"><![CDATA[
+		domodlib('refill-boots-lib')
+
+		local EXHAUST = 5
+		local STORAGE = SYSTEM_STORAGE.REFILL_BOOTS_COOLDOWN
+
+		function onSay(cid, words, param, channel)
+			if exhaustion.checkAndNotify(cid, STORAGE) then
+				return true
+			end
+
+			param = param:lower():trim()
+
+			-- Show available refill options
+			if param == "" then
+				local str = "Available boot refills:\n\n"
+				for name, data in pairs(refill.items) do
+					str = str .. "!refill " .. name .. "  -  Cost: " .. data.price .. " gold\n"
+				end
+				doPlayerPopupFYI(cid, str)
+				exhaustion.set(cid, STORAGE, EXHAUST)
+				return true
+			end
+
+			-- Validate option
+			if not refill.items[param] then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Invalid refill option.")
+				exhaustion.set(cid, STORAGE, EXHAUST)
+				return true
+			end
+
+			-- Execute refill
+			refill.buy(cid, param)
+			exhaustion.set(cid, STORAGE, EXHAUST)
+			return true
+		end
+	]]></talkaction>
+</mod>

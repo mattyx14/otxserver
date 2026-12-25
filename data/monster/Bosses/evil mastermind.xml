@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Evil Mastermind" nameDescription="a evil mastermind" race="undead" experience="675" speed="350" manacost="0">
-	<health now="1095" max="1095"/>
+<monster name="Evil Mastermind" nameDescription="a evil mastermind" race="undead" experience="675" speed="416" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; attacks #4 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #5 name="combat" type="COMBAT_LIFEDRAIN"; attacks #6 name="combat" type="COMBAT_MANADRAIN"; attacks #7 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<health now="1295" max="1295"/>
 	<look type="256" corpse="10321"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="3"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="1200" min="-0" max="-77"/>
@@ -66,4 +70,10 @@
 		<voice sentence="You can't stop me!"/>
 		<voice sentence="Beware! My evil monolog is coming!"/>
 	</voices>
+	<loot>
+		<item id="10308" chance="10000"/><!-- fan club membership card: Canary 9391 -->
+		<item id="2148" countmax="95" chance="100000"/><!-- gold coin: Canary 3031 -->
+		<item id="2152" countmax="3" chance="93000"/><!-- platinum coin: Canary 3035 -->
+	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. -->
 </monster>

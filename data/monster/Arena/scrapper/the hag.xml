@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="The Hag" nameDescription="the hag" race="blood" experience="510" speed="205" manacost="0">
+<monster name="The Hag" nameDescription="the hag" race="blood" experience="510" speed="259" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="drunk"; attacks #3 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
 	<health now="935" max="935"/>
 	<look type="264" head="78" body="97" legs="95" feet="95" corpse="7349"/>
 	<strategy attack="100" defense="0"/>
@@ -12,9 +12,16 @@
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag targetdistance="5"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="95"/>
+		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="40"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100"/>
 		<attack name="drunk" interval="3000" chance="35" range="5" radius="1" target="1" duration="15000"/>
 		<attack name="speed" interval="4000" chance="55" radius="1" target="1" range="5" duration="12000" speed="-400">
 			<attribute key="areaEffect" value="redshimmer"/>
@@ -42,10 +49,11 @@
 		<summon name="Ghost" interval="2000" chance="26"/>
 		<summon name="Crypt Shambler" interval="2000" chance="26"/>
 	</summons>
-	<voices interval="2000" chance="5">
-		<voice sentence="If you think I am to old to fight then you're wrong!"/>
-		<voice sentence="I've forgotten more things then you have ever learned!"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="If you think I am too old to fight then you're wrong."/>
+		<voice sentence="I've forgotten more things than you have ever learned!"/>
 		<voice sentence="Let me teach you a few things youngster!"/>
 		<voice sentence="I'll teach you respect for the old!"/>
 	</voices>
+	<!-- Canary pending: target strategy and spawn behavior differ; OTX elements, immunities and spells retained for review. -->
 </monster>

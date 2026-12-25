@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Massacre" nameDescription="the massacre" race="blood" experience="9800" speed="390" manacost="0">
-	<health now="30000" max="30000"/>
+<monster name="Massacre" nameDescription="the massacre" race="blood" experience="20000" speed="491" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="speed"; defenses #2 name="combat" type="COMBAT_HEALING" -->
+	<health now="32000" max="32000"/>
 	<look type="244" corpse="6336"/>
-	<targetchange interval="60000" chance="0"/>
+	<targetchange interval="2000" chance="5"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
@@ -16,14 +16,19 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="150" attack="150"/>
-		<attack name="physical" interval="2000" chance="24" range="7" min="-280" max="-500">
+		<attack name="melee" interval="2000" skill="160" attack="200"/>
+		<attack name="physical" interval="2000" chance="12" range="7" min="0" max="-1100">
 			<attribute key="shootEffect" value="largerock"/>
+			<attribute key="areaEffect" value="explosionarea"/>
 		</attack>
 	</attacks>
-	<defenses armor="15" defense="15">
+	<defenses armor="45" defense="65">
 		<defense name="speed" interval="2000" chance="12" speedchange="380" duration="4000">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</defense>
@@ -38,7 +43,21 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="HATE! HATE! KILL! KILL!" yell="1"/>
+		<voice sentence="GRRAAARRRHH!" yell="1"/>
+		<voice sentence="GRRRR!" yell="1"/>
+	</voices>
 	<loot>
 		<item id="6540" chance="100000"/><!-- massacre's shell piece -->
+		<item id="2231" chance="5880"/><!-- big bone -->
+		<item id="6500" chance="100000"/><!-- demonic essence -->
+		<item id="7591" chance="5880"/><!-- great health potion -->
+		<item id="7590" chance="5880"/><!-- great mana potion -->
+		<item id="2221" chance="64710"/><!-- old twig -->
+		<item id="5944" chance="100000"/><!-- soul orb -->
+		<item id="5022" countmax="7" chance="82350"/><!-- orichalcum pearl -->
+		<item id="2152" countmax="6" chance="58820"/><!-- platinum coin -->
 	</loot>
+	<!-- Canary pending: loot: ID 3031, ID 3422, ID 3577, ID 6540, ID 3340, ID 7403, ID 3360, ID 6104; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

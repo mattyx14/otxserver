@@ -1,9 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<raid>
-	<singlespawn delay="10100" name="Rat" x="95" y="117" z="7"/>
-	<singlespawn delay="10200" name="Rat" x="95" y="117" z="7"/>
-	<singlespawn delay="10300" name="Rat" x="95" y="117" z="7"/>
-	<singlespawn delay="20100" name="Cave Rat" ref="yes" x="95" y="117" z="7"/>
-	<effect delay="24000" name="bigclouds" x="95" y="117" z="7"/>
-	<itemspawn delay="25000" id="2464" x="95" y="117" z="7"/>
+<!--
+	Raid configuration basics:
+	- name: unique name used to identify the raid.
+	- interval: chance check interval in minutes.
+	- margin: minimum minutes after the previous raid before this one can start.
+	- enabled: use "no" to keep the raid loaded but disabled.
+	- reftype: "none" ignores references, "single" ends the raid when its referenced
+		creature or item is removed, and "block" keeps the raid running until all
+		referenced creatures or items are removed.
+	- ref: default reference behavior for events that support references. Use "yes"
+		only when the raid should track referenced spawned objects.
+
+	Event basics:
+	- delay: milliseconds after the raid starts.
+	- pos: map position in x;y;z format.
+	- singlespawn: creates one monster. Add ref="yes" to a spawn when the raid
+		should track that creature according to reftype.
+	- effect: creates a map effect at the specified position.
+	- itemspawn: creates an item by server item id. subType is the stack amount
+		or subtype value when the item supports it.
+-->
+
+<raid name="ExampleRaid" interval="2" margin="0" reftype="single" ref="no" enabled="no">
+	<!-- Spawn individual monsters at the configured delays. -->
+	<singlespawn delay="10000" name="Rat" pos="95;117;7" />
+	<singlespawn delay="12000" name="Rat" pos="95;117;7" />
+	<singlespawn delay="14000" name="Rat" pos="95;117;7" />
+
+	<!-- This referenced monster is tracked because the event sets ref="yes". -->
+	<singlespawn delay="20000" name="Cave Rat" ref="yes" pos="95;117;7" />
+
+	<!-- Display a magic effect after 24 seconds. -->
+	<effect delay="24000" name="bigclouds" pos="95;117;7" />
+
+	<!-- Spawn item 2464 after 25 seconds. -->
+	<itemspawn delay="25000" id="2464" pos="95;117;7" />
 </raid>

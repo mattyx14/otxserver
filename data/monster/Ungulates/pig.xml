@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Pig" nameDescription="a pig" race="blood" experience="0" speed="114" manacost="255">
+<monster name="Pig" nameDescription="a pig" race="blood" experience="0" speed="146" manacost="255"><!-- Canary source spells (migration pending): none -->
 	<health now="25" max="25"/>
 	<look type="60" corpse="6000"/>
-	<targetchange interval="2000" chance="0"/>
+	<targetchange interval="4000" chance="0"/>
+	<!-- Canary nearest=100 strategy, isBlockable=false and mitigation=0.05: equivalent behavior pending. -->
+	<!-- Canary Bestiary and raceId=60 are not used by OTX. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
@@ -13,16 +15,21 @@
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="25"/>
 	</flags>
-	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="0"/>
-	</attacks>
-	<defenses armor="2" defense="2"/>
+	<defenses armor="2" defense="5"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="Oink oink"/>
+		<voice sentence="Oink"/>
+	</voices>
 	<loot>
-		<item id="2666" countmax="4" chance="20000"/><!-- meat -->
-		<item id="10610" countmax="1" chance="8500"/><!-- pig foot -->
+		<item id="2666" countmax="4" chance="64000"/><!-- meat -->
+		<item id="10610" countmax="1" chance="950"/><!-- pig foot -->
 	</loot>
 </monster>

@@ -3,6 +3,6 @@
 	<health now="100" max="100"/>
 	<look type="128" head="17" body="54" legs="114" feet="0" addons="2"/>
 	<parameters>
-		<parameter key="message_greet" value="Hello |PLAYERNAME|, I am a bootmaker."/>
+		<parameter key="message_greet" value="Hello |PLAYERNAME|. I repair worn {soft boots} for 10000 gold coins."/>
 	</parameters>
 </npc>

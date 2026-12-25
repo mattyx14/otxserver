@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Assassin" nameDescription="an assassin" race="blood" experience="105" speed="224" manacost="450">
+<monster name="Assassin" nameDescription="an assassin" race="blood" experience="105" speed="283" manacost="450"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="condition" type="CONDITION_POISON"; defenses #1 name="invisible" -->
 	<health now="175" max="175"/>
 	<look type="129" head="95" body="95" legs="95" feet="95" corpse="6080"/>
-	<targetchange interval="2000" chance="5"/>
+	<targetchange interval="4000" chance="0"/>
+	<!-- Canary targeting strategy and mitigation require equivalence verification. -->
 	<strategy attack="70" defense="20"/>
 	<flags>
 		<flag summonable="0"/>
@@ -14,7 +15,11 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
+		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="30" attack="60"/>
@@ -26,13 +31,13 @@
 			<attribute key="areaEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="17" defense="40">
+	<defenses armor="17" defense="15">
 		<defense name="invisible" interval="1000" chance="9" duration="2000">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
-		<element physicalPercent="-12"/>
+		<element physicalPercent="-10"/>
 		<element deathPercent="-5"/>
 	</elements>
 	<immunities>
@@ -44,19 +49,20 @@
 		<voice sentence="You are on my deathlist!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="30" chance="35000"/><!-- gold coin -->
-		<item id="2148" countmax="20" chance="5000"/><!-- gold coin -->
-		<item id="2050" chance="22500"/><!-- torch -->
-		<item id="2148" countmax="14" chance="2750"/><!-- throwing star -->
-		<item id="7366" chance="15500"/><!-- viper star -->
-		<item id="2403" chance="7500"/><!-- knife -->
-		<item id="2404" chance="4750"/><!-- combat knife -->
-		<item id="2050" chance="22500"/><!-- torch -->
-		<item id="2457" chance="4350"/><!-- steel helmet -->
-		<item id="2510" chance="1600"/><!-- plate shield -->
-		<item id="3968" chance="400"/><!-- leopard armor -->
-		<item id="2513" chance="400"/><!-- battle shield -->
-		<item id="2145" countmax="2" chance="200"/><!-- small diamond -->
-		<item id="3969" chance="100"/><!-- horseman helmet -->
+		<!-- Numeric-only Canary drops and legacy drops require equivalence verification. -->
+		<item id="2148" countmax="50" chance="83210"/><!-- gold coin -->
+		<item id="2148" countmax="14" chance="7250"/><!-- gold coin -->
+		<item id="2050" chance="29980"/><!-- torch -->
+		<item id="2399" countmax="14" chance="2750"/><!-- throwing star: legacy variant -->
+		<item id="7366" countmax="7" chance="4200"/><!-- viper star -->
+		<item id="2403" chance="9500"/><!-- knife -->
+		<item id="2404" chance="4000"/><!-- combat knife -->
+		<item id="2457" chance="3230"/><!-- steel helmet -->
+		<item id="2510" chance="1900"/><!-- plate shield -->
+		<item id="3968" chance="480"/><!-- leopard armor -->
+		<item id="2513" chance="1600"/><!-- battle shield -->
+		<item id="2145" chance="220"/><!-- small diamond -->
+		<item id="3969" chance="230"/><!-- horseman helmet -->
+		<item id="2509" chance="970"/><!-- steel shield -->
 	</loot>
 </monster>

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="command-poll-system" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: Poll system -->
+	<config name="poll-system-config"><![CDATA[
+		config = {
+			timeToEnd = 120 -- seconds until poll auto-ends
+		}
+	]]></config>
+
+	<!-- TALKACTION: !poll -->
+	<talkaction words="!poll;/poll" event="script"><![CDATA[
+		domodlib("poll-system-config")
+		local duration = config.timeToEnd
+		local pollEvent
+
+		function onSay(cid, words, param)
+			-- End poll helper
+			local function endPoll(pollId)
+				if getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE) ~= pollId then
+					return true
+				end
+				setGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE, -1) -- poll inactive
+
+				for i = GLOBAL_SYSTEM_STORAGE.POLL_YES, GLOBAL_SYSTEM_STORAGE.POLL_NO do
+					setGlobalStorageValue(i, 0) -- reset YES/NO votes
+				end
+
+				doBroadcastMessage("The poll has ended.")
+				return true
+			end
+
+			if getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE) > 0 and getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_END) <= os.time() then
+				endPoll(getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE))
+			end
+
+			-- START POLL
+			if not (param == "yes" or param == "no" or param == "end" or param == "") then
+				if getPlayerGroupId(cid) < 2 then
+					return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"You don't have access to start a poll.")
+				end
+
+				if getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE) > 0 then
+					return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"There is already a poll running. Type !poll end to finish it.")
+				end
+
+				doBroadcastMessage(
+					"Poll started: " .. param ..
+					"\nVote with: !poll yes or !poll no"
+				)
+
+				local pollId = math.max(os.time(), getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_SEQUENCE) + 1, 2)
+				setGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_SEQUENCE, pollId)
+				setGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE, pollId)
+				setGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_END, os.time() + duration)
+				pollEvent = addEvent(endPoll, duration * 1000, pollId)
+
+				for i = GLOBAL_SYSTEM_STORAGE.POLL_YES, GLOBAL_SYSTEM_STORAGE.POLL_NO do
+					setGlobalStorageValue(i, 0)
+				end
+
+				return true
+			end
+
+			-- NO POLL RUNNING
+			if getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE) < 1 then
+				return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"No poll is currently running.")
+			end
+
+			-- END POLL
+			if param == "end" then
+				if getPlayerGroupId(cid) < 2 then
+					return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"You don't have access to end a poll.")
+				end
+				if pollEvent then stopEvent(pollEvent) end
+				return endPoll(getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE))
+			end
+
+			if param ~= "yes" and param ~= "no" then
+				return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Vote with !poll yes or !poll no.")
+			end
+
+			-- ALREADY VOTED
+			if getPlayerStorageValue(cid, SYSTEM_STORAGE.POLL_VOTE) == getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE) then
+				return doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"You have already voted.")
+			end
+
+			setPlayerStorageValue(cid, SYSTEM_STORAGE.POLL_VOTE, getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_ACTIVE))
+
+			-- YES vote
+			if param == "yes" then
+				setGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_YES, getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_YES) + 1)
+
+			-- NO vote
+			elseif param == "no" then
+				setGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_NO, getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_NO) + 1)
+			end
+
+			doBroadcastMessage(
+				getCreatureName(cid) .. " voted " .. (param == "yes" and "YES" or "NO") .. ".",
+				MESSAGE_EVENT_ADVANCE
+			)
+
+			doBroadcastMessage(
+				"Votes:\n" ..
+				"YES: " .. getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_YES) .. "\n" ..
+				"NO: " .. getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_NO) .. "\n" ..
+				math.max(0, getGlobalStorageValue(GLOBAL_SYSTEM_STORAGE.POLL_END) - os.time()) .. " seconds remaining.",
+				MESSAGE_EVENT_ADVANCE
+			)
+
+			return true
+		end
+	]]></talkaction>
+</mod>

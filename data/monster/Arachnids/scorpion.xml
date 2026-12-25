@@ -1,33 +1,38 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Scorpion" nameDescription="a scorpion" race="venom" experience="45" speed="150" manacost="310">
+<monster name="Scorpion" nameDescription="a scorpion" race="venom" experience="45" speed="193" manacost="310"><!-- Canary source spells (migration pending): attacks #1 name="melee" -->
 	<health now="45" max="45"/>
 	<look type="43" corpse="5988"/>
-	<targetchange interval="5000" chance="8"/>
+	<!-- Canary target weights nearest=60, random=40, mitigation=0.13 and isBlockable=false are not mapped. -->
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="1"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="1"/>
-		<flag convinceable="1"/>
+		<flag convinceable="0"/>
 		<flag pushable="1"/>
 		<flag canpushitems="0"/>
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="5"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="25" poison="17"/>
+		<attack name="melee" interval="2000" min="0" max="-50" poison="340" tick="4000"/>
 	</attacks>
-	<defenses armor="10" defense="5"/>
+	<defenses armor="14" defense="5"/>
 	<elements>
 		<element earthPercent="100"/>
 		<element energyPercent="20"/>
 		<element firePercent="-10"/>
-		<element icePercent="-1"/>
+		<element icePercent="-10"/>
 	</elements>
 	<loot>
-		<item id="10568" chance="6250"/> <!-- scorpion tail -->
+		<item id="10568" chance="4930"/> <!-- scorpion tail -->
 	</loot>
 </monster>

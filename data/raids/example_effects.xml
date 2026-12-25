@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	This example contains only visual effects.
+	- delay: milliseconds after the raid starts.
+	- name: effect name recognized by the server.
+	- pos: map position in x;y;z format.
+-->
+
+<raid name="ExampleRaidEffects" interval="2" margin="0" reftype="none" ref="no" enabled="no">
+	<effect delay="5000" name="firearea" pos="100;100;7" />
+	<effect delay="7000" name="explosion" pos="100;100;7" />
+	<effect delay="9000" name="bigclouds" pos="100;100;7" />
+</raid>

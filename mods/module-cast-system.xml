@@ -1,0 +1,607 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="module-cast-system" version="2.0" author="Elf - Updated for: Matt Gomez" contact="https://github.com/mattyx14">
+	<!--
+		CAST SYSTEM USAGE MANUAL
+
+		1. OWNER COMMANDS
+		Use !cast followed by one of these commands:
+		- !cast on, !cast yes, !cast enable: start the cast and open the live channel.
+		- !cast off, !cast no, !cast disable: stop the cast, disconnect viewers and
+			reset the stored broadcast and viewer count.
+		- !cast status or !cast info: show whether the cast is enabled.
+		- !cast bonus experience|loot: select exactly one owner bonus mode.
+		- !cast show, !cast count or !cast see: show the connected viewer names.
+		- !cast password <password>: require a password to enter the cast.
+		- !cast password off, no or disable: remove the entry password.
+		- !cast auth on, yes or enable: require viewer chat authentication.
+		- !cast auth off, no or disable: allow chat without account authentication.
+		- !cast kick <name>: disconnect one viewer.
+		- !cast kick all: disconnect every normal viewer.
+		- !cast ban <name>: save the viewer name and IP, then disconnect the viewer.
+		- !cast unban <name>: remove the viewer from the active ban list.
+		- !cast bans or !cast banlist: display the active ban list.
+		- !cast mute <name>: prevent a viewer from speaking while they keep watching.
+		- !cast unmute <name>: remove the viewer from the active mute list.
+		- !cast mutes or !cast mutelist: display the active mute list.
+		- !cast help: display the command list in a popup window.
+
+		The owner selects one bonus mode: experience or loot. The server applies the
+		selected bonus once; viewers never receive rewards. The cast never changes
+		stamina, which continues to use the normal server rules.
+
+		Password and broadcast changes have a five-second owner cooldown. Password
+		protection controls entry. The auth toggle controls chat, while !auth is also
+		required for a viewer to count toward the owner bonus.
+
+		2. VIEWER CONNECTION, CHAT AND CAST ARROWS
+		Open a cast from the cast list or use the client arrows/navigation to change
+		to another available owner. Password-protected and banned casts are skipped.
+		When the viewer changes from owner A to owner B, the server first removes the
+		viewer from A, clears A's authentication and bonus eligibility, and then adds
+		the viewer to B as a new viewer.
+
+		The previous bonus is cancelled immediately. The enabled value is global for
+		the module, so it applies to all casts; it is not configured separately for A
+		or B. The selected mode, experience or loot, belongs to each owner. The
+		viewer must use !auth <account> again for B; authentication from A is never
+		reused. After successful authentication, the viewer can count for B according
+		to B's selected mode.
+
+		The private cast chat channel is separate from cast navigation. Closing the
+		chat window only closes chat; it does not leave the cast or cancel its bonus.
+		Leaving the cast, changing owner with the arrows, being kicked or banned,
+		disconnecting, or logging out removes the viewer and updates the counter.
+
+		3. VIEWER AUTHENTICATION
+		To count toward any owner's bonus, the viewer must type in that owner's cast:
+
+			!auth <complete-account-name-or-number>
+
+		No password is requested by this command. The server verifies that the
+		account exists, has a non-deleted character, has a character with
+		players.lastip equal to the viewer's current IP, and meets
+		accountMinimumPlayerLevel. The viewer must log in with that account from
+		the same IP before using !auth. Authentication attempts have a five-second
+		limit. The owner's account is always rejected. If the viewer changes cast
+		with the arrows, authentication must be repeated for the new owner.
+		!cast auth on additionally restricts chat until this authentication succeeds;
+		!cast auth off opens chat but does not make the viewer eligible automatically.
+
+		4. BEGINNER GUIDE: CONFIGURE AND USE THE BONUS
+		The <castRewards> block is read when the server loads this mod. Edit the
+		numbers before starting the server, or reload the mod after changing them.
+		Do not delete an attribute. Change only the value inside its quotation marks.
+
+		Start with this safe configuration:
+		<castRewards
+			enabled="true"
+			viewerBlockSize="10"
+			bonusPercentPerBlock="10"
+			maxBonusBlocks="5"
+			accountMinimumPlayerLevel="20"
+		/>
+
+		What each value means:
+		- enabled="true": the bonus is active. Use false to turn off all cast
+			bonuses while keeping the cast itself available.
+		- viewerBlockSize="10": ten eligible viewers are needed for one block.
+		- bonusPercentPerBlock="10": every complete block adds 10% to the
+			selected reward. This is 10%, not ten times the reward.
+		- maxBonusBlocks="5": at most five blocks can be used.
+		- accountMinimumPlayerLevel="20": a viewer must authenticate an account
+			with a non-deleted character at or above level 20.
+
+		Who counts as an eligible viewer: the viewer must be connected, authenticate
+		with !auth <account>, pass the account/IP checks, and meet the minimum level.
+		Spies, duplicate accounts, duplicate IPs, and the owner never count.
+
+		How the current values work:
+		Eligible viewers | Completed blocks | Bonus
+		0-9              | 0                | 0%
+		10-19            | 1                | 10%
+		20-29            | 2                | 20%
+		30-39            | 3                | 30%
+		40-49            | 4                | 40%
+		50 or more       | 5                | 50%
+
+		The bonus is calculated with complete blocks only. For example, with a
+		server experience rate of x5, ten eligible viewers add 10% to x5:
+		x5 * 1.10 = x5.5. Fifty viewers add 50%:
+		x5 * 1.50 = x7.5. The bonus does not turn x5 into x50.
+
+		Choose the reward before or during the cast with one command:
+		- !cast bonus experience: applies the bonus once to the final experience,
+			after the server applies the normal stamina rule for the owner's current
+			stamina. No second stamina bonus is added by the cast.
+		- !cast bonus loot: applies the bonus once to loot chance; it does not
+			create a second loot roll or double the item quantity.
+		Only one mode is active. The server automatically applies the selected mode;
+		the owner does not need to change it when stamina changes.
+
+		Native stamina behavior used before the cast experience bonus:
+		- 42-39 hours: Premium players receive 1.5x experience.
+		- 39-14 hours: experience remains at 1x.
+		- Below 14 hours: experience is reduced to 0.5x and loot is blocked when
+			the owner dealt the highest damage.
+		- 0 hours: experience is 0.
+		- Offline regeneration from 0 to 39 hours: 1 minute restored per 3 minutes
+			disconnected.
+		- Offline regeneration from 39 to 42 hours: 1 minute restored per 6 minutes
+			disconnected.
+		The cast does not change stamina, its maximum, its consumption, or its
+		regeneration. It only adds the selected experience or loot bonus.
+
+		Safe recommendations: keep viewerBlockSize at 10 or higher, keep
+		bonusPercentPerBlock between 5 and 10, and keep maxBonusBlocks at 5 or
+		lower. Test with enabled="false", reload the mod, verify the values, and
+		then set enabled="true". Change the configuration during maintenance.
+
+		5. INTEGRATION
+		The Lua code reads and applies the active cast state through the server
+		bridge. The logout event clears the cast state, and the viewer event keeps
+		the stored counter synchronized.
+	-->
+	<event type="logout" name="cast-log-out" event="script"><![CDATA[
+		-- Clears the database and in-memory cast state when the owner logs out.
+		-- This prevents a future login from inheriting an old broadcast session.
+		function onLogout(cid, forceLogout)
+			if not isPlayer(cid) then
+				return true
+			end
+
+			if getCreatureNoMove(cid) then
+				return false
+			end
+
+			local guid = getPlayerGUID(cid)
+
+		-- Reset persistent broadcast flags safely before clearing the server state.
+			db.executeQuery("UPDATE `players` SET `broadcasting` = 0, `viewers` = 0 WHERE `id` = " .. guid .. " LIMIT 1")
+
+			local data = getPlayerSpectators(cid)
+			if type(data) ~= "table" then
+				return true
+			end
+
+			data.broadcast = false
+			data.password = ""
+			data.names = {}
+			data.kick = {}
+			data.bans = {}
+			data.mutes = {}
+
+			doPlayerSetSpectators(cid, data)
+			return true
+		end
+	]]></event>
+
+	<globalevent name="viewers" interval="60000" event="script"><![CDATA[
+		function onThink(interval)
+			local players = getPlayersOnline()
+			local broadcasters = {}
+
+			-- Read the current cast state from the server.
+			for _, pid in ipairs(players) do
+				local data = getPlayerSpectators(pid)
+				if data.broadcast then
+					table.insert(broadcasters, { cid = pid, data = data })
+				end
+			end
+
+			-- Persist the number of connected names for login/server interfaces.
+			for _, info in ipairs(broadcasters) do
+				local cid = info.cid
+				local data = info.data
+				local count = #data.names
+				local guid = getPlayerGUID(cid)
+
+				if not db.executeQuery("UPDATE `players` SET `viewers` = " .. count .. " WHERE `id` = " .. guid) then
+					print("[Error - cast viewers] Could not update viewer count for player " .. guid .. ".")
+				end
+			end
+
+			return true
+		end
+	]]></globalevent>
+
+	<!-- Configure these values before starting the server or reloading this mod. -->
+	<castRewards
+		enabled="true"
+		viewerBlockSize="10"
+		bonusPercentPerBlock="10"
+		maxBonusBlocks="5"
+		accountMinimumPlayerLevel="20"
+	/>
+
+	<talkaction words="!cast" event="script"><![CDATA[
+		-- All !cast commands modify one shared state table. The server bridge must be
+		-- called after every modification that affects the active cast.
+		function onSay(cid, words, param, channelId)
+			local t = string.explode(param, " ", 1)
+			local data = getPlayerSpectators(cid)
+
+			-- Helpers used by moderation commands and the anti-spam cooldown.
+			local function countNames()
+				return #data.names
+			end
+
+			local function hasCooldown()
+				local remaining = getPlayerStorageValue(cid, SYSTEM_STORAGE.CAST_COOLDOWN) - os.time()
+				if remaining > 0 then
+					doPlayerSendCancel(cid, "Please wait " .. exhaustion.format(remaining) .. " before changing your cast again.")
+					return true
+				end
+				return false
+			end
+
+			local function setCooldown()
+				setPlayerStorageValue(cid, SYSTEM_STORAGE.CAST_COOLDOWN, os.time() + 5)
+			end
+
+			local function updateBroadcastStatus()
+				local status = data.broadcast and (data.password ~= "" and 2 or 1) or 0
+				if not db.executeQuery("UPDATE `players` SET `broadcasting` = " .. status .. " WHERE `id` = " .. getPlayerGUID(cid)) then
+					print("[Error - cast] Could not update broadcast status for " .. getPlayerName(cid) .. ".")
+				end
+			end
+
+			-- !cast bonus [experience|loot]: selects one exclusive owner bonus.
+			if t[1] == 'bonus' then
+				if not t[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Current cast bonus mode: " .. data.bonusMode .. ". Use experience or loot.")
+					return true
+				end
+
+				local mode = t[2]:lower()
+				if mode == 'exp' then mode = 'experience' end
+				if not isInArray({'experience', 'loot'}, mode) then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Invalid bonus mode. Choose experience or loot.")
+					return true
+				end
+
+				data.bonusMode = mode
+				doPlayerSetSpectators(cid, data)
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Your cast bonus mode is now " .. mode .. ". The other bonus mode is now disabled; only " .. mode .. " is active.")
+				return true
+			end
+
+			-- !cast off: stops the broadcast and removes the persisted viewer count.
+			if isInArray({'off','no','disable'}, t[1]) then
+				if hasCooldown() then return true end
+
+				if data.broadcast then
+					data.mutes = {}
+					data.broadcast = false
+					doPlayerSetSpectators(cid, data)
+
+					db.executeQuery("UPDATE `players` SET `broadcasting` = 0, `viewers` = 0 WHERE `id` = " .. getPlayerGUID(cid))
+
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You have disabled your cast stream.")
+					setCooldown()
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Your cast stream is already disabled.")
+				end
+
+				return true
+			end
+
+			-- !cast on: starts the broadcast and opens the private cast channel.
+			if isInArray({'on','yes','enable'}, t[1]) then
+				if hasCooldown() then return true end
+
+				if not data.broadcast then
+					data.broadcast = true
+					doPlayerSetSpectators(cid, data)
+					doPlayerOpenPrivateChannel(cid)
+
+					updateBroadcastStatus()
+
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"You have enabled your cast stream. Authenticated eligible viewers can increase your experience bonus.")
+
+					setCooldown()
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Your cast stream is already enabled.")
+				end
+
+				return true
+			end
+
+			-- !cast show: displays the names currently tracked by the server.
+			if isInArray({'show','count','see'}, t[1]) then
+				if data.broadcast then
+					local count = countNames()
+					if count > 0 then
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are currently watched by " .. count .. " people.")
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, table.concat(data.names, ", ") .. ".")
+					else
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "None is watching your stream right now.")
+					end
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are not streaming right now.")
+				end
+
+				return true
+			end
+
+			-- !cast kick <name|all>: disconnects one or all current spectators.
+			if isInArray({'kick','remove'}, t[1]) then
+				if not data.broadcast then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are not streaming right now.")
+					return true
+				end
+
+				if not t[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You need to type a name.")
+					return true
+				end
+
+				if t[2] ~= "all" then
+					local found = false
+					for _, name in ipairs(data.names) do
+						if t[2]:lower() == name:lower() then
+							found = true
+							break
+						end
+					end
+
+					if found then
+						table.insert(data.kick, t[2])
+						doPlayerSetSpectators(cid, data)
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " has been kicked.")
+					else
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " not found.")
+					end
+				else
+					data.kick = data.names
+					doPlayerSetSpectators(cid, data)
+				end
+
+				return true
+			end
+
+			-- !cast ban <name>: adds a viewer to the persistent in-memory ban list
+			-- and asks the server to disconnect/block that viewer.
+			if isInArray({'ban','block'}, t[1]) then
+				if not data.broadcast then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are not streaming right now.")
+					return true
+				end
+
+				if not t[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You need to type a name.")
+					return true
+				end
+
+				local found = false
+				for _, name in ipairs(data.names) do
+					if t[2]:lower() == name:lower() then
+						found = true
+						break
+					end
+				end
+
+				if found then
+					table.insert(data.bans, t[2])
+					doPlayerSetSpectators(cid, data)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " has been banned.")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " not found.")
+				end
+
+				return true
+			end
+
+			-- !cast unban <name>: removes a viewer from the ban list.
+			if isInArray({'unban','unblock'}, t[1]) then
+				if not data.broadcast then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are not streaming right now.")
+					return true
+				end
+
+				if not t[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You need to type a name.")
+					return true
+				end
+
+				local index = nil
+				for i, name in ipairs(data.bans) do
+					if t[2]:lower() == name:lower() then
+						index = i
+						break
+					end
+				end
+
+				if index then
+					table.remove(data.bans, index)
+					doPlayerSetSpectators(cid, data)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " has been unbanned.")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " not found.")
+				end
+
+				return true
+			end
+
+			-- !cast bans: lists the current cast ban list.
+			if isInArray({'bans','banlist'}, t[1]) then
+				if #data.bans > 0 then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Currently banned spectators: " .. table.concat(data.bans, ", ") .. ".")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Your ban list is empty.")
+				end
+
+				return true
+			end
+
+			-- !cast mute <name>: blocks the selected viewer from cast chat only.
+			if isInArray({'mute','squelch'}, t[1]) then
+				if not data.broadcast then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are not streaming right now.")
+					return true
+				end
+
+				if not t[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You need to type a name.")
+					return true
+				end
+
+				local found = false
+				for _, name in ipairs(data.names) do
+					if t[2]:lower() == name:lower() then
+						found = true
+						break
+					end
+				end
+
+				if found then
+					table.insert(data.mutes, t[2])
+					doPlayerSetSpectators(cid, data)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " has been muted.")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " not found.")
+				end
+
+				return true
+			end
+
+			-- !cast unmute <name>: allows the selected viewer to use cast chat again.
+			if isInArray({'unmute','unsquelch'}, t[1]) then
+				if not data.broadcast then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You are not streaming right now.")
+					return true
+				end
+
+				if not t[2] then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You need to type a name.")
+					return true
+				end
+
+				local index = nil
+				for i, name in ipairs(data.mutes) do
+					if t[2]:lower() == name:lower() then
+						index = i
+						break
+					end
+				end
+
+				if index then
+					table.remove(data.mutes, index)
+					doPlayerSetSpectators(cid, data)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " has been unmuted.")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Spectator " .. t[2] .. " not found.")
+				end
+
+				return true
+			end
+
+			-- !cast mutes: lists viewers currently blocked from cast chat.
+			if isInArray({'mutes','mutelist'}, t[1]) then
+				if #data.mutes > 0 then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Currently muted spectators: " .. table.concat(data.mutes, ", ") .. ".")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Your mute list is empty.")
+				end
+
+				return true
+			end
+
+			-- !cast auth [on|off]: protects or opens cast chat. When enabled,
+			-- viewers must authenticate privately with !auth <account> before chatting.
+			if isInArray({'auth','protect','protection','protected'}, t[1]) then
+				if isInArray({'off','no','disable'}, t[2]) then
+					data.auth = false
+					doPlayerSetSpectators(cid, data)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Your chat is now unprotected, all spectators can chat without authentication.")
+				elseif isInArray({'on','yes','enable'}, t[2]) then
+					data.auth = true
+					doPlayerSetSpectators(cid, data)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Your chat is now protected, spectators must authenticate before talking.")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Your chat is currently " .. (data.auth and "protected" or "unprotected") .. ".")
+				end
+
+				return true
+			end
+
+			-- !cast password <password|off>: protects stream entry itself.
+			-- This is separate from chat authentication and does not grant rewards.
+			if isInArray({'password','guard'}, t[1]) then
+				if hasCooldown() then return true end
+				setCooldown()
+
+				if t[2] then
+					if isInArray({'off','no','disable'}, t[2]) then
+						data.password = ""
+						doPlayerSetSpectators(cid, data)
+						updateBroadcastStatus()
+
+						if data.broadcast then
+							doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+							"You removed your stream password. Authenticated eligible viewers can increase your experience bonus.")
+						else
+							doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You removed your stream password.")
+						end
+					else
+						data.password = string.trim(t[2])
+						doPlayerSetSpectators(cid, data)
+						updateBroadcastStatus()
+
+						if data.broadcast then
+							doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+								"You set a new password. Authenticated eligible viewers can still count toward your experience bonus.")
+						else
+							doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You set a new password.")
+						end
+					end
+				elseif data.password ~= "" then
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+						"Your stream is currently protected with password: " .. data.password .. ".")
+				else
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Your stream is currently not protected.")
+				end
+
+				return true
+			end
+
+			-- !cast status: reports whether the owner's broadcast is enabled.
+			if isInArray({'status','info'}, t[1]) then
+				doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+					"Your stream is currently " .. (data.broadcast and "enabled" or "disabled") ..
+					" with " .. data.bonusMode .. " bonus mode.")
+				return true
+			end
+
+			-- !cast help: documents every available command for the owner.
+			doPlayerPopupFYI(cid,
+				"Available commands:\n\n" ..
+				"!cast on - enables the stream\n" ..
+				"!cast off - disables the stream\n" ..
+				"!cast bonus experience|loot - selects one bonus mode\n" ..
+				"!cast password {password} - sets a password\n" ..
+				"!cast password off - removes password\n" ..
+				"!cast auth on/off - toggles chat authentication\n" ..
+				"!cast kick {name} - kick spectator\n" ..
+				"!cast ban {name} - ban spectator\n" ..
+				"!cast unban {name} - unban spectator\n" ..
+				"!cast bans - show ban list\n" ..
+				"!cast mute {name} - mute spectator\n" ..
+				"!cast unmute {name} - unmute spectator\n" ..
+				"!cast mutes - show mute list\n" ..
+				"!cast show - show viewers\n" ..
+				"!cast status - show stream status"
+			)
+
+			return true
+		end
+	]]></talkaction>
+</mod>

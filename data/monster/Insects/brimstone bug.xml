@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<monster name="Brimstone Bug" namedescription="a brimstone bug" race="venom" experience="900" speed="160" manacost="0">
+<monster name="Brimstone Bug" namedescription="a brimstone bug" race="venom" experience="900" speed="301" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="speed"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #4 name="combat" type="COMBAT_MANADRAIN"; attacks #5 name="brimstone bug wave" -->
 	<health now="1300" max="1300"/>
 	<look type="352" corpse="12527"/>
-	<targetchange interval="2000" chance="10"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,6 +16,12 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag lightlevel="2"/>
+		<flag lightcolor="66"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="50" attack="50" poison="20"/>
@@ -48,22 +54,22 @@
 		<immunity earth="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-		<voices interval="2000" chance="10">
+		<voices interval="5000" chance="10">
 		<voice sentence="Chrrr!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="100" chance="100000" /> <!-- gold coin -->
-		<item id="2148" countmax="100" chance="100000" /> <!-- gold coin -->
+		<item id="2148" countmax="200" chance="100000" /> <!-- gold coin -->
+		<item id="2149" countmax="4" chance="2702" /> <!-- small emerald -->
+		<!-- Canary 3049: unequipped stealth ring. -->
+		<item id="2165" chance="892" /> <!-- stealth ring -->
+		<item id="2171" chance="110" /> <!-- platinum amulet -->
+		<item id="5904" chance="1639" /> <!-- magic sulphur -->
+		<item id="7588" chance="9003" /> <!-- strong health potion -->
+		<item id="7589" chance="9025" /> <!-- strong mana potion -->
 		<item id="10557" chance="50000" /> <!-- poisonous slime -->
 		<item id="11222" chance="20000" /> <!-- lump of earth -->
-		<item id="11232" chance="14285" /> <!-- sulphurous stone -->
+		<item id="11232" chance="14970" /> <!-- sulphurous stone -->
+		<item id="12658" chance="5710" /> <!-- brimstone fangs -->
 		<item id="12659" chance="10000" /> <!-- brimstone shell -->
-		<item id="7589" chance="9090" /> <!-- strong mana potion -->
-		<item id="7588" chance="9090" /> <!-- strong health potion -->
-		<item id="12619" chance="5882" /> <!-- brimstone fangs -->
-		<item id="2149" countmax="4" chance="2702" /> <!-- small emerald -->
-		<item id="5904" chance="1639" /> <!-- magic sulphur -->
-		<item id="2165" chance="892" /> <!-- stealth ring -->
-		<item id="2171" chance="97" /> <!-- platinum amulet -->
 	</loot>
 </monster>

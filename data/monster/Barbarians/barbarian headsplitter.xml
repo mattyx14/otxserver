@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-	<monster name="Barbarian Headsplitter" nameDescription="a barbarian headsplitter" race="blood" experience="85" speed="270" manacost="450">
+	<monster name="Barbarian Headsplitter" nameDescription="a barbarian headsplitter" race="blood" experience="85" speed="216" manacost="450"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE" -->
 	<health now="100" max="100"/>
 	<look type="253" head="115" body="105" legs="119" feet="132" corpse="6080"/>
 	<targetchange interval="60000" chance="0"/>
@@ -12,6 +12,10 @@
 		<flag convinceable="1"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
+		<flag canpushcreatures="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 		<flag staticattack="70"/>
 		<flag lightlevel="0"/>
 		<flag lightcolor="0"/>
@@ -19,40 +23,43 @@
 		<flag runonhealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="40" attack="20"/>
-		<attack name="physical" interval="1000" chance="34" range="7" radius="1" target="1" min="-10" max="-60">
-			<attribute key="shootEffect" value="infernalbolt"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-50"/>
+		<attack name="physical" interval="2000" chance="15" range="7" radius="1" target="1" min="0" max="-60">
+			<attribute key="shootEffect" value="whirlwindaxe"/>
 		</attack>
 	</attacks>
-	<defenses armor="30" defense="30"/>
+	<defenses armor="7" defense="0"/>
 	<elements>
 		<element icePercent="50"/>
 		<element holyPercent="20"/>
 		<element energyPercent="20"/>
-		<element earthPercent="-13"/>
-		<element deathPercent="-7"/>
+		<element earthPercent="-10"/>
+		<element deathPercent="-10"/>
 	</elements>
 	<immunities>
 		<immunity paralyze="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="I will regain my honor with your blood!"/>
 		<voice sentence="Surrender is not option!"/>
 		<voice sentence="Its you or me!"/>
+		<voice sentence="Die! Die! Die!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="30" chance="40000"/><!-- gold coin -->
-		<item id="2050" chance="61500"/><!-- torch -->
-		<item id="2403" chance="15500"/><!-- knife -->
-		<item id="2460" chance="16750"/><!-- brass helmet -->
-		<item id="2483" chance="9000"/><!-- scale armor -->
-		<item id="2473" chance="3850"/><!-- viking helmet -->
-		<item id="2320" chance="2600"/><!-- skull -->
-		<item id="5913" chance="2500"/><!-- brown piece of cloth -->
-		<item id="7618" chance="2000"/><!-- health potion -->
+		<item id="2148" countmax="30" chance="75600"/><!-- gold coin -->
+		<item id="2050" chance="60300"/><!-- torch -->
+		<item id="2403" chance="14890"/><!-- knife -->
+		<item id="2460" chance="20140"/><!-- brass helmet -->
+		<item id="2483" chance="4060"/><!-- scale armor -->
+		<item id="2473" chance="5020"/><!-- viking helmet -->
+		<item id="2229" countmax="2" chance="8000"/><!-- skull -->
+		<item id="5913" chance="980"/><!-- brown piece of cloth -->
+		<item id="7618" chance="560"/><!-- health potion -->
+		<!-- Canary life ring regeneration differs; retain OTX chance. -->
 		<item id="2168" chance="750"/><!-- life ring-->
-		<item id="7461" chance="500"/><!-- krimhorn helmet -->
+		<item id="7461" chance="110"/><!-- krimhorn helmet -->
+		<!-- OTX crystal sword is retained; it is absent from Canary loot. -->
 		<item id="7449" chance="650"/><!-- crystal sword -->
-		<item id="7457" chance="300"/><!-- fur boots -->
+		<item id="7457" chance="90"/><!-- fur boots -->
 	</loot>
 </monster>

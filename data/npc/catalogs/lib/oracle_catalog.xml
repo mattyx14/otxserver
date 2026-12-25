@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interaction>
+
+	<interact keywords="hi" focus="1">
+		<keywords>hello</keywords><keywords>greet</keywords>
+		<response><action name="script"><![CDATA[npcCatalogOracleGreet(cid, _state)]]></action></response>
+	</interact>
+	<interact keywords="yes" topic="1">
+		<response text="CHOOSE {Varak} OR {Rhyves}. RHYVES REQUIRES PREMIUM."><action name="topic" value="2"/></response>
+	</interact>
+	<interact keywords="no" topic="1"><response text="RETURN WHEN YOU ARE READY."/></interact>
+	<interact keywords="varak" topic="2">
+		<response><action name="script"><![CDATA[npcCatalogOracleChooseTown(cid, _state, 1)]]></action></response>
+	</interact>
+	<interact keywords="rhyves" topic="2">
+		<response><action name="script"><![CDATA[npcCatalogOracleChooseTown(cid, _state, 2)]]></action></response>
+	</interact>
+	<interact keywords="sorcerer" topic="3">
+		<response><action name="script"><![CDATA[npcCatalogOracleChooseVocation(cid, _state, 1, "SORCERER")]]></action></response>
+	</interact>
+	<interact keywords="druid" topic="3">
+		<response><action name="script"><![CDATA[npcCatalogOracleChooseVocation(cid, _state, 2, "DRUID")]]></action></response>
+	</interact>
+	<interact keywords="paladin" topic="3">
+		<response><action name="script"><![CDATA[npcCatalogOracleChooseVocation(cid, _state, 3, "PALADIN")]]></action></response>
+	</interact>
+	<interact keywords="knight" topic="3">
+		<response><action name="script"><![CDATA[npcCatalogOracleChooseVocation(cid, _state, 4, "KNIGHT")]]></action></response>
+	</interact>
+	<interact keywords="yes" topic="4">
+		<response><action name="script"><![CDATA[npcCatalogOracleConfirm(cid, _state)]]></action></response>
+	</interact>
+	<interact keywords="no" topic="4">
+		<response text="CHOOSE {sorcerer}, {druid}, {paladin} OR {knight}."><action name="topic" value="3"/></response>
+	</interact>
+	<interact keywords="bye" focus="0"><keywords>farewell</keywords><response text="FAREWELL."/></interact>
+	<interact event="onPlayerLeave" focus="0"><response text="COME BACK WHEN YOU ARE READY."/></interact>
+
+</interaction>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Quara Pincher" nameDescription="a quara pincher" race="blood" experience="1200" speed="540" manacost="0">
+<monster name="Quara Pincher" nameDescription="a quara pincher" race="blood" experience="1500" speed="460" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="speed" -->
 	<health now="1800" max="1800"/>
 	<look type="77" corpse="6063"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,6 +16,9 @@
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="75" attack="340"/>
@@ -23,12 +26,13 @@
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="18" defense="25"/>
+	<defenses armor="85" defense="50"/>
 	<elements>
 
 		<element earthPercent="-10"/>
 		<element energyPercent="-25"/>
 	</elements>
+	<!-- Existing immunities retained: damage and condition immunity behavior requires review. -->
 	<immunities>
 		<immunity lifedrain="1"/>
 		<immunity invisible="1"/>
@@ -37,22 +41,24 @@
 		<immunity ice="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
-		<voice sentence="Clank clank!"/>
+		<voice sentence="Clank! Clank!"/>
 		<voice sentence="Clap!"/>
 		<voice sentence="Crrrk! Crrrk!"/>
 	</voices>
 	<loot>
-    <item id="2148" countmax="100" chance="50000" /><!-- gold coin -->
-    <item id="2148" countmax="26" chance="50000" /><!-- gold coin -->
-    <item id="12446" chance="14285" /><!-- quara pincers -->
-    <item id="2147" countmax="2" chance="4761" /><!-- small ruby -->
-    <item id="2381" chance="4761" /><!-- halberd -->
-    <item id="2670" chance="4545" /><!-- shrimp -->
-    <item id="5895" chance="1492" /><!-- fish fin -->
-    <item id="2475" chance="1136" /><!-- warrior helmet -->
-    <item id="7591" chance="917" /><!-- great health potion -->
-    <item id="2487" chance="295" /><!-- crown armor -->
-    <item id="7897" chance="82" /><!-- glacier robe -->
-    <item id="13305" chance="49" /><!-- giant shrimp -->
-</loot>
+		<item id="2148" countmax="100" chance="50000"/><!-- gold coin -->
+		<item id="2148" countmax="50" chance="50000"/><!-- gold coin -->
+		<item id="2152" chance="40000"/><!-- platinum coin -->
+		<item id="12446" chance="14285"/><!-- quara pincers -->
+		<item id="7591" chance="10630"/><!-- great health potion -->
+		<item id="2147" countmax="2" chance="7761"/><!-- small ruby -->
+		<item id="2381" chance="6861"/><!-- halberd -->
+		<item id="2670" countmax="5" chance="5245"/><!-- shrimp -->
+		<item id="5895" chance="1600"/><!-- fish fin -->
+		<item id="2475" chance="1460"/><!-- warrior helmet -->
+		<item id="2487" chance="280"/><!-- crown armor -->
+		<item id="7897" chance="120"/><!-- glacier robe -->
+		<!-- Existing giant shrimp entry retained; ID is absent from the local catalog and OTB. Canary chance 40 remains pending. -->
+		<item id="13305" chance="49" /><!-- giant shrimp -->
+	</loot>
 </monster>

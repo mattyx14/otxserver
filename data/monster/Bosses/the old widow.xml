@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="The Old Widow" nameDescription="the Old Widow" race="blood" experience="4200" speed="240" manacost="0">
+<monster name="The Old Widow" nameDescription="the Old Widow" race="blood" experience="4200" speed="499" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="speed"; attacks #4 name="poisonfield"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
 	<health now="3200" max="3200"/>
 	<look type="208" corpse="5977"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" min="-100" max="-500"/>
@@ -31,7 +35,7 @@
 			<attribute key="shootEffect" value="poison"/>
 		</attack>
 	</attacks>
-	<defenses armor="17" defense="21">
+	<defenses armor="45" defense="21">
 		<defense name="healing" interval="1000" chance="17" min="225" max="275">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -50,6 +54,7 @@
 	<summons maxSummons="2">
 		<summon name="giant spider" interval="1000" chance="13" max="2"/>
 	</summons>
+	<!-- Canary loot pending review: ID 12320; unverified OTX loot retained. -->
 	<loot>
 		<item id="2148" countmax="99" chance="100000"/><!-- gold coin -->
 		<item id="2152" countmax="10" chance="100000"/><!-- platinum coin -->
@@ -67,4 +72,6 @@
 		<item id="7416" chance="3225"/><!-- bloody edge -->
 		<item id="7419" chance="1639"/><!-- dreaded cleaver -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
+	<!-- Existing OTX loot ID 13307 is absent from items.otb and remains pending review. -->
 </monster>

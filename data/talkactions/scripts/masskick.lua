@@ -1,38 +1,78 @@
+-- /masskick COMMAND
+-- Kicks multiple players based on radius or all online
+-- Usage:
+-- /masskick X,Y - kick players in radius X,Y
+-- /masskick X,Y,true - kick players in radius X,Y (multi-floor)
+-- /masskick * - kick all online players
+
 function onSay(cid, words, param, channel)
-	if(param == '') then
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Command param required.")
+	-- Basic param check
+	if param == "" then
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"Command param required.")
 		return true
 	end
 
 	local players = {}
-	if(param:sub(1, 1) ~= '*') then
+
+	-- Kick ALL players
+	if param:sub(1, 1) == "*" then
+		players = getPlayersOnline()
+
+	-- Kick players in radius
+	else
 		local t = string.explode(param, ",")
-		if(not t[2]) then
-			t[2] = t[1]
+
+		-- Validate numeric ranges
+		local rangeX = tonumber(t[1])
+		local rangeY = tonumber(t[2]) or tonumber(t[1])
+
+		if not rangeX or rangeX < 0 or rangeX > 50 then
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Invalid range. Must be between 0 and 50.")
+			return true
 		end
 
+		if not rangeY or rangeY < 0 or rangeY > 50 then
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Invalid range. Must be between 0 and 50.")
+			return true
+		end
+
+		-- Multifloor flag
 		local multifloor = false
-		if(t[3]) then
+		if t[3] then
 			multifloor = getBooleanFromString(t[3])
 		end
 
-		players = getSpectators(getCreaturePosition(cid), t[1], t[2], multifloor)
-	else
-		players = getPlayersOnline()
+		players = getSpectators(getCreaturePosition(cid), rangeX, rangeY, multifloor)
 	end
 
-	local tmp = 0
-	for i, tid in ipairs(players) do
-		if(isPlayer(tid) and tid ~= cid and getPlayerAccess(tid) < getPlayerAccess(cid)) then
-			doRemoveCreature(tid)
-			tmp = tmp + 1
+	-- Kick loop
+	local kicked = 0
+
+	for _, tid in ipairs(players) do
+		if isPlayer(tid) and tid ~= cid then
+
+			-- Access protection
+			if getPlayerAccess(tid) < getPlayerAccess(cid) then
+
+				-- Ghost protection
+				if not (isPlayerGhost(tid) and getPlayerGhostAccess(tid) > getPlayerGhostAccess(cid)) then
+					doRemoveCreature(tid)
+					kicked = kicked + 1
+				end
+			end
 		end
 	end
 
-	if(tmp > 0) then
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Kicked " .. tmp .. " players.")
+	-- Feedback
+	if kicked > 0 then
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"Kicked " .. kicked .. " players.")
 	else
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Could not kick any player.")
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"Could not kick any player.")
 	end
 
 	return true

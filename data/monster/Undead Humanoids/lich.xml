@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Lich" nameDescription="a lich" race="undead" experience="900" speed="320" manacost="0">
+<monster name="Lich" nameDescription="a lich" race="undead" experience="900" speed="266" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="condition" type="CONDITION_POISON"; attacks #4 name="combat" type="COMBAT_LIFEDRAIN"; attacks #5 name="speed"; attacks #6 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="880" max="880"/>
 	<look type="99" head="95" body="116" legs="119" feet="115" corpse="6028"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -14,8 +14,12 @@
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
-		<flag staticattack="90"/>
+		<flag staticattack="80"/>
 		<flag runonhealth="0"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="40" attack="30"/>
@@ -55,26 +59,34 @@
 	</summons>
 	<voices interval="5000" chance="10">
 		<voice sentence="Doomed be the living!"/>
-		<voice sentence="You will endure agony beyond thy death!"/>
 		<voice sentence="Death awaits all!"/>
 		<voice sentence="Thy living flesh offends me!"/>
 		<voice sentence="Death and Decay!"/>
+		<voice sentence="You will endure agony beyond thy death!"/>
+		<voice sentence="Pain sweet pain!"/>
+		<voice sentence="Come to me my children!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="70" chance="225000"/><!-- gold coin -->
-		<item id="2148" countmax="50" chance="225000"/><!-- gold coin -->
+		<!-- Canary 3059 spellbook appearance, 3098 healing timing, and maxilla maximus remain pending; unmatched OTX loot retained. -->
+		<item id="2148" countmax="139" chance="100000"/><!-- gold coin -->
 		<item id="2401" chance="15000"/><!-- staff -->
 		<item id="2175" chance="10000"/><!-- spell book -->
-		<item id="2144" chance="6500"/><!-- black pearl -->
-		<item id="2143" chance="5500"/><!-- white pearl -->
+		<item id="2144" countmax="3" chance="5960"/><!-- black pearl -->
+		<item id="2143" chance="5000"/><!-- white pearl -->
 		<item id="2237" chance="45000"/><!-- dirty cape -->
-		<item id="2479" chance="6000"/><!-- strange helmet -->
-		<item id="2178" chance="5500"/><!-- mind stone -->
-		<item id="7589" chance="2500"/><!-- strong mana potion -->
-		<item id="2171" chance="300"/><!-- platinium amulet -->
+		<item id="2479" chance="740"/><!-- strange helmet -->
+		<item id="2178" chance="350"/><!-- mind stone -->
+		<item id="7589" chance="7500"/><!-- strong mana potion -->
+		<item id="2171" chance="450"/><!-- platinum amulet -->
 		<item id="2214" chance="750"/><!-- ring of healing -->
-		<item id="7893" chance="600"/><!-- lightning boots -->
-		<item id="2656" chance="200"/><!-- blue robe -->
-		<item id="2535" chance="100"/><!-- castle shield -->
+		<item id="7893" chance="200"/><!-- lightning boots -->
+		<item id="2656" chance="150"/><!-- blue robe -->
+		<item id="2535" chance="350"/><!-- castle shield -->
+		<item id="2149" countmax="3" chance="2230"/><!-- small emerald -->
+		<item id="2152" chance="19720"/><!-- platinum coin -->
+		<item id="2154" chance="690"/><!-- yellow gem -->
+		<item id="2436" chance="550"/><!-- skull staff -->
+		<item id="2532" chance="2422"/><!-- ancient shield -->
+		<item id="9970" countmax="3" chance="2430"/><!-- small topaz -->
 	</loot>
 </monster>

@@ -1,0 +1,126 @@
+﻿<?xml version="1.0"?>
+<interaction>
+
+	<interact keywords="hi" focus="1">
+		<keywords>hello</keywords>
+
+		<response>
+			<action name="script"><![CDATA[npcRubyGreet(cid)]]></action>
+		</response>
+
+	</interact>
+
+	<interact keywords="bye" focus="0">
+		<keywords>farewell</keywords>
+		<response text="Goodbye. Have a pleasant journey."/>
+	</interact>
+
+	<interact event="onPlayerLeave" focus="0">
+		<response text="Goodbye. Have a pleasant journey."/>
+	</interact>
+
+	<interact keywords="trade">
+		<keywords>wares</keywords>
+		<response text="I buy a {brass helmet} for 200 gold or {brass legs} for 400 gold, and sell a {brass helmet} for 200 gold. Say {buy 1 brass helmet}, {sell 1 brass helmet}, or {sell 1 brass legs}."/>
+	</interact>
+	<interact keywords="job"><response text="I sail to {Rhyves} and {Jorvik}, and I also {trade} brass equipment."/></interact>
+	<interact keywords="name"><response text="I am |NPCNAME|, captain of this boat."/></interact>
+
+	<interact focus="1">
+		<keywords>asshole</keywords>
+		<keywords>stupid</keywords>
+		<keywords>idiot</keywords>
+		<keywords>fuck</keywords>
+		<keywords>fag</keywords>
+
+		<response>
+			<action name="idle" value="1"/>
+			<action name="script"><![CDATA[npcRubyRespondToInsult(cid)]]></action>
+		</response>
+	</interact>
+
+	<interact focus="0">
+		<keywords>asshole</keywords>
+		<keywords>stupid</keywords>
+		<keywords>idiot</keywords>
+		<keywords>fuck</keywords>
+		<keywords>fag</keywords>
+
+		<response>
+			<action name="idle" value="1"/>
+			<action name="script"><![CDATA[npcRubyRespondToInsult(cid)]]></action>
+		</response>
+	</interact>
+
+	<interact keywords="rhyves">
+		<response text="Do you want a passage to Rhyves for 200 gold? {yes} or {no}?">
+			<interact keywords="yes"><response><action name="script"><![CDATA[npcRubyTravel(cid, _state, "rhyves")]]></action></response></interact>
+			<interact keywords="no"><response text="Perhaps another time."/></interact>
+		</response>
+	</interact>
+	<interact keywords="jorvik">
+		<response text="Do you want a passage to Jorvik for 200 gold? {yes} or {no}?">
+			<interact keywords="yes"><response><action name="script"><![CDATA[npcRubyTravel(cid, _state, "jorvik")]]></action></response></interact>
+			<interact keywords="no"><response text="Perhaps another time."/></interact>
+		</response>
+	</interact>
+
+	<interact keywords="secret" storageId="5500" storageValue="0" storageComp="less">
+		<response text="So you want to know my secret?">
+			<interact keywords="yes">
+				<response text="I once sailed under another captain's flag. Keep that between us!">
+					<action name="storage" key="5500" value="1"/>
+				</response>
+			</interact>
+		</response>
+	</interact>
+
+	<interact keywords="secret" storageId="5500" storageValue="1" storageComp="equal">
+		<response text="You already know my secret, now leave me alone!">
+			<action name="idle" value="1"/>
+		</response>
+	</interact>
+	<interact keywords="sell;|AMOUNT|;brass;helmet">
+		<response text="Do you want to sell |AMOUNT| brass helmet for |PRICE| gold?">
+			<action name="topic" value="2"/>
+			<action name="item" value="2460"/>
+			<action name="price" value="200"/>
+			<action name="amount" value="|AMOUNT|"/>
+		</response>
+	</interact>
+
+	<interact keywords="sell;|AMOUNT|;brass;legs">
+		<response text="Do you want to sell |AMOUNT| brass legs for |PRICE| gold?">
+			<action name="topic" value="2"/>
+			<action name="item" value="2468"/>
+			<action name="price" value="400"/>
+			<action name="amount" value="|AMOUNT|"/>
+		</response>
+	</interact>
+
+	<interact keywords="yes" topic="2">
+		<response param="noamount" text="Sorry you do not have one."/>
+		<response param="lowamount" text="Sorry, you do not have so many."/>
+		<response>
+			<action name="sell" value="|PRICE|"/>
+		</response>
+	</interact>
+	<interact keywords="no" topic="2"><response text="All right, I will not buy it."/></interact>
+
+	<interact keywords="buy;|AMOUNT|;brass;helmet">
+		<response text="Do you want to buy |AMOUNT| brass helmet for |PRICE| gold?">
+			<action name="topic" value="3"/>
+			<action name="item" value="2460"/>
+			<action name="price" value="200"/>
+			<action name="amount" value="|AMOUNT|"/>
+		</response>
+	</interact>
+
+	<interact keywords="yes" topic="3">
+		<response>
+			<action name="buy" value="|PRICE|"/>
+		</response>
+	</interact>
+	<interact keywords="no" topic="3"><response text="All right, I will not sell it."/></interact>
+
+</interaction>

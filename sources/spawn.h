@@ -1,37 +1,39 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Spawns: Handles loading and management of monster/NPC spawn areas
+ * from XML definitions and runtime configuration.
+ */
 
-#ifndef __SPAWN__
-#define __SPAWN__
+#ifndef OTX_SPAWN_H
+#define OTX_SPAWN_H
+
 #include "otsystem.h"
+
+#include <list>
+#include <map>
+#include <memory>
+#include <string>
 
 #include "templates.h"
 #include "position.h"
-
 #include "tile.h"
 #include "monster.h"
+#include "npc.h"
 
 class Spawn;
-typedef std::list<Spawn*> SpawnList;
+
+using SpawnList = std::list<Spawn*>;
+using NpcList = std::list<Npc*>;
 
 class Spawns
 {
 	public:
 		virtual ~Spawns();
+
 		static Spawns* getInstance()
 		{
 			static Spawns instance;
@@ -39,24 +41,25 @@ class Spawns
 		}
 
 		bool isInZone(const Position& centerPos, int32_t radius, const Position& pos);
+		bool isInWalkZone(const Position& centerPos, int32_t radius, const Position& pos);
 
 		bool loadFromXml(const std::string& _filename);
-		bool parseSpawnNode(xmlNodePtr p, bool checkDuplicate);
+		bool parseSpawnNode(pugi::xml_node p, bool checkDuplicate);
 
 		void startup();
 		void clear();
 
-		bool isLoaded() const {return loaded;}
-		bool isStarted() const {return started;}
+		bool isLoaded() const { return loaded; }
+		bool isStarted() const { return started; }
 
 	private:
 		Spawns();
-		SpawnList spawnList;
 
-		typedef std::list<Npc*> NpcList;
+		SpawnList spawnList;
 		NpcList npcList;
 
-		bool loaded, started;
+		bool loaded;
+		bool started;
 		std::string filename;
 };
 
@@ -79,33 +82,36 @@ class Spawn
 		bool addMonster(const std::string& _name, const Position& _pos, Direction _dir, uint32_t _interval);
 		void removeMonster(Monster* monster);
 
-		Position getPosition() const {return centerPos;}
-		uint32_t getInterval() const {return interval;}
+		Position getPosition() const { return centerPos; }
+		uint32_t getInterval() const { return interval; }
 
 		void startEvent(MonsterType* mType);
 		void stopEvent();
 
 		void startup();
-		bool isInSpawnZone(const Position& pos) {return Spawns::getInstance()->isInZone(centerPos, radius, pos);}
+		bool isInSpawnZone(const Position& pos) { return Spawns::getInstance()->isInZone(centerPos, radius, pos); }
+		bool isInSpawnWalkZone(const Position& pos) { return Spawns::getInstance()->isInWalkZone(centerPos, radius, pos); }
 
 	private:
-		uint32_t interval, checkSpawnEvent;
+		uint32_t interval;
+		uint32_t checkSpawnEvent;
+		std::shared_ptr<uint8_t> lifetime = std::make_shared<uint8_t>(0);
 
 		Position centerPos;
-		int32_t radius, despawnRange, despawnRadius;
+		int32_t radius;
+		int32_t despawnRange;
+		int32_t despawnRadius;
 
 		void checkSpawn();
 		bool spawnMonster(uint32_t spawnId, MonsterType* mType, const Position& pos, Direction dir, bool startup = false);
 
 		bool findPlayer(const Position& pos, bool blocked);
 
-		//map of creatures in the spawn
-		typedef std::map<uint32_t, spawnBlock_t> SpawnMap;
-		SpawnMap spawnMap;
+		using SpawnMap = std::map<uint32_t, spawnBlock_t>;
+		using SpawnedMap = std::multimap<uint32_t, Monster*, std::less<uint32_t>>;
+		using SpawnedPair = SpawnedMap::value_type;
 
-		//map of the spawned creatures
-		typedef std::multimap<uint32_t, Monster*, std::less<uint32_t> > SpawnedMap;
-		typedef SpawnedMap::value_type SpawnedPair;
+		SpawnMap spawnMap;
 		SpawnedMap spawnedMap;
 };
-#endif
+#endif // OTX_SPAWN_H

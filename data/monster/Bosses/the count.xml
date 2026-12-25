@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="The Count" nameDescription="the count" race="undead" experience="1750" speed="370" manacost="0">
-	<health now="4600" max="4600"/>
+<monster name="The Count" nameDescription="the count" race="undead" experience="450" speed="436" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="invisible" -->
+	<health now="1250" max="1250"/>
 	<look type="287" corpse="8937"/>
 	<targetchange interval="5000" chance="10"/>
 	<strategy attack="100" defense="0"/>
@@ -16,11 +16,15 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="130" attack="135"/>
+		<attack name="melee" interval="2000" chance="100" min="-80" max="-135"/>
 		<attack name="lifedrain" interval="1000" chance="9" target="0" radius="4" min="0" max="-300">
-			<attribute key="areaEffect" value="smallclouds"/>
+			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
 	<defenses armor="30" defense="30">
@@ -48,4 +52,5 @@
 		<item id="8752" chance="100000"/><!-- the ring of the count -->
 		<item id="2391" chance="2300"/><!-- war hammer -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Mutated Rat" nameDescription="a mutated rat" race="blood" experience="450" speed="245" manacost="0">
+<monster name="Mutated Rat" nameDescription="a mutated rat" race="blood" experience="450" speed="289" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="condition" type="CONDITION_POISON"; attacks #4 name="speed"; attacks #5 name="combat" type="COMBAT_LIFEDRAIN"; attacks #6 name="condition" type="CONDITION_POISON"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="550" max="550"/>
 	<look type="305" corpse="9871"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,6 +16,9 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="60" attack="50" poison="300"/>
@@ -32,7 +35,8 @@
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="30" defense="30"/>
+	<defenses armor="32" defense="15"/>
+	<!-- Canary 100% elemental resistances and condition immunities require separate behavior verification. -->
 	<elements>
 		<element firePercent="-10"/>
 		<element holyPercent="10"/>
@@ -46,22 +50,24 @@
 		<immunity drown="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2500" chance="10">
+	<voices interval="5000" chance="10">
 		<voice sentence="Grrrrrrrrrrrrrr!"/>
 		<voice sentence="Fcccccchhhhhh"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="65" chance="23000"/><!-- gold coin -->
-		<item id="2148" countmax="65" chance="23000"/><!-- gold coin -->
-		<item id="2320" chance="18500"/><!-- skull -->
-		<item id="2235" chance="11500"/><!-- moldy cheese -->
-		<item id="2799" chance="4500"/><!-- stone herb -->
-		<item id="2796" chance="1300"/><!-- green mushroom -->
-		<item id="2510" chance="5500"/><!-- plate shield -->
-		<item id="2381" chance="3000"/><!-- halberd -->
-		<item id="2165" chance="700"/><!-- stealth ring -->
-		<item id="8900" chance="325"/><!-- spellbook of enlightenment -->
-		<item id="7618" chance="800"/><!-- health potion -->
-		<item id="2528" chance="150"/><!-- tower shield -->
+		<item id="2148" countmax="130" chance="78500"/><!-- gold coin -->
+		<item id="2320" chance="18500"/><!-- skull of Ratha; legacy drop -->
+		<item id="2229" chance="20240"/><!-- skull -->
+		<item id="2235" chance="950"/><!-- mouldy cheese -->
+		<!-- The distinct legacy skull of Ratha is retained above. -->
+		<item id="2799" chance="4920"/><!-- stone herb -->
+		<item id="2796" chance="1390"/><!-- green mushroom -->
+		<item id="2510" chance="3750"/><!-- plate shield -->
+		<item id="2381" chance="2990"/><!-- halberd -->
+		<item id="2165" chance="540"/><!-- stealth ring -->
+		<item id="8900" chance="300"/><!-- spellbook of enlightenment -->
+		<item id="7618" chance="560"/><!-- health potion -->
+		<item id="2528" chance="50"/><!-- tower shield -->
+		<item id="10585" chance="3800"/><!-- mutated rat tail -->
 	</loot>
 </monster>

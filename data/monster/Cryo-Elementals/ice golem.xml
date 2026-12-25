@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Ice Golem" nameDescription="an ice golem" race="undead" experience="295" speed="195" manacost="0">
+<monster name="Ice Golem" nameDescription="an ice golem" race="undead" experience="295" speed="243" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="speed"; attacks #3 name="combat" type="COMBAT_ICEDAMAGE"; attacks #4 name="ice golem skill reducer" -->
 	<health now="385" max="385"/>
 	<look type="261" corpse="7282"/>
 	<targetchange interval="2000" chance="5"/>
@@ -17,20 +17,26 @@
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="100" attack="40"/>
+		<!-- Canary speed and skill reducer remain unverified; legacy OTX speed and area melee are retained without equivalence. The root note is historical. -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-220"/>
 		<attack name="speed" interval="1000" chance="13" length="8" spread="0" speedchange="-800" duration="20000">
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
-		<attack name="physical" interval="1000" chance="15" range="7" min="-0" max="-85">
-			<attribute key="shootEffect" value="largerock"/>
+		<attack name="ice" interval="1000" chance="15" range="7" min="-50" max="-85">
+			<attribute key="shootEffect" value="smallice"/>
+			<attribute key="areaEffect" value="iceattack"/>
 		</attack>
 		<attack name="melee" interval="2000" chance="15" range="7" radius="3" target="0" min="-10" max="-80">
 			<attribute key="areaEffect" value="blackspark"/>
 		</attack>
 	</attacks>
-	<defenses armor="25" defense="26"/>
+	<defenses armor="47" defense="26"/>
+	<!-- Canary mitigation and resistance/immunity semantics require verification; existing elements and immunities retained. -->
 	<elements>
 		<element icePercent="100"/>
 		<element firePercent="100"/>
@@ -43,21 +49,24 @@
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
-		<voice sentence="Chrr."/>
+	<voices interval="5000" chance="10">
+		<voice sentence="Chrrr."/>
+		<voice sentence="Crrrrk."/>
+		<voice sentence="Gnarr."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="53" chance="10000"/><!-- gold coin -->
-		<item id="7441" chance="7000"/><!-- ice cube -->
-		<item id="2144" chance="2700"/><!-- black pearl -->
-		<item id="7588" chance="1500"/><!-- strong health potion -->
-		<item id="2145" chance="500"/><!-- small diamond -->
-		<item id="2396" chance="550"/><!-- ice rapier -->
-		<item id="2146" chance="750"/><!-- small sapphire -->
-		<item id="7449" chance="500"/><!-- crystal sword -->
-		<item id="2479" chance="600"/><!-- strange helmet -->
-		<item id="7290" chance="350"/><!-- shard -->
-		<item id="2383" chance="300"/><!-- spike sword -->
-		<item id="7902" chance="250"/><!-- glacier mask -->
+		<item id="2144" chance="1500"/><!-- black pearl -->
+		<item id="2145" chance="750"/><!-- small diamond -->
+		<item id="2146" chance="578"/><!-- small sapphire -->
+		<item id="2148" countmax="111" chance="100000"/><!-- gold coin -->
+		<item id="2396" chance="350"/><!-- ice rapier -->
+		<item id="2479" chance="350"/><!-- strange helmet -->
+		<item id="7290" chance="200"/><!-- shard -->
+		<item id="7441" chance="5000"/><!-- ice cube -->
+		<item id="7449" chance="600"/><!-- crystal sword -->
+		<item id="7588" chance="2500"/><!-- strong health potion -->
+		<item id="7589" chance="3000"/><!-- strong mana potion -->
+		<item id="7902" chance="200"/><!-- glacier mask -->
+		<item id="10578" chance="14500"/><!-- frosty heart -->
 	</loot>
 </monster>

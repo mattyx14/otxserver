@@ -1,59 +1,78 @@
-local function checkType(value)
-	return not(value <= 1 or value == 135 or (value > 160 and value < 192) or value == 411 or value == 415 or value == 424 or (value > 439 and value < 441) or (value > 466 and value < 474) or value > 473)
+local function isValidLookType(id)
+	if id <= 1 then return false end
+	if id == 135 then return false end
+	if id >= 161 and id <= 191 then return false end
+	if id == 411 then return false end
+	if id == 415 then return false end
+	if id == 424 then return false end
+	if id == 440 then return false end
+	if id >= 467 and id <= 473 then return false end
+	if id >= 474 then return false end
+	return true
 end
 
 function onSay(cid, words, param, channel)
-	if(param == '') then
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Command param required.")
+	if param == "" then
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"Usage: /newtype <lookType or monster or item>, <player>, <mount>")
 		return true
 	end
 
-	local t, pid = string.explode(param, ","), cid
-	if(t[2]) then
-		pid = getPlayerByNameWildcard(t[2])
-		if(not pid or (isPlayerGhost(pid) and getPlayerGhostAccess(pid) > getPlayerGhostAccess(cid))) then
-			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Player " .. t[2] .. " not found.")
+	local t = string.explode(param, ",")
+	local target = cid
+
+	-- Optional target
+	if t[2] then
+		target = getPlayerByNameWildcard(t[2])
+		if not target or (isPlayerGhost(target) and getPlayerGhostAccess(target) > getPlayerGhostAccess(cid)) then
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Player " .. t[2] .. " not found.")
 			return true
 		end
 	end
 
-	local period, tmp = -1, tonumber(t[3])
-	if(t[3] and tmp) then
-		period = tmp
-	end
+	-- Optional duration
+	local duration = tonumber(t[3]) or -1
 
-	if(not isNumeric(t[1])) then
-		if(getMonsterInfo(t[1])) then
-			doSetMonsterOutfit(pid, t[1], period)
+	-- Monster outfit by name
+	if not isNumeric(t[1]) then
+		if getMonsterInfo(t[1]) then
+			doSetMonsterOutfit(target, t[1], duration)
 		else
-			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Such outfit does not exist.")
+			doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+				"Such monster outfit does not exist.")
 		end
-
 		return true
 	end
 
-	t[1] = tonumber(t[1])
-	if(not checkType(t[1])) then
-		local item = getItemInfo(t[1])
-		if(item) then
-			doSetItemOutfit(pid, t[1], period)
+	-- Numeric lookType
+	local lookType = tonumber(t[1])
+
+	-- Item outfit (item sprite used as outfit)
+	if not isValidLookType(lookType) then
+		local item = getItemInfo(lookType)
+		if item then
+			doSetItemOutfit(target, lookType, duration)
 			return true
 		end
 
-		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Such outfit does not exist.")
+		doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE,
+			"Such outfit does not exist.")
 		return true
 	end
 
-	local tmp = getCreatureOutfit(pid)
-	tmp.lookType = t[1]
+	-- Creature outfit
+	local outfit = getCreatureOutfit(target)
+	outfit.lookType = lookType
 
-	if(t[3]) then
-		t[3] = tonumber(t[3])
-		if(checkType(t[3])) then
-			tmp.lookMount = t[3]
+	-- Optional mount
+	if t[3] then
+		local mount = tonumber(t[3])
+		if mount and isValidLookType(mount) then
+			outfit.lookMount = mount
 		end
 	end
 
-	doCreatureChangeOutfit(pid, tmp)
+	doCreatureChangeOutfit(target, outfit)
 	return true
 end

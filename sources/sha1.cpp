@@ -1,37 +1,11 @@
-/*	Copyright (C) 1998
- *	Paul E. Jones <paulej@arid.us>
- *	All Rights Reserved.
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: Paul E. Jones' SHA-1 implementation (1998)
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
  *
- *****************************************************************************
- *	$Id: sha1.cpp,v 1.9 2004/03/27 18:02:20 paulej Exp $
- *****************************************************************************
- *
- *	Description:
- * 		This class implements the Secure Hashing Standard as defined
- * 		in FIPS PUB 180-1 published April 17, 1995.
- *
- * 		The Secure Hashing Standard, which uses the Secure Hashing
- * 		Algorithm (SHA), produces a 160-bit message digest for a
- * 		given data stream.  In theory, it is highly improbable that
- * 		two messages will produce the same message digest.  Therefore,
- * 		this algorithm can serve as a means of providing a "fingerprint"
- * 		for a message.
- *
- *	Portability Issues:
- * 		SHA-1 is defined in terms of 32-bit "words".  This code was
- * 		written with the expectation that the processor has at least
- * 		a 32-bit machine word size.  If the machine word size is larger,
- * 		the code should still function properly.  One caveat to that
- *		is that the input functions taking characters and character arrays
- *		assume that only 8 bits of information are stored in each character.
- *
- *	Caveats:
- * 		SHA-1 is designed to work with messages less than 2^64 bits long.
- * 		Although SHA-1 allows a message digest to be generated for
- * 		messages of any number of bits less than 2^64, this implementation
- * 		only works with messages with a length that is a multiple of 8
- * 		bits.
- *
+ * SHA-1 implementation used for legacy hashing in the protocol.
+ * Produces a 160-bit message digest from an input byte stream.
  */
 
 #include "otpch.h"
@@ -42,16 +16,11 @@ SHA1::SHA1()
 	Reset();
 }
 
-SHA1::~SHA1()
-{
-	// The destructor does nothing
-}
-
 void SHA1::Reset()
 {
 	Length_Low = 0;
 	Length_High = 0;
-	Message_Block_Index	= 0;
+	Message_Block_Index = 0;
 
 	H[0] = 0x67452301;
 	H[1] = 0xEFCDAB89;
@@ -63,184 +32,192 @@ void SHA1::Reset()
 	Corrupted = false;
 }
 
-bool SHA1::Result(unsigned *message_digest_array)
+bool SHA1::Result(uint32_t* message_digest_array)
 {
-	int i; // Counter
-
-	if(Corrupted)
+	if (!message_digest_array || Corrupted)
+	{
 		return false;
+	}
 
-	if(!Computed)
+	if (!Computed)
 	{
 		PadMessage();
 		Computed = true;
 	}
 
-	for(i = 0; i < 5; i++)
+	for (int i = 0; i < 5; ++i)
+	{
 		message_digest_array[i] = H[i];
+	}
 
 	return true;
 }
 
-void SHA1::Input(const unsigned char *message_array, unsigned length)
+void SHA1::Input(const uint8_t* message_array, std::size_t length)
 {
-	if(!length)
+	if (length == 0)
+	{
 		return;
+	}
 
-	if(Computed || Corrupted)
+	if (!message_array || Computed || Corrupted)
 	{
 		Corrupted = true;
 		return;
 	}
 
-	while(length-- && !Corrupted)
+	while (length-- && !Corrupted)
 	{
 		Message_Block[Message_Block_Index++] = (*message_array & 0xFF);
 
 		Length_Low += 8;
-		Length_Low &= 0xFFFFFFFF; // Force it to 32 bits
-		if(Length_Low == 0)
+		Length_Low &= 0xFFFFFFFF;
+		if (Length_Low == 0)
 		{
 			Length_High++;
-			Length_High &= 0xFFFFFFFF; // Force it to 32 bits
-			if(Length_High == 0)
-				Corrupted = true; // Message is too long
+			Length_High &= 0xFFFFFFFF;
+			if (Length_High == 0)
+			{
+				Corrupted = true; // Message too long
+			}
 		}
 
-		if(Message_Block_Index == 64)
+		if (Message_Block_Index == 64)
+		{
 			ProcessMessageBlock();
+		}
 
-		message_array++;
+		++message_array;
 	}
 }
 
-void SHA1::Input(const char	*message_array, unsigned length)
+void SHA1::Input(const char* message_array, std::size_t length)
 {
-	Input((unsigned char *) message_array, length);
+	Input(reinterpret_cast<const uint8_t*>(message_array), length);
 }
 
-void SHA1::Input(unsigned char message_element)
+void SHA1::Input(uint8_t message_element)
 {
 	Input(&message_element, 1);
 }
 
 void SHA1::Input(char message_element)
 {
-	Input((unsigned char *) &message_element, 1);
+	Input(reinterpret_cast<const uint8_t*>(&message_element), 1);
 }
 
-SHA1& SHA1::operator<<(const char *message_array)
+SHA1& SHA1::operator<<(const char* message_array)
 {
-	const char *p = message_array;
+	if (!message_array)
+	{
+		Corrupted = true;
+		return *this;
+	}
 
-	while(*p)
+	const char* p = message_array;
+	while (*p)
 	{
 		Input(*p);
-		p++;
+		++p;
 	}
 
 	return *this;
 }
 
-SHA1& SHA1::operator<<(const unsigned char *message_array)
+SHA1& SHA1::operator<<(const uint8_t* message_array)
 {
-	const unsigned char *p = message_array;
+	if (!message_array)
+	{
+		Corrupted = true;
+		return *this;
+	}
 
-	while(*p)
+	const uint8_t* p = message_array;
+	while (*p)
 	{
 		Input(*p);
-		p++;
+		++p;
 	}
 
 	return *this;
 }
 
-SHA1& SHA1::operator<<(const char message_element)
+SHA1& SHA1::operator<<(char message_element)
 {
-	Input((unsigned char *) &message_element, 1);
-
+	Input(message_element);
 	return *this;
 }
 
-SHA1& SHA1::operator<<(const unsigned char message_element)
+SHA1& SHA1::operator<<(uint8_t message_element)
 {
-	Input(&message_element, 1);
-
+	Input(message_element);
 	return *this;
 }
 
 void SHA1::ProcessMessageBlock()
 {
-	const unsigned K[] = // Constants defined for SHA-1
-	{
-		0x5A827999,
-		0x6ED9EBA1,
-		0x8F1BBCDC,
-		0xCA62C1D6
-	};
-	int t; // Loop counter
-	unsigned temp; // Temporary word value
-	unsigned W[80]; // Word sequence
-	unsigned A, B, C, D, E; // Word buffers
+	static constexpr uint32_t K[4] = {0x5A827999, 0x6ED9EBA1, 0x8F1BBCDC, 0xCA62C1D6};
 
-	for(t = 0; t < 16; t++)
+	uint32_t W[80];
+	for (int t = 0; t < 16; ++t)
 	{
-		W[t] = ((unsigned) Message_Block[t * 4]) << 24;
-		W[t] |= ((unsigned) Message_Block[t * 4 + 1]) << 16;
-		W[t] |= ((unsigned) Message_Block[t * 4 + 2]) << 8;
-		W[t] |= ((unsigned) Message_Block[t * 4 + 3]);
+		W[t] = static_cast<uint32_t>(Message_Block[t * 4]) << 24;
+		W[t] |= static_cast<uint32_t>(Message_Block[t * 4 + 1]) << 16;
+		W[t] |= static_cast<uint32_t>(Message_Block[t * 4 + 2]) << 8;
+		W[t] |= static_cast<uint32_t>(Message_Block[t * 4 + 3]);
 	}
 
-	for(t = 16; t < 80; t++)
-		W[t] = CircularShift(1,W[t-3] ^ W[t-8] ^ W[t-14] ^ W[t-16]);
-
-	A = H[0];
-	B = H[1];
-	C = H[2];
-	D = H[3];
-	E = H[4];
-
-	for(t = 0; t < 20; t++)
+	for (int t = 16; t < 80; ++t)
 	{
-		temp = CircularShift(5,A) + ((B & C) | ((~B) & D)) + E + W[t] + K[0];
+		W[t] = CircularShift(1, W[t - 3] ^ W[t - 8] ^ W[t - 14] ^ W[t - 16]);
+	}
+
+	uint32_t A = H[0];
+	uint32_t B = H[1];
+	uint32_t C = H[2];
+	uint32_t D = H[3];
+	uint32_t E = H[4];
+
+	for (int t = 0; t < 20; ++t)
+	{
+		uint32_t temp = CircularShift(5, A) + ((B & C) | ((~B) & D)) + E + W[t] + K[0];
 		temp &= 0xFFFFFFFF;
 		E = D;
 		D = C;
-		C = CircularShift(30,B);
+		C = CircularShift(30, B);
 		B = A;
 		A = temp;
 	}
 
-	for(t = 20; t < 40; t++)
+	for (int t = 20; t < 40; ++t)
 	{
-		temp = CircularShift(5,A) + (B ^ C ^ D) + E + W[t] + K[1];
+		uint32_t temp = CircularShift(5, A) + (B ^ C ^ D) + E + W[t] + K[1];
 		temp &= 0xFFFFFFFF;
 		E = D;
 		D = C;
-		C = CircularShift(30,B);
+		C = CircularShift(30, B);
 		B = A;
 		A = temp;
 	}
 
-	for(t = 40; t < 60; t++)
+	for (int t = 40; t < 60; ++t)
 	{
-		temp = CircularShift(5,A) +
-		 	((B & C) | (B & D) | (C & D)) + E + W[t] + K[2];
+		uint32_t temp = CircularShift(5, A) + ((B & C) | (B & D) | (C & D)) + E + W[t] + K[2];
 		temp &= 0xFFFFFFFF;
 		E = D;
 		D = C;
-		C = CircularShift(30,B);
+		C = CircularShift(30, B);
 		B = A;
 		A = temp;
 	}
 
-	for(t = 60; t < 80; t++)
+	for (int t = 60; t < 80; ++t)
 	{
-		temp = CircularShift(5,A) + (B ^ C ^ D) + E + W[t] + K[3];
+		uint32_t temp = CircularShift(5, A) + (B ^ C ^ D) + E + W[t] + K[3];
 		temp &= 0xFFFFFFFF;
 		E = D;
 		D = C;
-		C = CircularShift(30,B);
+		C = CircularShift(30, B);
 		B = A;
 		A = temp;
 	}
@@ -256,22 +233,17 @@ void SHA1::ProcessMessageBlock()
 
 void SHA1::PadMessage()
 {
-	/*
-	 *	Check to see if the current message block is too small to hold
-	 *	the initial padding bits and length.  If so, we will pad the
-	 *	block, process it, and then continue padding into a second block.
-	 */
-	if(Message_Block_Index > 55)
+	if (Message_Block_Index > 55)
 	{
 		Message_Block[Message_Block_Index++] = 0x80;
-		while(Message_Block_Index < 64)
+		while (Message_Block_Index < 64)
 		{
 			Message_Block[Message_Block_Index++] = 0;
 		}
 
 		ProcessMessageBlock();
 
-		while(Message_Block_Index < 56)
+		while (Message_Block_Index < 56)
 		{
 			Message_Block[Message_Block_Index++] = 0;
 		}
@@ -279,29 +251,25 @@ void SHA1::PadMessage()
 	else
 	{
 		Message_Block[Message_Block_Index++] = 0x80;
-		while(Message_Block_Index < 56)
+		while (Message_Block_Index < 56)
 		{
 			Message_Block[Message_Block_Index++] = 0;
 		}
-
 	}
 
-	/*
-	 *	Store the message length as the last 8 octets
-	 */
-	Message_Block[56] = (Length_High >> 24) & 0xFF;
-	Message_Block[57] = (Length_High >> 16) & 0xFF;
-	Message_Block[58] = (Length_High >> 8) & 0xFF;
-	Message_Block[59] = (Length_High) & 0xFF;
-	Message_Block[60] = (Length_Low >> 24) & 0xFF;
-	Message_Block[61] = (Length_Low >> 16) & 0xFF;
-	Message_Block[62] = (Length_Low >> 8) & 0xFF;
-	Message_Block[63] = (Length_Low) & 0xFF;
+	Message_Block[56] = static_cast<uint8_t>((Length_High >> 24) & 0xFF);
+	Message_Block[57] = static_cast<uint8_t>((Length_High >> 16) & 0xFF);
+	Message_Block[58] = static_cast<uint8_t>((Length_High >> 8) & 0xFF);
+	Message_Block[59] = static_cast<uint8_t>(Length_High & 0xFF);
+	Message_Block[60] = static_cast<uint8_t>((Length_Low >> 24) & 0xFF);
+	Message_Block[61] = static_cast<uint8_t>((Length_Low >> 16) & 0xFF);
+	Message_Block[62] = static_cast<uint8_t>((Length_Low >> 8) & 0xFF);
+	Message_Block[63] = static_cast<uint8_t>(Length_Low & 0xFF);
 
 	ProcessMessageBlock();
 }
 
-unsigned SHA1::CircularShift(int bits, unsigned word)
+uint32_t SHA1::CircularShift(int bits, uint32_t word)
 {
-	return ((word << bits) & 0xFFFFFFFF) | ((word & 0xFFFFFFFF) >> (32-bits));
+	return ((word << bits) & 0xFFFFFFFF) | ((word & 0xFFFFFFFF) >> (32 - bits));
 }

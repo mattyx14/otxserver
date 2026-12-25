@@ -1,6 +1,27 @@
+local STORAGE_MW = SYSTEM_STORAGE.MAGIC_WALL_DISPLAY
+
 function onSay(cid, words, param, channel)
-	local sto = getPlayerStorageValue(cid, 212121)
-	setPlayerStorageValue(cid, 212121, (tonumber(sto) == 1 and -1 or 1))
-	doPlayerSendTextMessage(cid, MESSAGE_INFO_DESCR, "[MW System]: Did you "..(tonumber(sto) == 1 and "Deac" or "Ac").."tivate, now you see "..(tonumber(sto) == 1 and "Old" or "New").." MW")
+	-- Get current MW mode
+	local current = getPlayerStorageValue(cid, STORAGE_MW)
+
+	-- Normalize invalid storage values
+	if current ~= 1 and current ~= -1 then
+		current = -1 -- default: Old MW
+	end
+
+	-- Toggle mode
+	local newMode = (current == 1) and -1 or 1
+	setPlayerStorageValue(cid, STORAGE_MW, newMode)
+
+	-- Build message
+	local action = (newMode == 1) and "Activated" or "Deactivated"
+	local mwType = (newMode == 1) and "New" or "Old"
+
+	doPlayerSendTextMessage(
+		cid,
+		MESSAGE_INFO_DESCR,
+		"[MW System]: " .. action .. ". You now see " .. mwType .. " MW."
+	)
+
 	return true
 end

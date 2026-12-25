@@ -1,21 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Quara Constrictor" nameDescription="a quara constrictor" race="blood" experience="250" speed="520" manacost="670">
+<monster name="Quara Constrictor" nameDescription="a quara constrictor" race="blood" experience="380" speed="445" manacost="670"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="quara constrictor freeze"; attacks #4 name="combat" type="COMBAT_ICEDAMAGE"; attacks #5 name="quara constrictor electrify" -->
 	<health now="450" max="450"/>
 	<look type="46" corpse="6065"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="5"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
 		<flag illusionable="1"/>
-		<flag convinceable="1"/>
+		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
-		<flag runonhealth="30"/>
+		<flag runonhealth="45"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="50" attack="150" poison="20"/>
@@ -29,11 +32,12 @@
 			<attribute key="shootEffect" value="energy"/>
 		</attack>
 	</attacks>
-	<defenses armor="15" defense="15"/>
+	<defenses armor="14" defense="20"/>
 	<elements>
 		<element earthPercent="-10"/>
 		<element energyPercent="-25"/>
 	</elements>
+	<!-- Existing immunities retained: damage and condition immunity behavior requires review. -->
 	<immunities>
 		<immunity lifedrain="1"/>
 		<immunity paralyze="1"/>
@@ -48,12 +52,12 @@
 		<voice sentence="Boohaa!"/>
 	</voices>
 	<loot>
-    <item id="2148" countmax="100" chance="50000" /><!-- gold coin -->
-    <item id="12443" chance="9090" /><!-- quara tentacle -->
-    <item id="2397" chance="4761" /><!-- longsword -->
-    <item id="2670" chance="4545" /><!-- shrimp -->
-    <item id="1923" chance="2725" /><!-- brass armor -->
-    <item id="5895" chance="537" /><!-- fish fin -->
-    <item id="2150" chance="393" /><!-- small amethyst -->
-</loot>
+		<item id="2148" countmax="100" chance="87500"/><!-- gold coin -->
+		<item id="12443" chance="14520"/><!-- quara tentacle -->
+		<item id="2397" chance="6931"/><!-- longsword -->
+		<item id="2670" countmax="5" chance="5140"/><!-- shrimp -->
+		<item id="2465" chance="4810"/><!-- brass armor -->
+		<item id="2150" chance="3060"/><!-- small amethyst -->
+		<item id="5895" chance="490"/><!-- fish fin -->
+	</loot>
 </monster>

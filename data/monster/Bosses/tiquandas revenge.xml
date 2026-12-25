@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Tiquandas Revenge" nameDescription="a tiquandas revenge" race="venom" experience="1755" speed="440" manacost="0">
-	<health now="2000" max="2000"/>
+<monster name="Tiquandas Revenge" nameDescription="a tiquandas revenge" race="venom" experience="2635" speed="500" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="speed"; attacks #4 name="combat" type="COMBAT_EARTHDAMAGE"; defenses #1 name="ultimate healing" -->
+	<health now="1800" max="1800"/>
 	<look type="120" corpse="6047"/>
 	<targetchange interval="5000" chance="8"/>
 	<strategy attack="100" defense="0"/>
@@ -16,6 +16,10 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="400"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
+		<flag hidehealth="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="70" attack="40" poison="95"/>
@@ -39,14 +43,16 @@
 	<immunities>
 		<immunity invisible="1"/>
 	</immunities>
+	<!-- Canary loot pending review: ID 12311; unverified OTX loot retained. -->
 	<loot>
-		<item id="2148" countmax="10" chance="100000"/><!-- gold coin -->
-		<item id="2148" countmax="100" chance="100000"/><!-- gold coin -->
-		<item id="2666" countmax="50" chance="33333"/><!-- meat -->
-		<item id="2671" countmax="8" chance="20000"/><!-- ham -->
-		<item id="2145" countmax="3" chance="33333"/><!-- small diamond -->
-		<item id="7732" chance="4000"/><!-- seeds -->
+		<item id="2148" countmax="110" chance="87250"/><!-- gold coin -->
+		<item id="2666" countmax="50" chance="70250"/><!-- meat -->
+		<item id="2671" countmax="8" chance="38250"/><!-- ham -->
+		<item id="2145" chance="100"/><!-- small diamond -->
+		<item id="7732" countmax="3" chance="100000"/><!-- seeds -->
 		<item id="5015" chance="100000"/><!-- mandrake -->
 		<item id="3976" countmax="10" chance="50000"/><!-- worm -->
+		<item id="2792" countmax="6" chance="21250"/><!-- dark mushroom -->
 	</loot>
+	<!-- Canary elements, immunities, summons and unsupported flags remain pending review; OTX values retained. -->
 </monster>

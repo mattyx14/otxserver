@@ -1,5 +1,5 @@
 ﻿<?xml version="1.0" encoding="UTF-8"?>
-<monster name="Apprentice Sheng" nameDescription="apprentice sheng" race="blood" experience="100" speed="170" manacost="0">
+<monster name="Apprentice Sheng" nameDescription="apprentice sheng" race="blood" experience="150" speed="218" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="energyfield"; attacks #3 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #4 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="95" max="95"/>
 	<look type="23" corpse="5981"/>
 	<targetchange interval="5000" chance="8"/>
@@ -8,14 +8,18 @@
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
-		<flag canpushcreatures="0"/>
+		<flag canpushcreatures="1"/>
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="20"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="15" attack="10"/>
@@ -39,24 +43,29 @@
 		<immunity energy="1"/>
 	</immunities>
 	<summons maxSummons="2">
-		<summon name="Hyena" interval="10500" chance="100"/>
+		<summon name="Hyaena" interval="10500" chance="100"/>
 	</summons>
 	<voices interval="5000" chance="10">
 		<voice sentence="I will protect the secrets of my master!"/>
-		<voice sentence="This isle will become ours alone!"/>
 		<voice sentence="Kaplar!"/>
+		<voice sentence="This isle will become ours alone"/>
+		<voice sentence="You already know too much."/>
 	</voices>
 	<loot>
 		<item id="3976" countmax="10" chance="50000"/><!-- worm -->
-		<item id="2148" countmax="20" chance="100000"/><!-- gold coin -->
-		<item id="2050" chance="10000"/><!-- torch -->
-		<item id="2461" chance="8000"/><!-- leather helmet -->
-		<item id="2649" chance="8000"/><!-- leather legs -->
-		<item id="5878" chance="100000"/><!-- minotaur leather -->
+		<item id="2050" chance="30000"/><!-- unlit torch: Canary 2920; non-stackable -->
 		<item id="2404" chance="10000"/><!-- combat knife -->
 		<item id="2362" countmax="5" chance="20000"/><!-- carrot of doom -->
 		<item id="2817" chance="10000"/><!-- dead snake -->
 		<item id="2311" chance="2857"/><!-- heavy magic missile rune -->
 		<item id="7425" chance="1000"/><!-- taurus mace -->
+		<item id="5878" chance="100000"/><!-- minotaur leather -->
+		<item id="2162" chance="76000"/><!-- unlit magic light wand: Canary 3046 -->
+		<item id="2148" chance="38000" countmax="10"/><!-- gold coin -->
+		<item id="2649" chance="23000"/><!-- leather legs -->
+		<item id="2684" chance="7690"/><!-- carrot: Canary 3595 -->
+		<item id="2461" chance="7690"/><!-- leather helmet -->
+		<item id="2403" chance="7690"/><!-- knife -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Existing OTX loot retained where not matched. -->
 </monster>

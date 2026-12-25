@@ -1,32 +1,36 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Pirate Ghost" nameDescription="a pirate ghost" race="undead" experience="250" speed="230" manacost="0">
+<monster name="Pirate Ghost" nameDescription="a pirate ghost" race="undead" experience="250" speed="266" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_DEATHDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="275" max="275"/>
 	<look type="196" corpse="6071"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
+	<!-- Canary target strategy, mitigation, appearance, corpse and immunities pending; OTX values retained. -->
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="0"/>
+		<flag illusionable="1"/>
 		<flag convinceable="0"/>
-		<flag pushable="1"/>
+		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="0"/>
 		<flag staticattack="90"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="30" attack="50" poison="20"/>
-		<attack name="lifedrain" interval="1000" chance="34" radius="1" target="0" min="-30" max="-78">
+		<attack name="melee" interval="2000" chance="100" min="0" max="-100" poison="40" tick="4000"/>
+		<attack name="lifedrain" interval="2000" chance="15" radius="1" target="0" min="-40" max="-80">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
-		<attack name="lifedrain" interval="1000" chance="20" range="7" radius="2" target="1" min="-1" max="-65">
-				<attribute key="areaEffect" value="rednote"/>
+		<attack name="death" interval="2000" chance="10" range="7" radius="3" target="1" min="-50" max="-65">
+			<attribute key="areaEffect" value="rednote"/>
 		</attack>
 	</attacks>
-	<defenses armor="20" defense="25">
+	<defenses armor="30" defense="0">
 		<defense name="healing" interval="1000" chance="15" min="40" max="70">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
@@ -35,7 +39,8 @@
 		<element physicalPercent="100"/>
 		<element deathPercent="100"/>
 		<element earthPercent="100"/>
-		<element holyPercent="-50"/>
+		<element lifeDrainPercent="100"/>
+		<element holyPercent="-25"/>
 	</elements>
 	<immunities>
 		<immunity paralyze="1"/>
@@ -45,15 +50,14 @@
 		<voice sentence="Hell is waiting for You!"/>
 		<voice sentence="It's alive!"/>
 		<voice sentence="The curse! Aww the curse!"/>
-		<voice sentence="You will not get my treasure!"/>
+		<voice sentence="You will not get my treasure."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="69" chance="18000"/><!-- gold coin -->
-		<item id="2237" chance="9000"/><!-- dirty cape -->
-		<item id="2236" chance="6000"/><!-- torn book -->
-		<item id="2165" chance="800"/><!-- stealth ring -->
-		<item id="1951" chance="1250"/><!-- parchment -->
-		<item id="2383" chance="600"/><!-- spike sword -->
-		<item id="2655" chance="400"/><!-- red robe -->
+		<item id="1951" chance="910"/><!-- blank parchment -->
+		<item id="2148" countmax="67" chance="48000"/><!-- gold coin -->
+		<item id="2165" chance="650"/><!-- stealth ring -->
+		<item id="2383" chance="130"/><!-- spike sword -->
+		<item id="2655" chance="130"/><!-- red robe -->
+		<item id="10601" chance="4300"/><!-- tattered piece of robe -->
 	</loot>
 </monster>

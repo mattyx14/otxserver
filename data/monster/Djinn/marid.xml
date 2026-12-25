@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Marid" nameDescription="a marid" race="blood" experience="410" speed="170" manacost="0">
+<monster name="Marid" nameDescription="a marid" race="blood" experience="410" speed="294" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_LIFEDRAIN"; attacks #4 name="speed"; attacks #5 name="drunk"; attacks #6 name="outfit"; attacks #7 name="djinn electrify"; attacks #8 name="combat" type="COMBAT_ENERGYDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="550" max="550"/>
 	<look type="104" corpse="6033"/>
-	<targetchange interval="5000" chance="8"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -16,17 +16,24 @@
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="50" attack="30"/>
+		<attack name="melee" interval="2000" chance="100" min="0" max="-90"/>
+		<attack name="energy" interval="2000" chance="10" range="7" min="-100" max="-250">
+			<attribute key="shootEffect" value="energyball"/>
+		</attack>
+		<attack name="lifedrain" interval="2000" chance="15" range="7" min="-30" max="-90">
+			<attribute key="areaEffect" value="redshimmer"/>
+		</attack>
+		<attack name="energy" interval="2000" chance="15" radius="3" target="0" min="-30" max="-90">
+			<attribute key="areaEffect" value="energy"/>
+		</attack>
+		<!-- Legacy attacks retained: Canary speed, drunk, outfit and djinn electrify remain unresolved; the old fire and energycondition are not verified equivalents. -->
 		<attack name="fire" interval="1000" chance="50" range="7" min="-40" max="-110">
 			<attribute key="shootEffect" value="fire"/>
-		</attack>
-		<attack name="energy" interval="2000" chance="25" range="7" min="-65" max="-115">
-			<attribute key="shootEffect" value="energy"/>
-		</attack>
-		<attack name="lifedrain" interval="3000" chance="20" range="7" min="-60" max="-120">
-			<attribute key="shootEffect" value="suddendeath"/>
 		</attack>
 		<attack name="speed" interval="1000" chance="13" range="7" speedchange="-650" duration="15000">
 			<attribute key="areaEffect" value="redshimmer"/>
@@ -42,18 +49,18 @@
 			<attribute key="areaEffect" value="energy"/>
 		</attack>
 	</attacks>
-	<defenses armor="22" defense="15">
+	<defenses armor="24" defense="20">
 		<defense name="healing" interval="1000" chance="15" min="50" max="80">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element firePercent="90"/>
-		<element earthPercent="70"/>
+		<element earthPercent="10"/>
 		<element energyPercent="60"/>
-		<element holyPercent="30"/>
-		<element icePercent="-20"/>
-		<element deathPercent="-15"/>
+		<element holyPercent="20"/>
+		<element icePercent="-5"/>
+		<element deathPercent="-8"/>
 	</elements>
 	<immunities>
 		<immunity paralyze="1"/>
@@ -66,24 +73,26 @@
 		<voice sentence="Simsalabim"/>
 		<voice sentence="Feel the power of my magic, tiny mortal!"/>
 		<voice sentence="Wishes can come true."/>
-		<voice sentence="Djinns will soon again be the greatest!"/>
+		<voice sentence="Be careful what you wish for."/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="70" chance="40000"/><!-- gold coin -->
-		<item id="2148" countmax="60" chance="40000"/><!-- gold coin -->
-		<item id="2677" countmax="25" chance="5000"/><!-- blueberry -->
-		<item id="7378" countmax="3" chance="3500"/><!-- royal spear -->
-		<item id="2442" chance="5000"/><!-- heavy machete -->
-		<item id="2063" chance="20000"/><!-- small oil lamp -->
-		<item id="1872" chance="1000"/><!-- blue tapestry -->
-		<item id="2146" countmax="4" chance="1000"/><!-- small sapphire -->
-		<item id="7589" chance="3500"/><!-- strong mana potion -->
-		<item id="5912" chance="5000"/><!-- blue piece of cloth -->
-		<item id="2374" chance="5000"/><!-- wooden flute -->
-		<item id="7732" chance="100"/><!-- seeds -->
-		<item id="2183" chance="900"/><!-- hailstorm rod -->
-		<item id="2663" chance="750"/><!-- mystic turban -->
-	 	<item id="7900" chance="100"/><!-- magma monocle -->
-		<item id="2158" chance="200"/><!-- blue gem -->
+		<item id="2148" countmax="70" chance="60000"/><!-- gold coin -->
+		<item id="2148" countmax="30" chance="60000"/><!-- gold coin -->
+		<item id="2677" countmax="29" chance="65000"/><!-- blueberry -->
+		<item id="7378" countmax="3" chance="15500"/><!-- royal spear -->
+		<item id="2442" chance="4530"/><!-- heavy machete -->
+		<item id="2063" chance="110"/><!-- small oil lamp -->
+		<item id="1872" chance="2560"/><!-- blue tapestry -->
+		<item id="2146" chance="6200"/><!-- small sapphire -->
+		<item id="7589" chance="9800"/><!-- strong mana potion -->
+		<item id="5912" chance="3750"/><!-- blue piece of cloth -->
+		<item id="2070" chance="5000"/><!-- wooden flute -->
+		<item id="7732" chance="2400"/><!-- seeds -->
+		<item id="2183" chance="770"/><!-- hailstorm rod -->
+		<item id="2663" chance="290"/><!-- mystic turban -->
+		<item id="7900" chance="320"/><!-- magma monocle -->
+		<item id="2158" chance="110"/><!-- blue gem -->
+		<item id="12426" chance="7880"/><!-- jewelled belt -->
+		<item id="12442" chance="530"/><!-- noble turban -->
 	</loot>
 </monster>

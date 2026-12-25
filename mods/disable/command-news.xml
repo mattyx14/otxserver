@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mod name="news-command" version="1.0" author="Matt Gomez" contact="https://github.com/mattyx14" enabled="yes">
+	<!-- CONFIG: News -->
+	<config name="news-config"><![CDATA[
+		added = {"add", "new"}
+		cleaned = {"clean"}
+	]]></config>
+
+	<!-- TALKACTION: /news ; !news -->
+	<talkaction words="/news;!news" event="script"><![CDATA[
+		domodlib('news-config')
+
+		local config = {
+			added = added,
+			cleaned = cleaned
+		}
+
+		local filePath = "data/txt/notice.txt"
+
+		local function readNews()
+			local file = io.open(filePath, "r")
+			if not file then
+				return "No news available."
+			end
+			local text = file:read("*a")
+			file:close()
+			return text
+		end
+
+		local function writeNews(author, message)
+			local file = io.open(filePath, "a+")
+			file:write("\n" .. author .. " at " .. os.date("%d %B %Y - %X") .. "\n" .. message .. "\n")
+			file:close()
+		end
+
+		local function cleanNews()
+			local file = io.open(filePath, "w")
+			file:write("Server News:\n")
+			file:close()
+		end
+
+		function onSay(cid, words, param, channel)
+			if not checkExhausted(cid, SYSTEM_STORAGE.NEWS_COOLDOWN) then
+				return true
+			end
+
+			local isGod = (getPlayerGroupId(cid) == 4)
+
+			-- PLAYER: !news
+			if words:sub(1,1) == "!" then
+				doShowTextDialog(cid, 7528, readNews())
+				return true
+			end
+
+			-- GOD: /news
+			if words:sub(1,1) == "/" then
+
+				if param == "" then
+					doShowTextDialog(cid, 7528, readNews())
+					return true
+				end
+
+				local args = string.explode(param, ",")
+				local action = args[1]:trim()
+				local message = args[2] and args[2]:trim() or nil
+
+				-- Add news
+				if table.isStrIn(action, config.added) then
+					if not isGod then
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You do not have permission.")
+						return true
+					end
+
+					if not message or message == "" then
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "Message required.")
+						return true
+					end
+
+					writeNews(getPlayerName(cid), message)
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "News added.")
+					return true
+				end
+
+				-- Clean news
+				if table.isStrIn(action, config.cleaned) then
+					if not isGod then
+						doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "You do not have permission.")
+						return true
+					end
+
+					cleanNews()
+					doPlayerSendTextMessage(cid, MESSAGE_STATUS_CONSOLE_BLUE, "News cleaned.")
+					return true
+				end
+
+				-- Default
+				doShowTextDialog(cid, 7528, readNews())
+				return true
+			end
+
+			return true
+		end
+	]]></talkaction>
+</mod>

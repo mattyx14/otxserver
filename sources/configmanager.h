@@ -1,23 +1,18 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * ConfigManager system: centralized handling of server configuration,
+ * reading configuration files, providing access to global parameters,
+ * and supporting dynamic options at runtime.
+ */
 
-#ifndef __CONFIG_MANAGER__
-#define __CONFIG_MANAGER__
+#ifndef OTX_CONFIG_MANAGER_H
+#define OTX_CONFIG_MANAGER_H
 #include "luascript.h"
+#include "outfit_attributes_mode.h"
 
 class ConfigManager
 {
@@ -31,7 +26,6 @@ class ConfigManager
 			CONFIG_FILE,
 			MAP_NAME,
 			HOUSE_RENT_PERIOD,
-			HOUSE_STORAGE,
 			LOGIN_MSG,
 			SERVER_NAME,
 			OWNER_NAME,
@@ -46,9 +40,6 @@ class ConfigManager
 			SQL_PASS,
 			SQL_DB,
 			DEFAULT_PRIORITY,
-			#ifdef MULTI_SQL_DRIVERS
-			SQL_TYPE,
-			#endif
 			SQL_FILE,
 			ENCRYPTION_TYPE,
 			MAP_AUTHOR,
@@ -59,17 +50,13 @@ class ConfigManager
 			PREFIX_CHANNEL_LOGS,
 			CORES_USED,
 			MAILBOX_DISABLED_TOWNS,
-			MANAGER_PASSWORD,
 			FORBIDDEN_NAMES,
-			ADMIN_PASSWORD,
-			ADMIN_ENCRYPTION,
-			ADMIN_ENCRYPTION_DATA,
 			GAME_PORT,
 			ADVERTISING_BLOCK,
 			VERSION_MSG,
 			AUTOLOOT_BLOCKIDS,
 			AUTOLOOT_MONEYIDS,
-			LAST_STRING_CONFIG /* this must be the last one */
+			LAST_STRING_CONFIG
 		};
 
 		enum number_config_t
@@ -79,9 +66,7 @@ class ConfigManager
 			RETRY_TIMEOUT,
 			LOGIN_TIMEOUT,
 			LOGIN_PORT,
-			ADMIN_PORT,
 			STATUS_PORT,
-			MANAGER_PORT,
 			SQL_PORT,
 			SQL_KEEPALIVE,
 			MAX_PLAYERS,
@@ -91,7 +76,6 @@ class ConfigManager
 			AUTOLOOT_MAXFREE,
 			NEWSPRITE_TO_MW,
 			MWSPRITE_TO_REPLACE,
-			EXHAUST_POTION,
 			EXHAUST_SPECTATOR_SAY,
 			HUNTING_DURATION,
 			DEFAULT_DESPAWNRANGE,
@@ -108,6 +92,7 @@ class ConfigManager
 			START_LEVEL,
 			START_MAGICLEVEL,
 			HOUSE_PRICE,
+			HOUSE_SALE_COMMISSION,
 			MAX_MESSAGEBUFFER,
 			ACTIONS_DELAY_INTERVAL,
 			EX_ACTIONS_DELAY_INTERVAL,
@@ -117,6 +102,7 @@ class ConfigManager
 			ENCRYPTION,
 			STATUSQUERY_TIMEOUT,
 			LEVEL_TO_FORM_GUILD,
+			LEVEL_TO_SEND_PRIVATE_MESSAGE,
 			MIN_GUILDNAME,
 			MAX_GUILDNAME,
 			LEVEL_TO_BUY_HOUSE,
@@ -143,6 +129,10 @@ class ConfigManager
 			PARTY_RADIUS_Y,
 			PARTY_RADIUS_Z,
 			LOGIN_PROTECTION,
+			XLOG_DISCONNECT_PROTECTION,
+			XLOG_LOGOUT_DEFAULT,
+			XLOG_LOGOUT_PALADIN,
+			XLOG_LOGOUT_KNIGHT,
 			PLAYER_DEEPNESS,
 			STAIRHOP_DELAY,
 			RATE_STAMINA_LOSS,
@@ -151,6 +141,7 @@ class ConfigManager
 			BLESS_REDUCTION_BASE,
 			BLESS_REDUCTION_DECREMENT,
 			BLESS_REDUCTION,
+			DEATH_LOST_PERCENT,
 			NICE_LEVEL,
 			EXPERIENCE_COLOR,
 			GUILD_PREMIUM_DAYS,
@@ -184,9 +175,6 @@ class ConfigManager
 			NAME_REPORT_TYPE,
 			HOUSE_CLEAN_OLD,
 			MAX_IP_CONNECTIONS,
-			CAST_EXP_PERCENT,
-			MANAGER_CONNECTIONS_LIMIT,
-			ADMIN_CONNECTIONS_LIMIT,
 			VIPLIST_DEFAULT_LIMIT,
 			VIPLIST_DEFAULT_PREMIUM_LIMIT,
 			STAMINA_DESTROY_LOOT,
@@ -198,6 +186,9 @@ class ConfigManager
 			MAIL_ATTEMPTS_FADE,
 			MAIL_ATTEMPTS,
 			MAIL_BLOCK,
+			MAILBOX_MAX_LABEL_TEXT,
+			MAILBOX_MAX_ITEMS_IN_PARCEL,
+			MAILBOX_INBOX_LIMIT,
 			ROOK_TOWN,
 			ROOK_LEVELTO,
 			ROOK_TOLEVEL,
@@ -209,7 +200,14 @@ class ConfigManager
 			HIGHSCORES_TOP,
 			HIGHSCORES_UPDATETIME,
 			LOGIN_PROTECTION_TIME,
-			LAST_NUMBER_CONFIG /* this must be the last one */
+			BATCH_INSERT_LIMIT,
+			AUTO_RESTART_MAX_ATTEMPTS,
+			AUTO_RESTART_COOLDOWN,
+			RESET_BACK_LEVEL,
+			RESET_MAX_RESETS,
+			RESET_FIRST_LEVEL,
+			RESET_INCREMENT,
+			LAST_NUMBER_CONFIG
 		};
 
 		enum double_config_t
@@ -239,7 +237,7 @@ class ConfigManager
 			RATE_MONSTER_DEFENSE,
 			FORMULA_LEVEL,
 			FORMULA_MAGIC,
-			LAST_DOUBLE_CONFIG /* this must be the last one */
+			LAST_DOUBLE_CONFIG
 		};
 
 		enum bool_config_t
@@ -253,8 +251,8 @@ class ConfigManager
 			PARTY_VOCATION_MULT,
 			ONE_PLAYER_ON_ACCOUNT,
 			REMOVE_WEAPON_AMMO,
-			REMOVE_WEAPON_CHARGES,
-			REMOVE_RUNE_CHARGES,
+			REMOVE_ITEM_CHARGES,
+			REMOVE_RUNES_ON_USE,
 			RANDOMIZE_TILES,
 			SHUTDOWN_AT_GLOBALSAVE,
 			CLEAN_MAP_AT_GLOBALSAVE,
@@ -270,7 +268,7 @@ class ConfigManager
 			PVP_TILE_IGNORE_PROTECTION,
 			DISPLAY_CRITICAL_HIT,
 			CRITICALANDDODGE,
-			POTION_CAN_EXHAUST_ITEM,
+			ITEM_CAN_EXHAUST,
 			MONSTER_CAN_WALK_FIELDS,
 			CLEAN_PROTECTED_ZONES,
 			SPELL_NAME_INSTEAD_WORDS,
@@ -305,6 +303,7 @@ class ConfigManager
 			BED_REQUIRE_PREMIUM,
 			ALLOW_CHANGECOLORS,
 			LOGIN_ONLY_LOGINSERVER,
+			SERIAL_REVIEW_MODE,
 			STOP_ATTACK_AT_EXIT,
 			DISABLE_OUTFITS_PRIVILEGED,
 			OPTIMIZE_DATABASE,
@@ -330,11 +329,6 @@ class ConfigManager
 			USE_FRAG_HANDLER,
 			VIPLIST_PER_PLAYER,
 			DELETE_PLAYER_MONSTER_NAME,
-			MANAGER_LOCALHOST_ONLY,
-			MANAGER_LOGS,
-			ADMIN_LOGS,
-			ADMIN_LOCALHOST_ONLY,
-			ADMIN_REQUIRE_LOGIN,
 			ADDONS_PREMIUM,
 			OPTIONAL_WAR_ATTACK_ALLY,
 			BIND_ONLY_GLOBAL_ADDRESS,
@@ -355,7 +349,6 @@ class ConfigManager
 			MANUAL_ADVANCED_CONFIG,
 			USE_RUNE_REQUIREMENTS,
 			CLASSIC_EQUIPMENT_SLOTS,
-			NO_ATTACKHEALING_SIMULTANEUS,
 			OPTIONAL_PROTECTION,
 			ALLOW_CORPSE_BLOCK,
 			ALLOW_INDEPENDENT_PUSH,
@@ -364,29 +357,42 @@ class ConfigManager
 			AUTOLOOT_ENABLE_SYSTEM,
 			MAXIP_USECONECT,
 			LIFE_IN_PERCENTUAL,
-			CAST_EXP_ENABLED,
 			RESET_SYSTEM_ENABLE,
 			PUSH_IN_PZ,
-			LAST_BOOL_CONFIG /* this must be the last one */
+			SHOP_DROP_ON_NO_CAPACITY,
+			GOD_INVISIBLE_TO_MONSTERS,
+			AUTO_RESTART,
+			USE_SERVER_LOGS,
+			RESET_USE_BACK_LEVEL,
+			RESET_USE_DYNAMIC_TABLE,
+			MONSTER_IDLE_SPELLS,
+			LAST_BOOL_CONFIG
 		};
 
 		bool load();
 		bool reload();
-		void startup() {m_startup = false;}
+		void startup() { m_startup = false; }
 
-		bool isRunning() const {return !m_startup;}
-		bool isLoaded() const {return m_loaded;}
+		bool isRunning() const { return !m_startup; }
+		bool isLoaded() const { return m_loaded; }
+		OutfitAttributesMode getOutfitAttributesMode() const { return m_outfitAttributesMode; }
+		bool outfitAttributesModeRequiresRestart() const { return m_outfitAttributesModeRestartRequired; }
 
 		const std::string& getString(uint32_t _what) const;
 		bool getBool(uint32_t _what) const;
 		int64_t getNumber(uint32_t _what) const;
 		double getDouble(uint32_t _what) const;
 
+		// Convenience getters for mailbox limits
+		int64_t getMailboxMaxLabelText() const { return m_confNumber[MAILBOX_MAX_LABEL_TEXT]; }
+		int64_t getMailboxMaxItemsInParcel() const { return m_confNumber[MAILBOX_MAX_ITEMS_IN_PARCEL]; }
+		int64_t getMailboxInboxLimit() const { return m_confNumber[MAILBOX_INBOX_LIMIT]; }
+
 		bool setString(uint32_t _what, const std::string& _value);
 		bool setNumber(uint32_t _what, int64_t _value);
 		bool setBool(uint32_t _what, bool _value);
 
-		void getValue(const std::string& key, lua_State* _L) {LuaInterface::getValue(key, L, _L);}
+		void getValue(const std::string& key, lua_State* _L) { LuaInterface::getValue(key, L, _L); }
 
 	private:
 		static void moveValue(lua_State* fromL, lua_State* toL);
@@ -410,10 +416,12 @@ class ConfigManager
 
 		bool m_loaded, m_startup;
 		lua_State* L;
+		OutfitAttributesMode m_outfitAttributesMode = OutfitAttributesMode::Lua;
+		bool m_outfitAttributesModeRestartRequired = false;
 
 		std::string m_confString[LAST_STRING_CONFIG];
 		bool m_confBool[LAST_BOOL_CONFIG];
 		int64_t m_confNumber[LAST_NUMBER_CONFIG];
 		double m_confDouble[LAST_DOUBLE_CONFIG];
 };
-#endif
+#endif // OTX_CONFIG_MANAGER_H

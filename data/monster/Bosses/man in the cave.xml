@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Man in the Cave" nameDescription="man in the cave" race="blood" experience="555" speed="210" manacost="0">
+<monster name="Man in the Cave" nameDescription="man in the cave" race="blood" experience="777" speed="266" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; defenses #1 name="speed"; defenses #2 name="combat" type="COMBAT_HEALING" -->
 	<health now="485" max="485"/>
 	<look type="128" head="95" body="116" legs="95" feet="114" addons="2" corpse="6080"/>
 	<targetchange interval="5000" chance="8"/>
@@ -15,18 +15,22 @@
 		<flag canpushcreatures="0"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="50"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="60" attack="30"/>
-		<attack name="physical" interval="2000" chance="20" range="7" min="-10" max="-95">
+		<attack name="melee" interval="2000" min="0" max="-62"/>
+		<attack name="physical" interval="2000" chance="20" range="7" min="0" max="-95">
 			<attribute key="shootEffect" value="smallstone"/>
 		</attack>
 		<attack name="lifedrain" interval="1000" chance="100" range="1" min="-20" max="-30">
 			<attribute key="areaEffect" value="redshimmer"/>
 		</attack>
 	</attacks>
-	<defenses armor="14" defense="10"/>
+	<defenses armor="15" defense="15"/>
 	<immunities>
 		<immunity fire="1"/>
 		<immunity lifedrain="1"/>
@@ -34,11 +38,12 @@
 		<immunity drunk="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
-		<voice sentence="THE MONKS ARE MINE" yell="1"/>
+	<voices interval="5000" chance="10">
+		<voice sentence="THE MONKS ARE MINE!" yell="1"/>
 		<voice sentence="I will rope you up! All of you!"/>
-		<voice sentence="You have been roped up!"/>
+		<voice sentence="Have you seen my old pal Frack?"/>
 		<voice sentence="A MIC to rule them all!"/>
+		<voice sentence="Let me put my rope around your neck!"/>
 	</voices>
 	<summons maxSummons="2">
 		<summon name="Monk" interval="2000" chance="20" max="1"/>
@@ -56,4 +61,5 @@
 		<item id="7458" chance="1000"/><!-- fur cap -->
 		<item id="2173" chance="500"/><!-- amulet of loss -->
 	</loot>
+	<!-- Canary pending: loot: ID 3003, ID 7386, ID 5913, ID 3031, ID 7458, ID 7290; unmatched OTX loot retained; elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events require review. -->
 </monster>

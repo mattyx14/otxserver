@@ -1,40 +1,28 @@
-FROM ubuntu:24.04 AS build
+FROM ubuntu:26.04 AS build
 
-RUN apt update && \
-    apt install -yq build-essential pkg-config \
-    libboost-dev libboost-filesystem-dev libboost-regex-dev \
-    libboost-system-dev libboost-thread-dev libboost-iostreams-dev \
-    libgmp3-dev libxml2-dev \
-    sqlite3 libsqlite3-dev \
-    libtcmalloc-minimal4 \
-    liblua5.1-dev \
-    libmysqlclient-dev \
-    ccache \
-    ca-certificates
+ENV DEBIAN_FRONTEND=noninteractive
 
-COPY sources /usr/src/otxserver/sources/
-WORKDIR /usr/src/otxserver/sources/
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        cmake \
+        git \
+        libgmp-dev \
+        liblua5.5-dev \
+        default-libmysqlclient-dev \
+        libpugixml-dev \
+        lua5.5 \
+        pkg-config \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN make -j$(nproc)
+WORKDIR /src
+COPY . .
 
+RUN test -f sources/otx-linux-sdk/asio/include/asio.hpp
 
-FROM ubuntu:24.04
+RUN cmake --preset linux \
+    && cmake --build --preset linux-release --clean-first --parallel
 
-RUN apt update && \
-    apt install -yq build-essential pkg-config \
-    libboost-dev libboost-filesystem-dev libboost-regex-dev \
-    libboost-system-dev libboost-thread-dev libboost-iostreams-dev \
-    libgmp3-dev libxml2-dev \
-    sqlite3 libsqlite3-dev \
-    libtcmalloc-minimal4 \
-    liblua5.1-dev \
-    libmysqlclient-dev \
-    ccache \
-    ca-certificates
-
-COPY --from=build /usr/src/otxserver/sources/theotxserver /bin/theotxserver
-
-EXPOSE 7171 7172
-WORKDIR /srv
-VOLUME /srv
-ENTRYPOINT ["/bin/theotxserver"]
+WORKDIR /src
+CMD ["/bin/true"]

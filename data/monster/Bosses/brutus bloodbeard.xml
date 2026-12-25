@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Brutus Bloodbeard" nameDescription="Brutus Bloodbeard" race="blood" experience="500" speed="240" manacost="0">
-	<health now="1200" max="1200"/>
+<monster name="Brutus Bloodbeard" nameDescription="Brutus Bloodbeard" race="blood" experience="795" speed="301" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #3 name="drunk" -->
+	<health now="1555" max="1555"/>
 	<look type="98" corpse="6080"/>
 	<targetchange interval="60000" chance="0"/>
 	<strategy attack="100" defense="0"/>
@@ -12,14 +12,22 @@
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
-		<flag staticattack="50"/>
+		<flag staticattack="90"/>
 		<flag lightlevel="0"/>
 		<flag lightcolor="0"/>
 		<flag targetdistance="1"/>
 		<flag runonhealth="0"/>
+		<flag canpushcreatures="1"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" min="-450" max="-500"/>
+		<attack name="melee" interval="2000" min="0" max="-175"/>
+		<attack name="physical" interval="2000" chance="20" range="7" min="0" max="-175">
+			<attribute key="shootEffect" value="throwingstar"/>
+		</attack>
 		<!--<attack name="drunk explosion" interval="2000"/>-->
 	</attacks>
 	<defenses armor="35" defense="50"/>
@@ -33,4 +41,5 @@
 		<item id="2463" chance="4000"/><!-- plate armor -->
 		<item id="2320" chance="100000"/><!-- skull -->
 	</loot>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Loot IDs/names without proven local equivalence: 6099, 3031, 3114, 3267, 3370, 3577, 3357; existing OTX loot retained where not matched. -->
 </monster>

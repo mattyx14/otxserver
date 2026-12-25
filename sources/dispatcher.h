@@ -1,100 +1,98 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Dispatcher: task scheduling and execution thread.
+ */
 
-#ifndef __TASKS__
-#define __TASKS__
+#ifndef OTX_DISPATCHER_H
+#define OTX_DISPATCHER_H
+
 #include <condition_variable>
+#include <mutex>
+#include <deque>
+#include <functional>
+#include <string>
+#include <chrono>
+#include <thread>
+#include <cstdint>
+
 #include "thread_holder_base.h"
 #include "enums.h"
 #include "stats.h"
 
 const int DISPATCHER_TASK_EXPIRATION = 2000;
-const auto SYSTEM_TIME_ZERO = std::chrono::system_clock::time_point(std::chrono::milliseconds(0));
+const auto SYSTEM_TIME_ZERO = std::chrono::steady_clock::time_point(std::chrono::milliseconds(0));
 
 class Task
 {
-public:
-	// DO NOT allocate this class on the stack
-	explicit Task(std::function<void(void)>&& f, const std::string& _description, const std::string& _extraDescription) :
-			description(_description), extraDescription(_extraDescription), func(std::move(f)) {}
-	Task(uint32_t ms, std::function<void(void)>&& f, const std::string& _description, const std::string& _extraDescription) :
-			description(_description), extraDescription(_extraDescription), expiration(std::chrono::system_clock::now() + std::chrono::milliseconds(ms)), func(std::move(f)) {}
-
-	virtual ~Task() = default;
-	void operator()() {
-		func();
-	}
-
-	void setDontExpire() {
-		expiration = SYSTEM_TIME_ZERO;
-	}
-
-	bool hasExpired() const {
-		if (expiration == SYSTEM_TIME_ZERO) {
-			return false;
+	public:
+		explicit Task(std::function<void(void)>&& taskFunction, const std::string& taskDescription, const std::string& taskExtraDescription)
+			: description(taskDescription), extraDescription(taskExtraDescription), func(std::move(taskFunction))
+		{
 		}
-		return expiration < std::chrono::system_clock::now();
-	}
 
-	const std::string description;
-	const std::string extraDescription;
-	uint64_t executionTime = 0;
+		Task(uint32_t ms, std::function<void(void)>&& taskFunction, const std::string& taskDescription,
+			const std::string& taskExtraDescription)
+			: description(taskDescription), extraDescription(taskExtraDescription),
+				expiration(std::chrono::steady_clock::now() + std::chrono::milliseconds(ms)), func(std::move(taskFunction))
+		{
+		}
 
-protected:
-	std::chrono::system_clock::time_point expiration = SYSTEM_TIME_ZERO;
+		virtual ~Task() = default;
 
-private:
-	// Expiration has another meaning for scheduler tasks,
-	// then it is the time the task should be added to the
-	// dispatcher
-	std::function<void(void)> func;
+		void operator()() { func(); }
+		void setDontExpire() { expiration = SYSTEM_TIME_ZERO; }
+
+		bool hasExpired() const { return expiration != SYSTEM_TIME_ZERO && expiration < std::chrono::steady_clock::now(); }
+
+		const std::string description;
+		const std::string extraDescription;
+		uint64_t executionTime = 0;
+
+	protected:
+		std::chrono::steady_clock::time_point expiration = SYSTEM_TIME_ZERO;
+
+	private:
+		std::function<void(void)> func;
 };
 
 Task* createNewTask(std::function<void(void)> f, const std::string& description, const std::string& extraDescription);
 Task* createNewTask(uint32_t expiration, std::function<void(void)> f, const std::string& description, const std::string& extraDescription);
 
-class Dispatcher : public ThreadHolder<Dispatcher> {
-public:
-	Dispatcher() : ThreadHolder() {
-		static int id = 0;
-		dispatcherId = id;
-		id += 1;
-	}
+#ifdef createTask
+#undef createTask
+#endif
 
-	void addTask(Task* task, bool push_front = false);
+inline Task* createTask(std::function<void(void)> f, const std::string& description = "", const std::string& extraDescription = "")
+{
+	return createNewTask(std::move(f), description, extraDescription);
+}
 
-	void shutdown();
+class Dispatcher : public ThreadHolder<Dispatcher>
+{
+	public:
+		Dispatcher() : ThreadHolder()
+		{
+			static int id = 0;
+			dispatcherId = id++;
+		}
 
-	uint64_t getDispatcherCycle() const {
-		return dispatcherCycle;
-	}
+		void addTask(Task* task, bool push_front = false);
+		void shutdown();
+		uint64_t getDispatcherCycle() const { return dispatcherCycle; }
+		void threadMain();
 
-	void threadMain();
-
-private:
-	std::thread thread;
-	std::mutex taskLock;
-	std::condition_variable taskSignal;
-
-	std::list<Task*> taskList;
-	uint64_t dispatcherCycle = 0;
-	int dispatcherId = 0;
+	private:
+		std::mutex taskLock;
+		std::condition_variable taskSignal;
+		std::deque<Task*> taskList;
+		uint64_t dispatcherCycle = 0;
+		int dispatcherId = 0;
 };
 
 extern Dispatcher g_dispatcher;
 
-#endif
+#endif // OTX_DISPATCHER_H

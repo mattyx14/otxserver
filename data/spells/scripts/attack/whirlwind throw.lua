@@ -6,9 +6,9 @@ setCombatParam(combat, COMBAT_PARAM_DISTANCEEFFECT, CONST_ANI_WEAPONTYPE)
 setCombatParam(combat, COMBAT_PARAM_USECHARGES, true)
 
 function onGetFormulaValues(cid, level, skill, attack, element, factor)
-	local levelTotal, formula = level / 5, 0.0332
-	local normal, elemental = -(skill * attack * formula + levelTotal), math.ceil((skill * element * formula + levelTotal))
-	return normal/2, normal, -math.random(elemental/2, elemental)
+	local min = (level / 5) + (skill + attack) / 3
+	local max = (level / 5) + skill + attack
+	return -min * 1.28, -max * 1.28
 end
 
 setCombatCallback(combat, CALLBACK_PARAM_SKILLVALUE, "onGetFormulaValues")

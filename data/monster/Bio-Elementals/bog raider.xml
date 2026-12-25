@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Bog Raider" nameDescription="a bog raider" race="venom" experience="800" speed="300" manacost="0">
+<monster name="Bog Raider" nameDescription="a bog raider" race="venom" experience="800" speed="312" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #4 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #5 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="1300" max="1300"/>
 	<look type="299" corpse="8951"/>
-	<targetchange interval="60000" chance="0"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
@@ -12,11 +12,15 @@
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
-		<flag staticattack="15"/>
-		<flag lightlevel="0"/>
-		<flag lightcolor="0"/>
+		<flag canpushcreatures="0"/>
+		<flag staticattack="60"/>
+		<flag lightlevel="4"/>
+		<flag lightcolor="30"/>
 		<flag targetdistance="1"/>
-		<flag runonhealth="1"/>
+		<flag runonhealth="0"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="59" attack="60" poison="4"/>
@@ -27,7 +31,7 @@
 			<attribute key="shootEffect" value="smallearth"/>
 		</attack>
 	</attacks>
-	<defenses armor="10" defense="15">
+	<defenses armor="20" defense="0">
 		<defense name="speed" interval="10000" chance="40" speedchange="310" duration="20000">
 			<attribute key="areaEffect" value="greenshimmer"/>
 		</defense>
@@ -35,6 +39,7 @@
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
+	<!-- Canary elements and immunities pending equivalence review; existing elements and immunities retained. Target strategy and mitigation also pending. -->
 	<elements>
 		<element energyPercent="10"/>
 		<element earthPercent="-25"/>
@@ -47,20 +52,19 @@
 		<immunity paralyze="1"/>
 		<immunity invisible="1"/>
 	</immunities>
-	<voices interval="2000" chance="5">
+	<voices interval="5000" chance="10">
 		<voice sentence="Tchhh!"/>
 		<voice sentence="Slurp!"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="65" chance="28000"/><!-- gold coin -->
-		<item id="2148" countmax="64" chance="28000"/><!-- gold coin -->
-		<item id="7591" chance="5500"/><!-- great health potion -->
-		<item id="2647" chance="2000"/><!-- plate legs -->
-		<item id="8473" chance="3500"/><!-- ultimate health potion -->
-		<item id="8472" chance="3500"/><!-- great spirit potion -->
-		<item id="8872" chance="1000"/><!-- belted cape -->
-		<item id="8912" chance="800"/><!-- springsprout rod -->
-		<item id="8873" chance="300"/><!-- hibiscus dress -->
-		<item id="8891" chance="200"/><!-- paladin armor -->
+		<item id="2148" countmax="105" chance="92090"/><!-- gold coin -->
+		<item id="2647" chance="200"/><!-- plate legs -->
+		<item id="7591" chance="2030"/><!-- great health potion -->
+		<item id="8472" chance="2010"/><!-- great spirit potion -->
+		<item id="8473" chance="750"/><!-- ultimate health potion -->
+		<item id="8872" chance="580"/><!-- belted cape -->
+		<item id="8891" chance="140"/><!-- paladin armor -->
+		<item id="8912" chance="1020"/><!-- springsprout rod -->
+		<item id="10584" chance="9870"/><!-- boggy dreads -->
 	</loot>
 </monster>

@@ -1,0 +1,3 @@
+[submodule "sources/thirdparty/imgui"]
+	path = sources/thirdparty/imgui
+	url = https://github.com/ocornut/imgui.git

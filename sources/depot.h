@@ -1,77 +1,75 @@
-////////////////////////////////////////////////////////////////////////
-// OpenTibia - an opensource roleplaying game
-////////////////////////////////////////////////////////////////////////
-// This program is free software: you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation, either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
-////////////////////////////////////////////////////////////////////////
+/**
+ * OTX Server 2 - OpenTibia Engine
+ * Author: Mattyx14
+ * Based on: The Forgotten Server 0.3.7
+ * License: GNU General Public License v3.0 - https://www.gnu.org/licenses/gpl-3.0.html
+ *
+ * Depot system: player-specific storage, 
+ * depot limits enforcement, stacking logic, 
+ * and integration with container hierarchy.
+ */
 
-#ifndef __DEPOT__
-#define __DEPOT__
+#ifndef OTX_DEPOT_H
+#define OTX_DEPOT_H
+
 #include "container.h"
 
 class Depot : public Container
 {
 	public:
-		Depot(uint16_t type);
-		virtual ~Depot() {}
+		explicit Depot(uint16_t type);
+		~Depot() override = default;
 
-		virtual Depot* getDepot() {return this;}
-		virtual const Depot* getDepot() const {return this;}
+		Depot* getDepot() override { return this; }
+		const Depot* getDepot() const override { return this; }
 
-		//serialization
-		virtual Attr_ReadValue readAttr(AttrTypes_t attr, PropStream& propStream);
+		Attr_ReadValue readAttr(AttrTypes_t attr, PropStream& propStream) override;
 
 		uint32_t getDepotId() const;
 
-		void setMaxDepotLimit(uint32_t count) {depotLimit = count;}
+		void setMaxDepotLimit(uint32_t depotCount) { depotLimit = depotCount; }
+		uint32_t getMaxDepotLimit() const { return depotLimit; }
+		void setInbox(bool value) { inbox = value; }
+		bool isInbox() const { return inbox; }
 
-		//cylinder implementations
-		virtual Cylinder* getParent() {return Item::getParent();}
-		virtual const Cylinder* getParent() const {return Item::getParent();}
-		virtual bool isRemoved() const {return Item::isRemoved();}
-		virtual Position getPosition() const {return Item::getPosition();}
-		virtual Tile* getTile() {return Item::getTile();}
-		virtual const Tile* getTile() const {return Item::getTile();}
-		virtual Item* getItem() {return this;}
-		virtual const Item* getItem() const {return this;}
-		virtual Creature* getCreature() {return NULL;}
-		virtual const Creature* getCreature() const {return NULL;}
+		Cylinder* getParent() override { return Item::getParent(); }
+		const Cylinder* getParent() const override { return Item::getParent(); }
+		bool isRemoved() const override { return Item::isRemoved(); }
+		Position getPosition() const override { return Item::getPosition(); }
+		Tile* getTile() override { return Item::getTile(); }
+		const Tile* getTile() const override { return Item::getTile(); }
+		Item* getItem() override { return this; }
+		const Item* getItem() const override { return this; }
+		Creature* getCreature() override { return nullptr; }
+		const Creature* getCreature() const override { return nullptr; }
 
-		virtual ReturnValue __queryAdd(int32_t index, const Thing* thing, uint32_t count,
-			uint32_t flags, Creature* actor = NULL) const;
+		ReturnValue __queryAdd(int32_t index, const Thing* thing, uint32_t count, uint32_t flags, Creature* actor = nullptr) const override;
 
-		virtual ReturnValue __queryMaxCount(int32_t index, const Thing* thing, uint32_t count,
-			uint32_t& maxQueryCount, uint32_t flags) const;
+		ReturnValue __queryMaxCount(int32_t index, const Thing* thing, uint32_t count, uint32_t& maxQueryCount,
+			uint32_t flags) const override;
 
-		virtual void postAddNotification(Creature* actor, Thing* thing, const Cylinder* oldParent,
-			int32_t index, CylinderLink_t link = LINK_OWNER);
-		virtual void postRemoveNotification(Creature* actor, Thing* thing, const Cylinder* newParent,
-			int32_t index, bool isCompleteRemoval, CylinderLink_t link = LINK_OWNER);
+		void postAddNotification(Creature* actor, Thing* thing, const Cylinder* oldParent, int32_t index,
+			CylinderLink_t link = LINK_OWNER) override;
+		void postRemoveNotification(Creature* actor, Thing* thing, const Cylinder* newParent, int32_t index, bool isCompleteRemoval,
+			CylinderLink_t link = LINK_OWNER) override;
 
-		//overrides
-		virtual bool canRemove() const {return false;}
+		bool canRemove() const override { return false; }
 
 	private:
 		uint32_t depotLimit;
+		bool inbox = false;
 };
 
 inline uint32_t Depot::getDepotId() const
 {
 	bool ok;
 	int32_t v = getIntegerAttribute("depotid", ok);
-	if(ok)
-		return (uint32_t)v;
+	if (ok)
+	{
+		return static_cast<uint32_t>(v);
+	}
 
 	return 0;
 }
-#endif
+
+#endif // OTX_DEPOT_H

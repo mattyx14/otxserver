@@ -1,28 +1,56 @@
 local config = {
-	broadcast = {120, 30},
+	broadcast = { 120, 30 },
 	flags = 13,
 	delay = 120,
-	events = 30
+	step = 30
 }
 
-local function executeSave(seconds)
-	if(isInArray(config.broadcast, seconds)) then
-		doBroadcastMessage("Server save within " .. seconds .. " seconds, please mind it may freeze!")
+local scheduledSave = 0
+
+local function scheduleSave(callback, delay, seconds)
+	local event = addEvent(callback, delay, seconds)
+	if not event then
+		print("[Error - Server Save] Could not schedule the server save countdown.")
+		return 0
+	end
+	return event
+end
+
+local function executeGlobalSave(seconds)
+	if isInArray(config.broadcast, seconds) then
+		doBroadcastMessage("Server save in " .. seconds .. " seconds.")
 	end
 
-	if(seconds > 0) then
-		addEvent(executeSave, config.events * 1000, seconds - config.events)
+	if seconds > 0 then
+		scheduledSave = scheduleSave(executeGlobalSave, config.step * 1000, seconds - config.step)
 	else
-		doSaveServer(config.flags)
+		doBroadcastMessage("Server save in progress...")
+		if doSaveServer(config.flags) then
+			doBroadcastMessage("Server save complete.")
+		else
+			print("[Error - Server Save] Scheduled server save failed; check the server log.")
+			doBroadcastMessage("Server save failed. Please contact an administrator.")
+		end
+		scheduledSave = 0
 	end
 end
 
 function onThink(interval)
-	if(table.maxn(config.broadcast) == 0) then
-		doSaveServer(config.flags)
-	else
-		executeSave(config.delay)
+	-- Respect /save system
+	if scheduledSave > 0 then
+		return true
 	end
 
+	-- Prevent conflict with async save
+	if savingEvent and savingEvent > 0 then
+		return true
+	end
+
+	-- Prevent multiple global saves
+	if asyncRunning then
+		return true
+	end
+
+	scheduledSave = scheduleSave(executeGlobalSave, 1000, config.delay)
 	return true
 end

@@ -1,18 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Frost Dragon" nameDescription="a frost dragon" race="undead" experience="2300" speed="260" manacost="0">
+<monster name="Frost Dragon" nameDescription="a frost dragon" race="undead" experience="2100" speed="269" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_LIFEDRAIN"; attacks #3 name="speed"; attacks #4 name="speed"; attacks #5 name="combat" type="COMBAT_ICEDAMAGE"; attacks #6 name="combat" type="COMBAT_ICEDAMAGE"; attacks #7 name="combat" type="COMBAT_PHYSICALDAMAGE"; attacks #8 name="speed"; defenses #1 name="combat" type="COMBAT_HEALING"; defenses #2 name="speed" -->
 	<health now="1800" max="1800"/>
 	<look type="248" corpse="7091"/>
-	<targetchange interval="5000" chance="6"/>
+	<targetchange interval="4000" chance="10"/>
 	<strategy attack="100" defense="0"/>
 	<flags>
 		<flag summonable="0"/>
 		<flag attackable="1"/>
 		<flag hostile="1"/>
-		<flag illusionable="1"/>
+		<flag illusionable="0"/>
 		<flag convinceable="0"/>
 		<flag pushable="0"/>
 		<flag canpushitems="1"/>
 		<flag canpushcreatures="1"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="70"/>
 		<flag runonhealth="250"/>
@@ -55,29 +58,26 @@
 	<voices interval="5000" chance="10">
 		<voice sentence="YOU WILL FREEZE!" yell="1"/>
 		<voice sentence="ZCHHHHH!" yell="1"/>
-		<voice sentence="I am so cool" yell="1"/>
-		<voice sentence="Chill out!." yell="1"/>
+		<voice sentence="I am so cool." yell="0"/>
+		<voice sentence="Chill out!" yell="0"/>
 	</voices>
 	<loot>
-		<item id="2148" countmax="95" chance="23000"/><!-- gold coin -->
-		<item id="2148" countmax="90" chance="23000"/><!-- gold coin -->
-		<item id="2148" countmax="85" chance="23000"/><!-- gold coin -->
-		<item id="2148" countmax="80" chance="23000"/><!-- gold coin -->
-		<item id="2672" countmax="5" chance="11500"/><!-- dragon ham -->
-		<item id="2547" countmax="6" chance="4100"/><!-- power bolt -->
-		<item id="2796" chance="11000"/><!-- green mushroom -->
-		<item id="1976" chance="9500"/><!-- gemmed book -->
-		<item id="2146" chance="6200"/><!-- small sapphire -->
-		<item id="7441" chance="5500"/><!-- ice cube -->
-		<item id="2167" chance="5500"/><!-- energy ring -->
-		<item id="2033" chance="3000"/><!-- golden mug -->
-		<item id="7290" chance="500"/><!-- shard -->
-		<item id="2177" chance="400"/><!-- life crystal -->
-		<item id="2492" chance="300"/><!-- dragon scale mail -->
-		<item id="2479" chance="300"/><!-- strange helmet -->
-		<item id="2498" chance="300"/><!-- royal helmet -->
-		<item id="2528" chance="200"/><!-- tower shield -->
+		<item id="2148" countmax="207" chance="99110"/><!-- gold coin -->
+		<item id="2672" countmax="2" chance="83040"/><!-- dragon ham -->
+		<item id="2796" chance="10710"/><!-- green mushroom -->
+		<item id="7441" chance="6250"/><!-- ice cube -->
+		<item id="1976" chance="8500"/><!-- book -->
+		<item id="2547" countmax="6" chance="5360"/><!-- power bolt -->
+		<item id="2033" chance="5360"/><!-- golden mug -->
+		<item id="2167" chance="2680"/><!-- energy ring -->
+		<item id="2146" chance="1790"/><!-- small sapphire -->
+		<item id="2479" chance="890"/><!-- strange helmet -->
+		<item id="2177" chance="890"/><!-- life crystal -->
+		<item id="7290" chance="520"/><!-- shard -->
+		<item id="2396" chance="310"/><!-- ice rapier -->
+		<item id="2528" chance="290"/><!-- tower shield -->
+		<item id="2498" chance="230"/><!-- royal helmet -->
+		<item id="2492" chance="100"/><!-- dragon scale mail -->
 		<item id="7402" chance="100"/><!-- dragon slayer -->
-		<item id="2396" chance="100"/><!-- ice rapier -->
 	</loot>
 </monster>

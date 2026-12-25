@@ -21,6 +21,9 @@
 		<monster name="Wasp" x="1" y="1" z="4" spawntime="60" />
 		<monster name="Wasp" x="-1" y="2" z="4" spawntime="60" />
 	</spawn>
+	<spawn centerx="106" centery="364" centerz="4" radius="1">
+		<npc name="merchant glut" x="0" y="0" z="4" spawntime="60" direction="2" />
+	</spawn>
 	<spawn centerx="316" centery="420" centerz="4" radius="5">
 		<monster name="Elf Scout" x="0" y="-3" z="4" spawntime="60" />
 		<monster name="Elf Arcanist" x="2" y="-3" z="4" spawntime="60" />
@@ -214,19 +217,47 @@
 		<monster name="Orc Berserker" x="1" y="0" z="6" spawntime="60" />
 		<monster name="Orc Spearman" x="0" y="4" z="6" spawntime="60" />
 	</spawn>
+	<spawn centerx="114" centery="358" centerz="6" radius="1">
+		<monster name="Hunter" x="-1" y="-1" z="6" spawntime="60" direction="2" />
+		<monster name="Hunter" x="0" y="0" z="6" spawntime="60" direction="2" />
+	</spawn>
+	<spawn centerx="124" centery="358" centerz="6" radius="1">
+		<monster name="Hunter" x="1" y="1" z="6" spawntime="60" direction="2" />
+	</spawn>
 	<spawn centerx="312" centery="358" centerz="6" radius="5">
 		<monster name="Orc Berserker" x="-2" y="-3" z="6" spawntime="60" />
 		<monster name="Orc Spearman" x="-5" y="0" z="6" spawntime="60" />
 		<monster name="Orc Shaman" x="2" y="4" z="6" spawntime="60" />
+	</spawn>
+	<spawn centerx="128" centery="359" centerz="6" radius="1">
+		<monster name="Demon Skeleton" x="-1" y="1" z="6" spawntime="90" />
 	</spawn>
 	<spawn centerx="300" centery="359" centerz="6" radius="5">
 		<monster name="Orc Spearman" x="0" y="-5" z="6" spawntime="60" />
 		<monster name="Orc Leader" x="1" y="-1" z="6" spawntime="60" />
 		<monster name="Orc Shaman" x="-4" y="3" z="6" spawntime="60" />
 	</spawn>
+	<spawn centerx="107" centery="362" centerz="6" radius="1">
+		<npc name="Banker" x="0" y="0" z="6" spawntime="60" direction="2" />
+	</spawn>
+	<spawn centerx="123" centery="363" centerz="6" radius="1">
+		<monster name="Goblin" x="0" y="1" z="6" spawntime="60" direction="2" />
+	</spawn>
 	<spawn centerx="277" centery="364" centerz="6" radius="5">
 		<monster name="Orc" x="-4" y="2" z="6" spawntime="60" />
 		<monster name="Orc Berserker" x="0" y="2" z="6" spawntime="60" />
+	</spawn>
+	<spawn centerx="123" centery="365" centerz="6" radius="1">
+		<monster name="Gozzler" x="0" y="0" z="6" spawntime="60" direction="2" />
+	</spawn>
+	<spawn centerx="120" centery="366" centerz="6" radius="1">
+		<monster name="Hunter" x="0" y="0" z="6" spawntime="60" direction="2" />
+	</spawn>
+	<spawn centerx="112" centery="367" centerz="6" radius="1">
+		<monster name="Rotworm" x="1" y="-1" z="6" spawntime="90" />
+	</spawn>
+	<spawn centerx="130" centery="370" centerz="6" radius="1">
+		<monster name="Dragon" x="0" y="0" z="6" spawntime="90" />
 	</spawn>
 	<spawn centerx="278" centery="372" centerz="6" radius="5">
 		<monster name="Orc Spearman" x="-2" y="-2" z="6" spawntime="60" />
@@ -376,11 +407,11 @@
 		<monster name="Snake" x="2" y="1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="66" centery="79" centerz="7" radius="5">
-		<monster name="spider" x="0" y="-1" z="7" spawntime="60" />
+		<monster name="Spider" x="0" y="-1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="78" centery="79" centerz="7" radius="5">
 		<monster name="Snake" x="-1" y="-1" z="7" spawntime="60" />
-		<monster name="spider" x="-3" y="1" z="7" spawntime="60" />
+		<monster name="Spider" x="-3" y="1" z="7" spawntime="60" />
 		<monster name="Snake" x="4" y="1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="110" centery="80" centerz="7" radius="5">
@@ -425,36 +456,6 @@
 	</spawn>
 	<spawn centerx="435" centery="235" centerz="7" radius="1">
 		<npc name="Riona" x="0" y="-1" z="7" spawntime="60" />
-	</spawn>
-	<spawn centerx="377" centery="265" centerz="7" radius="15">
-		<monster name="spider" x="-3" y="-10" z="7" spawntime="60" />
-		<monster name="Snake" x="-6" y="-9" z="7" spawntime="60" />
-		<monster name="Snake" x="-9" y="-7" z="7" spawntime="60" />
-		<monster name="Deer" x="-2" y="-7" z="7" spawntime="60" />
-		<monster name="spider" x="0" y="-5" z="7" spawntime="60" />
-		<monster name="Snake" x="0" y="-4" z="7" spawntime="60" />
-		<monster name="Deer" x="1" y="0" z="7" spawntime="60" />
-		<monster name="Snake" x="-3" y="5" z="7" spawntime="60" />
-		<monster name="Snake" x="-12" y="8" z="7" spawntime="60" />
-	</spawn>
-	<spawn centerx="318" centery="269" centerz="7" radius="25">
-		<monster name="Deer" x="-14" y="-10" z="7" spawntime="60" />
-		<monster name="Snake" x="-5" y="-7" z="7" spawntime="60" />
-		<monster name="Deer" x="-17" y="-5" z="7" spawntime="60" />
-		<monster name="spider" x="5" y="-5" z="7" spawntime="60" />
-		<monster name="spider" x="11" y="-5" z="7" spawntime="60" />
-		<monster name="Snake" x="-2" y="2" z="7" spawntime="60" />
-		<monster name="Snake" x="1" y="2" z="7" spawntime="60" />
-		<monster name="Deer" x="-16" y="3" z="7" spawntime="60" />
-		<monster name="Snake" x="4" y="4" z="7" spawntime="60" />
-		<monster name="Snake" x="-1" y="7" z="7" spawntime="60" />
-		<monster name="spider" x="17" y="8" z="7" spawntime="60" />
-		<monster name="spider" x="18" y="9" z="7" spawntime="60" />
-	</spawn>
-	<spawn centerx="354" centery="281" centerz="7" radius="10">
-		<monster name="spider" x="-5" y="-8" z="7" spawntime="60" />
-		<monster name="Snake" x="-2" y="-6" z="7" spawntime="60" />
-		<monster name="Snake" x="1" y="-3" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="123" centery="318" centerz="7" radius="1">
 		<npc name="The Forgotten King" x="-1" y="0" z="7" spawntime="60" />
@@ -558,6 +559,7 @@
 		<monster name="Orc Warrior" x="-2" y="-2" z="7" spawntime="60" />
 		<monster name="Orc Berserker" x="4" y="0" z="7" spawntime="60" />
 	</spawn>
+	<spawn centerx="194" centery="378" centerz="7" radius="1" />
 	<spawn centerx="251" centery="384" centerz="7" radius="2">
 		<monster name="Orc Spearman" x="1" y="-1" z="7" spawntime="60" />
 		<monster name="Orc" x="0" y="1" z="7" spawntime="60" />
@@ -854,12 +856,12 @@
 		<monster name="Scorpion" x="0" y="2" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="209" centery="541" centerz="7" radius="5">
-		<monster name="spider" x="5" y="0" z="7" spawntime="60" />
+		<monster name="Spider" x="5" y="0" z="7" spawntime="60" />
 		<monster name="Snake" x="0" y="2" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="231" centery="543" centerz="7" radius="5">
 		<monster name="Snake" x="0" y="-5" z="7" spawntime="60" />
-		<monster name="Poison spider" x="1" y="-1" z="7" spawntime="60" />
+		<monster name="Poison Spider" x="1" y="-1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="127" centery="547" centerz="7" radius="5">
 		<monster name="Deer" x="1" y="-2" z="7" spawntime="60" />
@@ -867,12 +869,12 @@
 	</spawn>
 	<spawn centerx="197" centery="547" centerz="7" radius="5">
 		<monster name="Snake" x="0" y="-5" z="7" spawntime="60" />
-		<monster name="spider" x="-4" y="-3" z="7" spawntime="60" />
+		<monster name="Spider" x="-4" y="-3" z="7" spawntime="60" />
 		<monster name="Snake" x="-2" y="1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="219" centery="548" centerz="7" radius="5">
 		<monster name="Snake" x="-2" y="-3" z="7" spawntime="60" />
-		<monster name="Poison spider" x="2" y="3" z="7" spawntime="60" />
+		<monster name="Poison Spider" x="2" y="3" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="278" centery="548" centerz="7" radius="5">
 		<monster name="Wolf" x="-1" y="-2" z="7" spawntime="60" />
@@ -887,8 +889,8 @@
 	</spawn>
 	<spawn centerx="259" centery="557" centerz="7" radius="5">
 		<monster name="Snake" x="-3" y="-4" z="7" spawntime="60" />
-		<monster name="Poison spider" x="-2" y="1" z="7" spawntime="60" />
-		<monster name="spider" x="4" y="3" z="7" spawntime="60" />
+		<monster name="Poison Spider" x="-2" y="1" z="7" spawntime="60" />
+		<monster name="Spider" x="4" y="3" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="207" centery="559" centerz="7" radius="5">
 		<monster name="Snake" x="0" y="-5" z="7" spawntime="60" />
@@ -902,13 +904,13 @@
 	</spawn>
 	<spawn centerx="202" centery="573" centerz="7" radius="5">
 		<monster name="Snake" x="2" y="-4" z="7" spawntime="60" />
-		<monster name="spider" x="-1" y="3" z="7" spawntime="60" />
+		<monster name="Spider" x="-1" y="3" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="187" centery="574" centerz="7" radius="5">
 		<monster name="Dragon" x="-2" y="-1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="249" centery="580" centerz="7" radius="5">
-		<monster name="spider" x="-1" y="-1" z="7" spawntime="60" />
+		<monster name="Spider" x="-1" y="-1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="171" centery="583" centerz="7" radius="5">
 		<monster name="Dragon" x="2" y="-3" z="7" spawntime="60" />
@@ -922,7 +924,7 @@
 		<monster name="Snake" x="5" y="0" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="238" centery="589" centerz="7" radius="5">
-		<monster name="Poison spider" x="-3" y="-3" z="7" spawntime="60" />
+		<monster name="Poison Spider" x="-3" y="-3" z="7" spawntime="60" />
 		<monster name="Snake" x="1" y="3" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="196" centery="590" centerz="7" radius="5">
@@ -932,7 +934,7 @@
 		<monster name="Dragon Lord" x="0" y="1" z="7" spawntime="60" />
 	</spawn>
 	<spawn centerx="260" centery="597" centerz="7" radius="5">
-		<monster name="Poison spider" x="-4" y="-3" z="7" spawntime="60" />
+		<monster name="Poison Spider" x="-4" y="-3" z="7" spawntime="60" />
 		<monster name="Tarantula" x="-3" y="-1" z="7" spawntime="60" />
 		<monster name="Tarantula" x="1" y="2" z="7" spawntime="60" />
 	</spawn>
@@ -948,7 +950,7 @@
 		<monster name="Skeleton" x="-3" y="5" z="8" spawntime="60" />
 	</spawn>
 	<spawn centerx="66" centery="80" centerz="8" radius="5">
-		<monster name="spider" x="1" y="1" z="8" spawntime="60" />
+		<monster name="Spider" x="1" y="1" z="8" spawntime="60" />
 	</spawn>
 	<spawn centerx="107" centery="83" centerz="8" radius="5">
 		<monster name="Wolf" x="3" y="-2" z="8" spawntime="60" />
@@ -1109,16 +1111,16 @@
 		<monster name="Bat" x="0" y="-2" z="8" spawntime="60" />
 	</spawn>
 	<spawn centerx="76" centery="68" centerz="9" radius="5">
-		<monster name="spider" x="-1" y="-1" z="9" spawntime="60" />
+		<monster name="Spider" x="-1" y="-1" z="9" spawntime="60" />
 		<monster name="Bug" x="4" y="-1" z="9" spawntime="60" />
 	</spawn>
 	<spawn centerx="84" centery="76" centerz="9" radius="5">
 		<monster name="Bug" x="-2" y="-4" z="9" spawntime="60" />
-		<monster name="spider" x="1" y="1" z="9" spawntime="60" />
+		<monster name="Spider" x="1" y="1" z="9" spawntime="60" />
 	</spawn>
 	<spawn centerx="73" centery="78" centerz="9" radius="5">
-		<monster name="spider" x="-2" y="-3" z="9" spawntime="60" />
-		<monster name="spider" x="-1" y="2" z="9" spawntime="60" />
+		<monster name="Spider" x="-2" y="-3" z="9" spawntime="60" />
+		<monster name="Spider" x="-1" y="2" z="9" spawntime="60" />
 	</spawn>
 	<spawn centerx="110" centery="81" centerz="9" radius="5">
 		<monster name="Minotaur" x="1" y="0" z="9" spawntime="60" />
@@ -1228,12 +1230,12 @@
 		<monster name="Bat" x="-1" y="-1" z="9" spawntime="60" />
 	</spawn>
 	<spawn centerx="80" centery="81" centerz="10" radius="5">
-		<monster name="spider" x="-3" y="-2" z="10" spawntime="60" />
+		<monster name="Spider" x="-3" y="-2" z="10" spawntime="60" />
 		<monster name="Bug" x="1" y="-2" z="10" spawntime="60" />
-		<monster name="spider" x="0" y="3" z="10" spawntime="60" />
+		<monster name="Spider" x="0" y="3" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="73" centery="85" centerz="10" radius="5">
-		<monster name="Poison spider" x="-2" y="0" z="10" spawntime="60" />
+		<monster name="Poison Spider" x="-2" y="0" z="10" spawntime="60" />
 		<monster name="Snake" x="0" y="1" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="112" centery="88" centerz="10" radius="5">
@@ -1245,7 +1247,7 @@
 		<monster name="Orc Spearman" x="1" y="1" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="68" centery="95" centerz="10" radius="5">
-		<monster name="Poison spider" x="-4" y="-2" z="10" spawntime="60" />
+		<monster name="Poison Spider" x="-4" y="-2" z="10" spawntime="60" />
 		<monster name="Bug" x="2" y="0" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="116" centery="96" centerz="10" radius="5">
@@ -1313,24 +1315,24 @@
 		<monster name="Scorpion" x="2" y="5" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="243" centery="590" centerz="10" radius="5">
-		<monster name="Beholder" x="0" y="0" z="10" spawntime="60" />
+		<monster name="Bonelord" x="0" y="0" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="220" centery="602" centerz="10" radius="5">
 		<monster name="Scorpion" x="-2" y="-1" z="10" spawntime="60" />
 		<monster name="Scorpion" x="0" y="1" z="10" spawntime="60" />
 	</spawn>
 	<spawn centerx="66" centery="90" centerz="11" radius="5">
-		<monster name="Poison spider" x="-1" y="0" z="11" spawntime="60" />
+		<monster name="Poison Spider" x="-1" y="0" z="11" spawntime="60" />
 	</spawn>
 	<spawn centerx="70" centery="95" centerz="11" radius="5">
-		<monster name="Poison spider" x="1" y="2" z="11" spawntime="60" />
+		<monster name="Poison Spider" x="1" y="2" z="11" spawntime="60" />
 	</spawn>
 	<spawn centerx="61" centery="102" centerz="11" radius="5">
-		<monster name="Poison spider" x="2" y="-1" z="11" spawntime="60" />
-		<monster name="Poison spider" x="3" y="0" z="11" spawntime="60" />
+		<monster name="Poison Spider" x="2" y="-1" z="11" spawntime="60" />
+		<monster name="Poison Spider" x="3" y="0" z="11" spawntime="60" />
 	</spawn>
 	<spawn centerx="57" centery="108" centerz="11" radius="5">
-		<monster name="Poison spider" x="-1" y="0" z="11" spawntime="60" />
+		<monster name="Poison Spider" x="-1" y="0" z="11" spawntime="60" />
 	</spawn>
 	<spawn centerx="154" centery="426" centerz="11" radius="5">
 		<monster name="Necromancer" x="3" y="-3" z="11" spawntime="60" />

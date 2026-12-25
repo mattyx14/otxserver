@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Dreadwing" nameDescription="Dreadwing" race="blood" experience="3750" speed="245" manacost="0">
+<monster name="Dreadwing" nameDescription="Dreadwing" race="blood" experience="3750" speed="305" manacost="0"><!-- Canary source spells (migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_EARTHDAMAGE"; attacks #3 name="combat" type="COMBAT_DROWNDAMAGE"; attacks #4 name="mutated bat curse"; attacks #5 name="condition" type="CONDITION_POISON"; defenses #1 name="combat" type="COMBAT_HEALING" -->
 	<health now="8500" max="8500"/>
 	<look type="307" corpse="9829"/>
 	<targetchange interval="2000" chance="10"/>
@@ -15,7 +15,11 @@
 		<flag canpushcreatures="1"/>
 		<flag targetdistance="1"/>
 		<flag staticattack="90"/>
-		<flag runonhealth="0"/>
+		<flag runonhealth="100"/>
+		<flag hidehealth="0"/>
+		<flag canwalkonenergy="1"/>
+		<flag canwalkonfire="1"/>
+		<flag canwalkonpoison="1"/>
 	</flags>
 	<attacks>
 		<attack name="melee" interval="2000" skill="40" attack="100" />
@@ -29,4 +33,8 @@
 		<immunity earth="1"/>
 		<immunity invisible="1"/>
 	</immunities>
+	<voices interval="5000" chance="10">
+		<voice sentence="More blood! More!"/>
+	</voices>
+	<!-- Canary pending: elements, immunities, summons, target-selection weights, mitigation, rewardBoss, isBlockable and Lua events; OTX combat and appearances retained. Empty Canary loot and existing OTX loot retained pending review. -->
 </monster>

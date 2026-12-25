@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<monster name="Orc Shaman" nameDescription="a orc shaman" race="blood" experience="110" speed="180" manacost="0">
+<monster name="Orc Shaman" nameDescription="a orc shaman" race="blood" experience="110" speed="180" manacost="0"><!-- Canary source spells (defense migration pending): attacks #1 name="melee"; attacks #2 name="combat" type="COMBAT_ENERGYDAMAGE"; attacks #3 name="combat" type="COMBAT_FIREDAMAGE"; defenses #1 name="combat" type="COMBAT_HEALING" -->
+	<!-- Canary mitigation and target selection are not adapted. -->
 	<health now="115" max="115"/>
 	<look type="6" corpse="5978"/>
 	<targetchange interval="5000" chance="8"/>
@@ -16,39 +17,51 @@
 		<flag targetdistance="4"/>
 		<flag staticattack="90"/>
 		<flag runonhealth="15"/>
+		<flag canwalkonenergy="0"/>
+		<flag canwalkonfire="0"/>
+		<flag canwalkonpoison="0"/>
 	</flags>
 	<attacks>
-		<attack name="melee" interval="2000" skill="10" attack="15"/>
-		<attack name="energy" interval="1000" chance="13" range="7" min="-20" max="-30">
-			<attribute key="shootEffect" value="energy"/>
-			<attribute key="areaEffect" value="energy"/>
+		<!-- Canary attack #1: name=melee; timing and damage distribution differ. -->
+		<attack name="melee" interval="2000" chance="100" min="0" max="-15"/>
+		<!-- Canary attack #2: name=combat type=COMBAT_ENERGYDAMAGE; timing and damage distribution differ. -->
+		<attack name="energy" interval="2000" chance="15" range="7" min="-20" max="-31">
+			<attribute key="shootEffect" value="energyball"/>
 		</attack>
-		<attack name="fire" interval="1000" chance="8" range="7" radius="1" target="1" min="-5" max="-45">
+		<!-- Canary attack #3: name=combat type=COMBAT_FIREDAMAGE; timing and damage distribution differ. -->
+		<attack name="fire" interval="2000" chance="5" range="7" radius="1" target="1" min="-5" max="-43">
 			<attribute key="shootEffect" value="fire"/>
-			<attribute key="areaEffect" value="firearea"/>
 		</attack>
 	</attacks>
 	<defenses armor="8" defense="10">
+		<!-- Canary defense #1: name=combat type=COMBAT_HEALING; OTX parameters retained. -->
 		<defense name="healing" interval="1000" chance="25" min="27" max="43">
 			<attribute key="areaEffect" value="blueshimmer"/>
 		</defense>
 	</defenses>
 	<elements>
 		<element energyPercent="50"/>
-		<element holyPercent="25"/>
-		<element earthPercent="-5"/>
+		<element holyPercent="10"/>
+		<element earthPercent="-10"/>
 		<element deathPercent="-5"/>
 	</elements>
+	<!-- Existing OTX invisible immunity retained; Canary condition immunities differ. -->
 	<immunities>
 		<immunity invisible="1"/>
 	</immunities>
 	<voices interval="5000" chance="10">
 		<voice sentence="Huumans stinkk!"/>
+		<voice sentence="Grak brrretz gulu."/>
 	</voices>
 	<summons maxSummons="4">
 		<summon name="Snake" interval="1000" chance="25" max="4"/>
 	</summons>
 	<loot>
+		<!-- Existing OTX loot retained; Canary items 2824 and 23986 and remaining differences require review. -->
+		<item id="11113" chance="2100"/><!-- orc tooth -->
+		<item id="12408" chance="10300"/><!-- broken shamanic staff -->
+		<item id="12434" chance="6860"/><!-- shamanic hood -->
+		<item id="12435" chance="4300"/><!-- orc leather -->
 		<item id="2148" countmax="5" chance="61000"/><!-- gold coin -->
 		<item id="2686" countmax="2" chance="10000"/><!-- corncob -->
 		<item id="2458" chance="9500"/><!-- chain helmet -->
