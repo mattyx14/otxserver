@@ -35,6 +35,7 @@ struct LuaVariant;
 class Lua {
 public:
 	static void load(lua_State* L);
+	static void closeShellAccess(lua_State* L);
 
 	static std::string getErrorDesc(ErrorCode_t code);
 

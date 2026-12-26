@@ -372,6 +372,7 @@ void CanaryServer::loadModules() {
 	if (!g_luaEnvironment().getLuaState()) {
 		g_luaEnvironment().initState();
 	}
+	g_luaEnvironment().applyShellAccessSetting();
 
 	logger.info("Loading modules and scripts...");
 

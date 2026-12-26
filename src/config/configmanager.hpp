@@ -37,6 +37,10 @@ public:
 		return configFileLua;
 	};
 
+	[[nodiscard]] bool isLoaded() const {
+		return loaded;
+	}
+
 	[[nodiscard]] const std::string &getString(const ConfigKey_t &key, const std::source_location &location = std::source_location::current()) const;
 	[[nodiscard]] int32_t getNumber(const ConfigKey_t &key, const std::source_location &location = std::source_location::current()) const;
 	[[nodiscard]] bool getBoolean(const ConfigKey_t &key, const std::source_location &location = std::source_location::current()) const;
