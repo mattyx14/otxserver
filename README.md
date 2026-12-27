@@ -1,27 +1,44 @@
-# The OTX Server - Based on: Canary Server
+# OTX Server
 
 ## Builds
-[![Build - Ubuntu](https://github.com/mattyx14/otxserver/actions/workflows/build-ubuntu.yml/badge.svg)](https://github.com/mattyx14/otxserver/actions/workflows/build-ubuntu.yml)
-[![Build - Windows](https://github.com/mattyx14/otxserver/actions/workflows/build-windows-cmake.yml/badge.svg)](https://github.com/mattyx14/otxserver/actions/workflows/build-windows-cmake.yml)
+[![CI](https://github.com/mattyx14/otxserver/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mattyx14/otxserver/actions/workflows/ci.yml?query=branch%3Amain)
 
-## What is OTX Server 6 Series
-We are trying to create the perfect custom OpenTibia server.
-<br>It is a fork of the from: [OTServBR-Global](https://github.com/opentibiabr/canary) project.
+The CI workflow includes checks, Lua tests, and builds for Windows, Linux, macOS, and Docker. Build jobs run when the relevant files change or when the workflow is started manually.
 
-## How Compile:
-We currently provide build instructions for the following systems:
-* [Windows Tutorial for OTX 6](https://github.com/mattyx14/otxserver/wiki/Compiling-on-Windows-(OTX-6-))
+## About the project
 
-## OpenTibia Comunity:
-With downloads, support, tutorials, Lua scripts, C++ codes, PHP codes and more ...
+OTX Server is an open-source OpenTibia server based on [Canary](https://github.com/opentibiabr/canary). This branch contains the modern OTX Server codebase, with C++ sources, Lua scripts, game data, and tools for building and running the server.
+
+## Project highlights
+
+- C++ server with Lua scripts and configurable game data.
+- CMake and vcpkg configuration, with Windows, Linux, macOS, and Docker builds in CI.
+- MySQL/MariaDB database support and a server schema.
+- Automated checks and Lua tests through GitHub Actions.
+
+## Documentation
+
+- [Windows build guide](https://github.com/mattyx14/otxserver/wiki/Compiling-on-Windows-(OTX-6-))
+- [GitHub Actions](https://github.com/mattyx14/otxserver/actions)
+- [Project license](LICENSE)
+
+## OpenTibia community
+
+Community sites with downloads, support, tutorials, scripts, and other resources:
 * [OTServ Brasil](https://docs.opentibiabr.com/) - [Português/English]
 * [Tibiaking](https://tibiaking.com/) - [Português]
 * [OTLand](https://otland.net/) - [English]
 * [Tibia Face](https://tibiaface.foroactivo.com/) - [Español]
 
-## Old Server Series:
-Server created with TFS 0.3.7-(AKA 0.4) with endless improvements that make it ideal for old school servers based on 8.6, clearly it should be used completely with its data defined there.
-* [OTX Server 2](https://github.com/mattyx14/otxserver/tree/otxserv2)
+## Other OTX Server generations
+
+[OTX Server 2](https://github.com/mattyx14/otxserver/tree/otxserv2) is the actively maintained classic server, based on the TFS 0.3.7/0.4 generation and focused on 8.6. It has its own code, data, documentation, and license.
+
+The former OTX Server 3, 4, 5, and 6 branches are preserved as [historical archive tags](https://github.com/mattyx14/otxserver/tags). They remain available for reference but are no longer active development branches.
+
+## License
+
+The `main` branch includes the [GNU General Public License, version 2](LICENSE). OTX Server 2 has a separate [GNU General Public License, version 3](https://github.com/mattyx14/otxserver/blob/otxserv2/LICENSE) in its own branch. Check the license in the branch you use.
 
 ## Contacts OTX Server 2:
 - <b>Matty(English & Spanish):</b><br>
