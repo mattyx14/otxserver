@@ -34,6 +34,10 @@ Community sites with downloads, support, tutorials, scripts, and other resources
 
 [OTX Server 2](https://github.com/mattyx14/otxserver/tree/otxserv2) is the actively maintained classic server, based on the TFS 0.3.7/0.4 generation and focused on 8.6. It has its own code, data, documentation, and license.
 
+[![OTX Server 2 CMake builds](https://github.com/mattyx14/otxserver/actions/workflows/cmake-build.yml/badge.svg?branch=otxserv2)](https://github.com/mattyx14/otxserver/actions/workflows/cmake-build.yml?query=branch%3Aotxserv2)
+
+This workflow builds OTX Server 2 with CMake on Windows and Linux.
+
 The former OTX Server 3, 4, 5, and 6 branches are preserved as [historical archive tags](https://github.com/mattyx14/otxserver/tags). They remain available for reference but are no longer active development branches.
 
 ## License
