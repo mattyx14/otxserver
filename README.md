@@ -28,6 +28,8 @@ The current Windows x64 CMake executable is built with `/MT`, includes the Micro
 
 If you would like to support the ongoing development of OTX Server 2, you can make a voluntary donation through [PayPal](https://www.paypal.com/donate/?hosted_button_id=NYNGELYL6LLU6). Thank you for your support!
 
+[![Support OTX Server 2 with PayPal](https://img.shields.io/badge/Support%20OTX%20Server%202-PayPal-0070BA?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=NYNGELYL6LLU6)
+
 ### Contacts:
 - <b>Matty(English & Spanish):</b><br>
 Facebook: https://www.facebook.com/Mattyx14/<br>
