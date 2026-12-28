@@ -1,5 +1,7 @@
 # OTX Server
 
+<a href="https://www.paypal.com/donate/?hosted_button_id=NYNGELYL6LLU6"><img src="https://img.shields.io/badge/Support%20OTX%20Server%202-PayPal-0070BA?style=for-the-badge&logo=paypal&logoColor=white" alt="Support OTX Server 2 with PayPal" width="400"></a>
+
 ## Builds
 [![CI](https://github.com/mattyx14/otxserver/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mattyx14/otxserver/actions/workflows/ci.yml?query=branch%3Amain)
 
