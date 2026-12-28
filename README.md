@@ -62,9 +62,9 @@ Discord: FeeTads#0246
 
 - Our contributors ([Canary](https://github.com/opentibiabr/canary/graphs/contributors) | [OTServBR-Global](https://github.com/opentibiabr/otservbr-global/graphs/contributors)).
 
-## Sponsors
+## Supporting the upstream project
 
-See our [donate page](https://docs.opentibiabr.com/home/donate).
+The [OTServBR donation page](https://docs.opentibiabr.com/home/donate) supports the upstream project, Canary. To support OTX Server 2 instead, see the [OTX Server 2 README](https://github.com/mattyx14/otxserver/tree/otxserv2#support-otx-server-2).
 
 ## Project supported by JetBrains
 
