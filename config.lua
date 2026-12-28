@@ -398,6 +398,13 @@ mailboxInboxLimit = 30
 -- After restarting, outfit bonuses are rebuilt on login without resetting base skills or equipment bonuses.
 outfitAttributesMode = "lua"
 allowChangeOutfit = true
+
+-- NOTE: allowLuaShellAccess = false removes os.execute, os.exit, io.popen, package.loadlib,
+-- native modules (package.cpath, e.g. luasocket used by isInVPS) and the LuaJIT ffi library
+-- from the scripts, so they can no longer start other programs or load native code; they can
+-- still read and write files with io.open. A config without this key keeps them.
+-- Restart the server after changing this setting.
+allowLuaShellAccess = false
 allowChangeColors = true
 allowChangeAddons = true
 addonsOnlyPremium = true

@@ -238,6 +238,8 @@ class LuaInterface
 		virtual ~LuaInterface();
 
 		virtual bool initState();
+		// Removes the ways to start programs and load native code; scripts keep io.open.
+		static void closeShellAccess(lua_State* L);
 		bool reInitState();
 
 		static bool reserveEnv()

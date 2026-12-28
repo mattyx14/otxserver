@@ -438,6 +438,7 @@ bool ConfigManager::load()
 	m_confNumber[RESET_FIRST_LEVEL] = getGlobalNumber("resetFirstLevel", 1500);
 	m_confNumber[RESET_INCREMENT] = getGlobalNumber("resetIncrement", 250);
 	m_confBool[MONSTER_IDLE_SPELLS] = getGlobalBool("monsterIdleSpells", true);
+	m_confBool[ALLOW_LUA_SHELL_ACCESS] = getGlobalBool("allowLuaShellAccess", true);
 
 	m_loaded = true;
 	return true;
