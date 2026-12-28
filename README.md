@@ -1,4 +1,7 @@
 ### What is OTX Server 2 Series
+
+<a href="https://www.paypal.com/donate/?hosted_button_id=NYNGELYL6LLU6"><img src="https://img.shields.io/badge/Support%20OTX%20Server%202-PayPal-0070BA?style=for-the-badge&logo=paypal&logoColor=white" alt="Support OTX Server 2 with PayPal" width="400"></a>
+
 We are trying to create the perfect custom open tibia server.
 
 ### Project highlights
@@ -27,8 +30,6 @@ The current Windows x64 CMake executable is built with `/MT`, includes the Micro
 ### Support OTX Server 2
 
 If you would like to support the ongoing development of OTX Server 2, you can make a voluntary donation through [PayPal](https://www.paypal.com/donate/?hosted_button_id=NYNGELYL6LLU6). Thank you for your support!
-
-[![Support OTX Server 2 with PayPal](https://img.shields.io/badge/Support%20OTX%20Server%202-PayPal-0070BA?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=NYNGELYL6LLU6)
 
 ### Contacts:
 - <b>Matty(English & Spanish):</b><br>
