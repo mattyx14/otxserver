@@ -67,7 +67,3 @@ Discord: FeeTads#0246
 ## Supporting the upstream project
 
 The [OTServBR donation page](https://docs.opentibiabr.com/home/donate) supports the upstream project, Canary. To support OTX Server 2 instead, see the [OTX Server 2 README](https://github.com/mattyx14/otxserver/tree/otxserv2#support-otx-server-2).
-
-## Partners
-
-[![Supported by OTServ Brasil](https://raw.githubusercontent.com/otbr/otserv-brasil/main/otbr.png)](https://forums.otserv.com.br)
