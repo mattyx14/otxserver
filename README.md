@@ -22,6 +22,7 @@ OTX Server is an open-source OpenTibia server based on [Canary](https://github.c
 
 - [Windows build guide](https://github.com/mattyx14/otxserver/wiki/Compiling-on-Windows-(OTX-6-))
 - [GitHub Actions](https://github.com/mattyx14/otxserver/actions)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Project license](LICENSE)
 
 ## OpenTibia community
