@@ -66,15 +66,6 @@ Discord: FeeTads#0246
 
 The [OTServBR donation page](https://docs.opentibiabr.com/home/donate) supports the upstream project, Canary. To support OTX Server 2 instead, see the [OTX Server 2 README](https://github.com/mattyx14/otxserver/tree/otxserv2#support-otx-server-2).
 
-## Project supported by JetBrains
-
-We extend our heartfelt gratitude to Jetbrains for generously granting us licenses to collaborate on this and various
-other open-source initiatives.
-
-<a href="https://jb.gg/OpenSourceSupport/?from=https://github.com/opentibiabr/canary/">
-  <img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg" alt="JetBrains" width="150" />
-</a>
-
 ## Partners
 
 [![Supported by OTServ Brasil](https://raw.githubusercontent.com/otbr/otserv-brasil/main/otbr.png)](https://forums.otserv.com.br)
