@@ -2534,7 +2534,8 @@ bool Monster::getRandomStep(const Position& creaturePos, Direction& dir)
 		return false;
 
 	DirVector dirVector = {NORTH, SOUTH, WEST, EAST};
-	const bool restrictToSpawn = spawn && !isSummon() && !attackedCreature && !followCreature;
+	const bool restrictToSpawn = spawn && !isSummon() && !attackedCreature && !followCreature &&
+		(spawn->isInSpawnWalkZone(creaturePos) || !getOtherFloorTarget());
 
 	std::shuffle(dirVector.begin(), dirVector.end(), movementRandom);
 

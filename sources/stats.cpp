@@ -30,11 +30,9 @@ void Stats::threadMain()
 	bool last_iteration = false;
 
 	lua.lastDump = sql.lastDump = special.lastDump = OTSYS_TIME();
-	playersOnline = 0;
 
 	for (auto& dispatcher : dispatchers)
 	{
-		dispatcher.waitTime = 0;
 		dispatcher.lastDump = OTSYS_TIME();
 	}
 
@@ -67,54 +65,41 @@ void Stats::threadMain()
 		parseSqlQueue(sql_stats);
 		parseSpecialQueue(special_stats);
 
+		const int64_t now = OTSYS_TIME();
 		int threadId = 0;
 		for (auto& dispatcher : dispatchers)
 		{
-			if (dispatcher.lastDump + DUMP_INTERVAL < OTSYS_TIME() || last_iteration)
+			++threadId;
+			if (dispatcher.lastDump + DUMP_INTERVAL < now || last_iteration)
 			{
 				std::stringstream ss;
-				float execution_time = 0.0f;
-
-				for (auto& it : dispatcher.stats)
-				{
-					execution_time += static_cast<float>(it.second.executionTime);
-				}
-
-				ss << "Thread: " << ++threadId << " Cpu usage: " << (execution_time / 10000.f) / static_cast<float>(DUMP_INTERVAL) << "%"
-					<< " Idle: " << (dispatcher.waitTime / 10000.f) / static_cast<float>(DUMP_INTERVAL) << "%"
-					<< " Other: " << 100.f - (((execution_time + dispatcher.waitTime) / 10000.f) / static_cast<float>(DUMP_INTERVAL)) << "%";
-				ss << " Players online: " << playersOnline << "\n";
-
-				if (dispatcher.waitTime > 0)
-				{
-					writeStats("dispatcher.log", dispatcher.stats, ss.str());
-				}
+				ss << "Thread: " << threadId << "\n";
+				writeStats("dispatcher.log", dispatcher.stats, now - dispatcher.lastDump, ss.str());
 
 				dispatcher.stats.clear();
-				dispatcher.waitTime = 0;
-				dispatcher.lastDump = OTSYS_TIME();
+				dispatcher.lastDump = now;
 			}
 		}
 
-		if (lua.lastDump + DUMP_INTERVAL < OTSYS_TIME() || last_iteration)
+		if (lua.lastDump + DUMP_INTERVAL < now || last_iteration)
 		{
-			writeStats("lua.log", lua.stats);
+			writeStats("lua.log", lua.stats, now - lua.lastDump);
 			lua.stats.clear();
-			lua.lastDump = OTSYS_TIME();
+			lua.lastDump = now;
 		}
 
-		if (sql.lastDump + DUMP_INTERVAL < OTSYS_TIME() || last_iteration)
+		if (sql.lastDump + DUMP_INTERVAL < now || last_iteration)
 		{
-			writeStats("sql.log", sql.stats);
+			writeStats("sql.log", sql.stats, now - sql.lastDump);
 			sql.stats.clear();
-			sql.lastDump = OTSYS_TIME();
+			sql.lastDump = now;
 		}
 
-		if (special.lastDump + DUMP_INTERVAL < OTSYS_TIME() || last_iteration)
+		if (special.lastDump + DUMP_INTERVAL < now || last_iteration)
 		{
-			writeStats("special.log", special.stats);
+			writeStats("special.log", special.stats, now - special.lastDump);
 			special.stats.clear();
-			special.lastDump = OTSYS_TIME();
+			special.lastDump = now;
 		}
 
 		if (last_iteration)
@@ -360,9 +345,9 @@ void Stats::writeSlowInfo(
 	out.close();
 }
 
-void Stats::writeStats(const std::string& file, const statsMap& stats, const std::string& extraInfo)
+void Stats::writeStats(const std::string& file, const statsMap& stats, int64_t periodMs, const std::string& extraInfo)
 {
-	if (!g_config.getBool(ConfigManager::USE_SERVER_LOGS))
+	if (!g_config.getBool(ConfigManager::USE_SERVER_LOGS) || stats.empty())
 	{
 		return;
 	}
@@ -371,12 +356,6 @@ void Stats::writeStats(const std::string& file, const statsMap& stats, const std
 	if (!out.is_open())
 	{
 		std::clog << "Can't open " << getFilePath(FILE_TYPE_LOG, file) << " (check if directory exists)" << std::endl;
-		return;
-	}
-
-	if (stats.empty())
-	{
-		out.close();
 		return;
 	}
 
@@ -397,21 +376,21 @@ void Stats::writeStats(const std::string& file, const statsMap& stats, const std
 	std::sort(pairs.begin(), pairs.end(), std::move(compareExecutionTime));
 
 	out << extraInfo;
+	out << "Period: " << periodMs << " ms; completed calls' elapsed time may overlap or span periods; not CPU time.\n";
 
-	float total_time = 0.0f;
-	out << std::setw(10) << "Time (ms)" << std::setw(10) << "Calls" << std::setw(15) << "Rel usage %" << std::setw(15) << "Real usage %"
+	double total_time = 0.0;
+	out << std::setw(10) << "Time (ms)" << std::setw(10) << "Calls" << std::setw(15) << "Share %" << std::setw(20) << "Elapsed / period %"
 		<< " Description\n";
 
 	for (const auto& it : pairs)
 	{
-		total_time += static_cast<float>(it.second.executionTime);
+		total_time += static_cast<double>(it.second.executionTime);
 	}
 
 	for (const auto& it : pairs)
 	{
-		float percent = 100.f * static_cast<float>(it.second.executionTime) / total_time;
+		double percent = total_time > 0.0 ? 100.0 * static_cast<double>(it.second.executionTime) / total_time : 0.0;
 		uint64_t ms = it.second.executionTime / 1000000;
-		float realPercent = (static_cast<float>(ms) / static_cast<float>(DUMP_INTERVAL)) * 100.f;
 
 		// ignore irrelevant scripts
 		if (percent < 1.0f && ms < 1)
@@ -450,9 +429,18 @@ void Stats::writeStats(const std::string& file, const statsMap& stats, const std
 				extra.find("DELETE") != std::string::npos || extra.find("INSERT") != std::string::npos);
 
 		// print entry
-		out << std::setw(10) << ms << std::setw(10) << it.second.calls << std::setw(15) << std::setprecision(5) << std::fixed << percent
-			<< "%" << std::setw(15) << std::setprecision(5) << std::fixed << realPercent << "%"
-			<< " " << it.first;
+		out << std::setw(10) << ms << std::setw(10) << it.second.calls << std::setw(14) << std::setprecision(5) << std::fixed << percent
+			<< "%";
+		if (periodMs > 0)
+		{
+			const double periodPercent = static_cast<double>(it.second.executionTime) / (static_cast<double>(periodMs) * 10000.0);
+			out << std::setw(19) << std::setprecision(5) << std::fixed << periodPercent << "%";
+		}
+		else
+		{
+			out << std::setw(20) << "n/a";
+		}
+		out << " " << it.first;
 
 		if (sqlInsideLoop)
 		{

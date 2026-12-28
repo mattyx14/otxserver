@@ -20,6 +20,7 @@ This guide identifies where to start when investigating the server. It describes
 4. [Attach the Visual Studio debugger on Windows](#4-attach-the-visual-studio-debugger-on-windows)
 5. [Investigate a crash dump](#5-investigate-a-crash-dump)
 6. [Verify a change end to end](#6-verify-a-change-end-to-end)
+7. [Interpret performance logs](#7-interpret-performance-logs)
 
 ## 1. Follow a feature across its boundaries
 
@@ -144,3 +145,9 @@ A dump is a snapshot, not a recording of every preceding action. Correlate it wi
 3. Make the smallest complete change, including matching declarations and related documentation. Preserve platform compatibility and existing tests.
 4. Run targeted regression tests and the appropriate build from [BUILD.md](BUILD.md). Keep full build output visible and check errors and warnings.
 5. Restart with the intended executable and test the behavior in game, including failure, logout/login and restart paths where applicable. Report exactly what was tested and what remains unverified.
+
+## 7. Interpret performance logs
+
+Setting `useServerLogs = true` enables statistics files in `logsDirectory`, including `dispatcher.log`, `lua.log` and `sql.log` when they have recorded calls. Reports are written approximately every 30 seconds and on shutdown. Slow-call logs are separate. These logs can contain sensitive data, including query text; handle them accordingly.
+
+`Time (ms)` is the sum of recorded elapsed wall-clock durations, and `Share %` is their share of that file's recorded time. `Elapsed / period %` divides those durations by the actual period length; it is not CPU utilization. Calls are collected after completion, can overlap or span periods, and may be reported in a later period, so the percentage can exceed 100%. Very short durations can appear as zero milliseconds because the time column is rounded down. Use a process profiler for CPU and memory measurements and representative test scenarios for capacity planning.

@@ -69,13 +69,9 @@ class Stats : public ThreadHolder<Stats>
 		void addSqlStats(Stat* stats);
 		void addSpecialStats(Stat* stats);
 
-		std::atomic<uint64_t>& dispatcherWaitTime(int index) { return dispatchers[index].waitTime; }
-
 		static uint32_t SLOW_EXECUTION_TIME;
 		static uint32_t VERY_SLOW_EXECUTION_TIME;
 		static int64_t DUMP_INTERVAL;
-
-		std::atomic<uint32_t> playersOnline;
 
 	private:
 		void parseDispatchersQueue(std::vector<std::forward_list<Task*>> queues);
@@ -86,7 +82,7 @@ class Stats : public ThreadHolder<Stats>
 		void writeSlowInfo(const std::string& file, uint64_t executionTime, const std::string& description,
 			const std::string& extraDescription);
 
-		void writeStats(const std::string& file, const statsMap& stats, const std::string& extraInfo = "");
+		void writeStats(const std::string& file, const statsMap& stats, int64_t periodMs, const std::string& extraInfo = "");
 
 		std::mutex statsLock;
 
@@ -94,7 +90,6 @@ class Stats : public ThreadHolder<Stats>
 		{
 			std::forward_list<Task*> queue;
 			statsMap stats;
-			std::atomic<uint64_t> waitTime;
 			int64_t lastDump;
 		} dispatchers[3];
 

@@ -21,7 +21,10 @@ ServiceManager::ServiceManager() : io_service(), death_timer(io_service), runnin
 
 ServiceManager::~ServiceManager()
 {
-	stop();
+	for (auto& it : acceptors)
+		it.second->close();
+	acceptors.clear();
+	ConnectionManager::getInstance().closeAll();
 }
 
 void ServiceManager::die()
@@ -33,6 +36,7 @@ void ServiceManager::run()
 {
 	assert(!running);
 	running = true;
+	auto work = asio::make_work_guard(io_service);
 	io_service.run();
 }
 
@@ -120,7 +124,15 @@ void ServicePort::accept()
 	{
 		self->onAccept(connection, error);
 	};
-	acceptor->async_accept(connection->getSocket(), std::move(handleAccept));
+	try
+	{
+		acceptor->async_accept(connection->getSocket(), std::move(handleAccept));
+	}
+	catch (const std::exception&)
+	{
+		connection->close(Connection::FORCE_CLOSE);
+		throw;
+	}
 }
 
 void ServicePort::onAccept(Connection_ptr connection, const asio::error_code& error)
@@ -155,9 +167,10 @@ void ServicePort::onAccept(Connection_ptr connection, const asio::error_code& er
 
 		accept();
 	}
-	else if (error != asio::error::operation_aborted)
+	else
 	{
-		if (!pendingStart)
+		connection->close(Connection::FORCE_CLOSE);
+		if (error != asio::error::operation_aborted && !pendingStart)
 		{
 			close();
 			pendingStart = true;
